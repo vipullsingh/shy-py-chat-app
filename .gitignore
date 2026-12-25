@@ -1,0 +1,17 @@
+node_modules/
+.expo/
+dist/
+web-build/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+backend/.data/
+backend/bin/
+backend/*.exe
+mobile/android/
+mobile/ios/
+mobile/.expo/
+.claude/settings.local.json

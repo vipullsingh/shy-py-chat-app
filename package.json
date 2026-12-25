@@ -1,0 +1,16 @@
+{
+  "name": "shypy",
+  "private": true,
+  "description": "ShyPy monorepo: Go backend, Expo app, design system",
+  "scripts": {
+    "api": "cd backend && go run ./cmd/api",
+    "app": "cd mobile && npx expo start",
+    "test": "cd backend && go vet ./... && go test ./... && cd ../mobile && npx tsc --noEmit",
+    "test:api": "cd backend && go vet ./... && go test ./...",
+    "typecheck": "cd mobile && npx tsc --noEmit",
+    "e2e": "node tools/e2e.mjs",
+    "design": "node design/build.mjs",
+    "tokens": "node tools/sync-tokens.mjs",
+    "specs": "node tools/split-prd.mjs"
+  }
+}

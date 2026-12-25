@@ -1,0 +1,245 @@
+{
+  "age": {
+    "closed": {
+      "body": "You need to be 18 or older to use ShyPy. This account is now closed.",
+      "signOut": "Sign out",
+      "support": "If you entered the wrong date, only our support team can change it.",
+      "title": "ShyPy is for adults"
+    },
+    "confirmBody": "You can't change this later. Only support can.",
+    "confirmEdit": "Change the date",
+    "confirmTitle": "Born on {{date}}?",
+    "confirmYes": "Yes, that's right",
+    "day": "Day",
+    "dayPlaceholder": "DD",
+    "invalid": "That date doesn't look right. Check it and try again.",
+    "locked": "You can't change this later. Only support can.",
+    "month": "Month",
+    "privacy": "Profiles can show your age in years, never your birth date.",
+    "sub": "ShyPy is for adults. We ask your date of birth to keep under-18s out.",
+    "title": "When were you born?",
+    "year": "Year",
+    "yearPlaceholder": "YYYY"
+  },
+  "code": {
+    "changeEmail": "Change email",
+    "changeNumber": "Change number",
+    "checking": "Checking the code",
+    "countryCode": "Country code {{code}}, India",
+    "devHint": "Test server: your code is {{code}}",
+    "emailLabel": "Email address",
+    "emailPlaceholder": "you@example.com",
+    "emailTitle": "What's your email?",
+    "expired": "That code has expired. Ask for a new one.",
+    "idSub": "We'll send you a 6-digit code to sign in.",
+    "inputLabel": "6-digit code",
+    "invalidEmail": "Enter a valid email address.",
+    "invalidPhone": "Enter a valid 10-digit mobile number.",
+    "locked": "Too many wrong codes. Try again after {{time}}.",
+    "lockedPlain": "Too many wrong codes. Try again in 30 minutes.",
+    "phoneLabel": "Mobile number",
+    "phonePlaceholder": "10-digit mobile number",
+    "phoneTitle": "What's your number?",
+    "privateEmail": "Your email is never shown to other users.",
+    "privatePhone": "Your number is never shown to other users.",
+    "resend": "Resend code",
+    "resendIn": "Resend code in {{time}}",
+    "send": "Send code",
+    "sendFailed": "Couldn't send the code. Try again.",
+    "sentTo": "We sent a 6-digit code to {{to}}",
+    "title": "Enter the code",
+    "unsupportedCountry": "ShyPy is only available in India right now.",
+    "useEmail": "Use email instead",
+    "usePhone": "Use phone instead",
+    "wrongPlain": "That code isn't right. Try again.",
+    "wrong_one": "That code isn't right. {{count}} try left.",
+    "wrong_other": "That code isn't right. {{count}} tries left."
+  },
+  "interests": {
+    "addLanguage": "Add a language",
+    "clearSearch": "Clear search",
+    "clearState": "Remove state",
+    "count": "Interests · {{n}} of {{max}}",
+    "languages": "Languages",
+    "levelFor": "Your level in {{name}}",
+    "levels": {
+      "fluent": "Fluent",
+      "good": "Good",
+      "learning": "Learning"
+    },
+    "maxReached": "That's the maximum of {{max}}",
+    "needInterests": "Pick at least {{min}} interests, or skip them for now.",
+    "needLanguage": "Add at least one language you speak.",
+    "noMatch": "Nothing matches \"{{q}}\".",
+    "nothingFound": "Nothing found.",
+    "pickAtLeast": "Pick at least {{min}}",
+    "removeLanguage": "Remove {{name}}",
+    "search": "Search languages and interests",
+    "searchLanguages": "Search languages",
+    "searchStates": "Search states",
+    "skip": "Skip interests",
+    "skipHint": "Your feed will then go by language and what's new.",
+    "state": "Home state (optional)",
+    "statePlaceholder": "Choose a state",
+    "title": "What do you speak?"
+  },
+  "permissions": {
+    "allowA11y": "Allow {{name}}",
+    "allowed": "Allowed",
+    "changeLater": "You can change these any time in your phone settings.",
+    "denied": "Not allowed. You can turn it on in your phone settings.",
+    "later": "Skipped for now.",
+    "microphone": {
+      "body": "Needed for calls. It's only on while you're in one.",
+      "title": "Microphone"
+    },
+    "notNowA11y": "Not now for {{name}}",
+    "notifications": {
+      "body": "Know when someone wants to talk.",
+      "title": "Notifications"
+    },
+    "start": "Start talking",
+    "sub": "We'll ask for the camera and photos only when you use them.",
+    "title": "Two quick permissions"
+  },
+  "privacy": {
+    "accept": "Agree and continue",
+    "backToRules": "Back to the rules",
+    "consent": "I agree to ShyPy using my data as described here",
+    "full": "Read the full Privacy Policy",
+    "items": {
+      "account": {
+        "body": "To sign you in and keep your account safe. Never shown to other users.",
+        "title": "Phone number or email"
+      },
+      "activity": {
+        "body": "To show them to others and to keep ShyPy safe.",
+        "title": "Topics, comments and messages"
+      },
+      "calls": {
+        "body": "Who you talked to and for how long. Calls are not recorded.",
+        "title": "Call details"
+      },
+      "device": {
+        "body": "To send notifications, stop abuse and fix problems.",
+        "title": "Device and app use"
+      },
+      "profile": {
+        "body": "Nickname, age, languages, interests and photos you add, so the right people find you.",
+        "title": "Your profile"
+      }
+    },
+    "never": {
+      "body": "We don't sell your data. You can download or delete it any time in Settings.",
+      "title": "What we never do"
+    },
+    "sub": "Here's what ShyPy collects, and why.",
+    "title": "Your privacy"
+  },
+  "profile": {
+    "addPhoto": "Add a photo",
+    "cameraDenied": "ShyPy can't use the camera. Allow it in your phone settings, or pick an illustration.",
+    "choosePhoto": "Choose a photo",
+    "gender": "Gender",
+    "genderHidden": "Hidden on your profile unless you choose to show it.",
+    "genderNeeded": "Pick one to continue.",
+    "genders": {
+      "man": "Man",
+      "na": "Prefer not to say",
+      "non_binary": "Non-binary",
+      "woman": "Woman"
+    },
+    "illustration": "Illustration: {{name}}",
+    "inReview": "In review",
+    "inReviewNote": "Only you can see this photo until our check passes.",
+    "nickLinks": "No links, phone numbers or handles in a nickname.",
+    "nickLong": "Keep it to {{max}} characters.",
+    "nickRejected": "That nickname isn't allowed. Try another.",
+    "nickShort": "Use at least {{min}} characters.",
+    "nickname": "Nickname",
+    "nicknameHelp": "It doesn't need to be unique or your real name.",
+    "nicknamePlaceholder": "What should people call you?",
+    "photoFailed": "Couldn't upload that photo. Try again.",
+    "photoHint": "A face photo is never required. Photos are checked before others see them.",
+    "photoRejected": "That photo can't be used: {{reason}}. We've kept your illustration.",
+    "photoRejectedDefault": "it breaks our photo rules",
+    "pickIllustration": "Or pick a ShyPy illustration",
+    "removePhoto": "Remove photo",
+    "sub": "No real name or face photo needed.",
+    "takePhoto": "Take a photo",
+    "title": "Create your profile",
+    "uploading": "Uploading your photo"
+  },
+  "progress": "Step {{step}} of {{total}}",
+  "rules": {
+    "agree": "I agree to follow the community rules",
+    "guidelines": "Read the full community guidelines",
+    "items": {
+      "hate": {
+        "body": "No attacks on religion, caste, gender or region.",
+        "title": "No hate"
+      },
+      "kind": {
+        "body": "Talk to people the way you'd like to be talked to.",
+        "title": "Be kind"
+      },
+      "personal": {
+        "body": "Keep phone numbers, addresses and socials private.",
+        "title": "No sharing personal data"
+      },
+      "recording": {
+        "body": "Calls stay between the people in them.",
+        "title": "No recording"
+      },
+      "sexual": {
+        "body": "Not in topics, calls, chats, photos or clubs.",
+        "title": "No sexual content"
+      }
+    },
+    "title": "Five rules we all keep"
+  },
+  "splash": {
+    "slow": "This is taking a while. Check your connection.",
+    "tagline": "Pick a topic. Talk when you both agree."
+  },
+  "welcome": {
+    "adults": "ShyPy is for adults aged 18 and over.",
+    "apple": "Continue with Apple",
+    "art": {
+      "author": "Meera",
+      "bothYes": "Both said yes",
+      "leave": "No reasons asked",
+      "meta": "Hindi · just now",
+      "other": "Arjun",
+      "timer": "Talking · 12:04",
+      "topic": "Old Hindi songs and chai, anyone?",
+      "wants": "Arjun wants to talk"
+    },
+    "email": "Continue with email",
+    "failed": "Couldn't sign you in. Try again.",
+    "google": "Continue with Google",
+    "language": "App language",
+    "legalAnd": " and ",
+    "legalPrefix": "By continuing you agree to our ",
+    "legalSuffix": ".",
+    "panelDot": "Panel {{n}}: {{title}}",
+    "panelHint": "Panel {{n}} of {{total}}. Swipe for the next one.",
+    "panels": {
+      "agree": {
+        "body": "Nobody can call you out of the blue. A call starts only after you both say yes.",
+        "title": "Talk only when you both agree"
+      },
+      "leave": {
+        "body": "End a call whenever you like. Block or report in two taps.",
+        "title": "Leave any time"
+      },
+      "topic": {
+        "body": "Say what you want to talk about. People who feel the same ask to talk.",
+        "title": "Pick a topic"
+      }
+    },
+    "phone": "Continue with phone",
+    "privacy": "Privacy Policy",
+    "terms": "Terms"
+  }
+}

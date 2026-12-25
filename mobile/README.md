@@ -1,0 +1,78 @@
+# ShyPy mobile
+
+The ShyPy app for Android and iOS: React Native with Expo SDK 58, expo-router and TypeScript (strict).
+
+## Run it
+
+```bash
+cd mobile
+npm install
+cp .env.example .env        # set EXPO_PUBLIC_API_URL if the API is not on localhost:8080
+npm start                   # then press a (Android), i (iOS) or w (web)
+```
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `EXPO_PUBLIC_API_URL` | `http://localhost:8080` (`http://10.0.2.2:8080` on the Android emulator) | Base URL of the Go API, without `/v1` |
+
+On a real phone, set `EXPO_PUBLIC_API_URL` to your computer's LAN address, for example `http://192.168.1.20:8080`.
+
+## Real calls need a development build
+
+Voice and video use LiveKit (WebRTC), which is native code that Expo Go does not include.
+
+- **Expo Go or a missing native module:** the app runs with a simulated voice session. Every call screen works, but there is no audio.
+- **Development build:** `npx expo run:android` or `npx expo run:ios` (or `npx eas-cli@latest build --profile development`). Calls then carry real audio.
+- **Web:** calls work in the browser through `livekit-client`.
+
+The `android/` and `ios/` folders are generated. Never edit them by hand: change `app.json` and its config plugins.
+
+## Checks
+
+```bash
+npm run typecheck     # tsc --noEmit
+npm run export:web    # bundles every route, catches import errors
+npm run lint
+```
+
+## Layout
+
+| Path | What lives there |
+| --- | --- |
+| `src/app/` | Routes (expo-router). One file per screen, named in the table below |
+| `src/ui/` | The component library. Screens import from `@/ui` only |
+| `src/theme/` | Design tokens, generated from `design/tokens.json` by `node tools/sync-tokens.mjs`, and `useTheme()` |
+| `src/i18n/` | `en/<namespace>.json` and `hi/<namespace>.json`, one file per area |
+| `src/api/` | `client.ts` (fetch wrapper), `auth.ts`, then one module per area |
+| `src/state/` | zustand stores (session, overlays, call, requests, badges) and the react-query client |
+| `src/realtime/` | WebSocket client |
+| `src/voice/` | `createVoiceSession()` over LiveKit, with a simulated fallback |
+| `src/features/<area>/` | Components and hooks that belong to one area |
+| `src/lib/` | Storage, connectivity, auth gate, layout constants |
+
+## Routes
+
+| Screen | Route file |
+| --- | --- |
+| O1 Splash | `src/app/index.tsx` |
+| O2–O8 | `src/app/(onboarding)/{welcome,code,age,rules,profile,interests,permissions}.tsx` |
+| H1, H7, K1, M1, P1 (tabs) | `src/app/(tabs)/{index,carousel,clubs,chats,profile}.tsx` |
+| H2 Filters, H6 Search | `filters.tsx`, `search.tsx` |
+| H3, H4, H5 | `topic/new.tsx`, `topic/[id]/index.tsx`, `topic/[id]/promote.tsx` |
+| C3, C4 (+C5, C6), C7, C8 | `call/connecting.tsx`, `call/[id].tsx`, `call/rate.tsx`, `call/history.tsx` |
+| K2, K3, K5, K6, K4 | `club/[id]/index.tsx`, `club/new.tsx`, `club/[id]/members.tsx`, `club/[id]/settings.tsx`, `room/[id].tsx` |
+| M2, M3 | `chat/[id].tsx`, `activity.tsx` |
+| P2, P3, P4, P5 | `user/[id].tsx`, `profile/edit.tsx`, `faves.tsx`, `visitors.tsx` |
+| P6–P9 | `settings/{index,privacy,notifications,account,blocked,grievance,consents}.tsx` |
+| S1, S2 | `plus.tsx`, `coins.tsx` |
+| R3 | `restricted.tsx` |
+
+C1, C2, S3, R1, R2 and the mini call bar are global overlays in `src/features/`, mounted once in `src/app/_layout.tsx` and opened through `useUI()`.
+
+## Icons
+
+`src/ui/icons.ts` is generated from `design/src/icons.mjs`. After adding an icon to the design file, regenerate it from the `mobile` folder:
+
+```bash
+node -e "import('../design/src/icons.mjs').then(({ICONS})=>{let o='// Generated from design/src/icons.mjs. Do not edit by hand.\nexport const ICONS = {\n';for(const[k,v]of Object.entries(ICONS))o+='  '+k+': '+JSON.stringify(v)+',\n';require('fs').writeFileSync('src/ui/icons.ts',o+'} as const;\n\nexport type IconName = keyof typeof ICONS;\n')})"
+```

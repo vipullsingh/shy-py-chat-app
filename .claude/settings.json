@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(go build:*)", "Bash(go test:*)", "Bash(go vet:*)", "Bash(gofmt:*)", "Bash(go mod tidy:*)", "Bash(go run ./cmd/api:*)",
+      "Bash(node design/build.mjs:*)", "Bash(node tools/split-prd.mjs:*)", "Bash(node tools/sync-tokens.mjs:*)",
+      "Bash(npm run:*)", "Bash(npx tsc:*)", "Bash(npx expo export:*)", "Bash(npx expo install:*)", "Bash(npx expo-doctor:*)",
+      "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(curl http://localhost:8080/*)"
+    ],
+    "deny": ["Read(./.env)", "Read(./.env.*)", "Read(./backend/.data/**)"]
+  }
+}

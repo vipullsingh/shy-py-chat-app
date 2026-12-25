@@ -1,0 +1,120 @@
+{
+  "block": {
+    "alsoReport": "Also report {{name}}",
+    "body": "You won't see or hear from each other.",
+    "confirm": "Block",
+    "done": "{{name}} is blocked",
+    "doneNoName": "This person is blocked",
+    "note": "{{name}} won't be told. You can undo this in Settings.",
+    "title": "Block {{name}}?"
+  },
+  "r3": {
+    "action": {
+      "ban": "Account banned permanently",
+      "days": "{{what}} for {{days}} days",
+      "warning": "Warning. Nothing is switched off"
+    },
+    "actionTaken": "Action taken",
+    "appeal": "Appeal this decision",
+    "appealHelp": "Tell us what we got wrong. You can appeal once, and a different moderator replies within {{days}} days.",
+    "appealHint": "Explain in your own words",
+    "appealRule": "One appeal per action. A different moderator replies within {{days}} days with a specific reason.",
+    "appealSend": "Send appeal",
+    "appealSent": "Appeal sent",
+    "contact": "Contact us",
+    "content": "Content involved",
+    "delete": "Delete my account",
+    "download": "Download my data",
+    "ends": "Ends",
+    "endsNever": "This does not end",
+    "endsWarning": "Nothing to wait for. Just keep to the rules",
+    "goHome": "Back to ShyPy",
+    "intro": {
+      "ban": "A moderator reviewed your account and found a serious or repeated breach of the rules. You can't use ShyPy any more.",
+      "limit": "A moderator reviewed a report and found that a rule was broken. You can still use the rest of ShyPy.",
+      "suspension": "A moderator reviewed a report and found that a rule was broken. Your account is paused until the date below.",
+      "warning": "A moderator reviewed a report and found that a rule was broken. Nothing is limited this time."
+    },
+    "logout": "Log out",
+    "none": "Nothing is limited on your account",
+    "noneBody": "You're all clear.",
+    "pendingNote": "A different moderator is looking at it. You'll hear back within {{days}} days.",
+    "reason": "Why",
+    "reply": "Moderator's reply",
+    "replyOn": "Moderator's reply · {{date}}",
+    "rule": "Rule broken",
+    "rules": "Community rules",
+    "status": {
+      "none": "Not appealed",
+      "overturned": "Decision reversed",
+      "pending": "In review",
+      "upheld": "Decision stands"
+    },
+    "still": "You can still",
+    "subscription": "Manage my subscription",
+    "title": {
+      "ban": "Your account is banned",
+      "limit": "Some features are paused",
+      "limit_calls": "Your calls are paused",
+      "limit_messages": "Your messages are paused",
+      "limit_posting": "Posting is paused",
+      "suspension": "Your account is suspended",
+      "warning": "You've received a warning"
+    },
+    "yourAppeal": "Your appeal"
+  },
+  "reason": {
+    "harassment": "Harassment or hate",
+    "impersonation": "Impersonation",
+    "other": "Something else",
+    "personal_data": "Sharing personal data",
+    "self_harm": "Self-harm concern",
+    "sexual": "Sexual content",
+    "spam": "Scam or spam",
+    "threat": "Threat or danger",
+    "underage": "Someone may be under 18"
+  },
+  "report": {
+    "anonymous": "{{name}} will never learn who reported them.",
+    "anonymousNoName": "Nobody is told who sent a report.",
+    "attached": "The last 20 messages in this chat are attached.",
+    "blockToo": "Block this person too",
+    "callService": "Call {{name}} on {{phone}}",
+    "details": "Details (optional)",
+    "detailsHint": "Tell us what happened",
+    "failed": "The report wasn't sent. {{why}}",
+    "from": {
+      "call": "Reporting a call with {{name}}",
+      "club": "Reporting the club {{name}}",
+      "club_message": "Reporting a club message from {{name}}",
+      "comment": "Reporting a comment from {{name}}",
+      "gift_note": "Reporting a gift note from {{name}}",
+      "message": "Reporting a message from {{name}}",
+      "photo": "Reporting a photo from {{name}}",
+      "profile": "Reporting {{name}}'s profile",
+      "room": "Reporting the live room {{name}}",
+      "topic": "Reporting a topic from {{name}}"
+    },
+    "leavesCall": "Sending this ends the call.",
+    "plain": {
+      "call": "Reporting this call",
+      "club": "Reporting this club",
+      "club_message": "Reporting this club message",
+      "comment": "Reporting this comment",
+      "gift_note": "Reporting this gift note",
+      "message": "Reporting this message",
+      "photo": "Reporting this photo",
+      "profile": "Reporting this profile",
+      "room": "Reporting this live room",
+      "topic": "Reporting this topic"
+    },
+    "send": "Send report",
+    "sendAgain": "Try sending again",
+    "sentBody": "Thanks for telling us. A moderator will look at it, and you'll get an update when the case closes.",
+    "sentTitle": "Report sent",
+    "supportBody": "If you or they are in danger right now, these services are free and confidential.",
+    "supportTitle": "Someone to talk to",
+    "title": "Report",
+    "whatsWrong": "What's wrong?"
+  }
+}

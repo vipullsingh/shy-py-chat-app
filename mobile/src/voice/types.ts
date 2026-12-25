@@ -1,0 +1,46 @@
+export type VoiceQuality = 'excellent' | 'good' | 'poor' | 'lost';
+
+export type VoiceEvents = {
+  /** Media is flowing. */
+  connected: void;
+  /** The network dropped. The session keeps trying (the call screen ends it after 20 s). */
+  reconnecting: void;
+  /** The session ended. `reason` is a short machine string when known. */
+  disconnected: { reason?: string };
+  /** Identities (user ids) of the people speaking right now. */
+  activeSpeakers: { identities: string[] };
+  /** Connection quality, for this user (`local: true`) or the other side. */
+  quality: { quality: VoiceQuality; local: boolean; identity?: string };
+  /** Someone joined or left (live rooms). */
+  participants: { identities: string[] };
+};
+
+export type VoiceEventName = keyof VoiceEvents;
+
+/** One media session: a one-to-one call or a live room. */
+export interface VoiceSession {
+  /** 'livekit' = real audio. 'simulated' = no native module (Expo Go), UI works without sound. */
+  readonly kind: 'livekit' | 'simulated';
+  connect(url: string, token: string): Promise<void>;
+  setMuted(muted: boolean): Promise<void>;
+  setSpeaker(on: boolean): Promise<void>;
+  enableVideo(on: boolean): Promise<void>;
+  disconnect(): Promise<void>;
+  /** Returns an unsubscribe function. */
+  on<E extends VoiceEventName>(event: E, handler: (payload: VoiceEvents[E]) => void): () => void;
+  /** The underlying LiveKit Room for video rendering, or null when simulated. */
+  readonly room: unknown | null;
+}
+
+export class Emitter {
+  private handlers = new Map<string, Set<(payload: any) => void>>();
+  on<E extends VoiceEventName>(event: E, handler: (payload: VoiceEvents[E]) => void): () => void {
+    let set = this.handlers.get(event);
+    if (!set) this.handlers.set(event, (set = new Set()));
+    set.add(handler);
+    return () => set.delete(handler);
+  }
+  protected emit<E extends VoiceEventName>(event: E, payload: VoiceEvents[E]): void {
+    this.handlers.get(event)?.forEach((h) => h(payload));
+  }
+}

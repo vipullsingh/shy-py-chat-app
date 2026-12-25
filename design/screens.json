@@ -1,0 +1,472 @@
+[
+  {
+    "id": "O1",
+    "title": "Splash",
+    "area": "onboarding",
+    "release": 1,
+    "slug": "O1-splash",
+    "spec": "docs/screens/O1.md",
+    "light": "design/screens/light/O1-splash.svg",
+    "dark": "design/screens/dark/O1-splash.svg"
+  },
+  {
+    "id": "O2",
+    "title": "Welcome",
+    "area": "onboarding",
+    "release": 1,
+    "slug": "O2-welcome",
+    "spec": "docs/screens/O2.md",
+    "light": "design/screens/light/O2-welcome.svg",
+    "dark": "design/screens/dark/O2-welcome.svg"
+  },
+  {
+    "id": "O3",
+    "title": "Sign-in code",
+    "area": "onboarding",
+    "release": 1,
+    "slug": "O3-sign-in-code",
+    "spec": "docs/screens/O3.md",
+    "light": "design/screens/light/O3-sign-in-code.svg",
+    "dark": "design/screens/dark/O3-sign-in-code.svg"
+  },
+  {
+    "id": "O4",
+    "title": "Age check",
+    "area": "onboarding",
+    "release": 1,
+    "slug": "O4-age-check",
+    "spec": "docs/screens/O4.md",
+    "light": "design/screens/light/O4-age-check.svg",
+    "dark": "design/screens/dark/O4-age-check.svg"
+  },
+  {
+    "id": "O5",
+    "title": "Community rules",
+    "area": "onboarding",
+    "release": 1,
+    "slug": "O5-community-rules",
+    "spec": "docs/screens/O5.md",
+    "light": "design/screens/light/O5-community-rules.svg",
+    "dark": "design/screens/dark/O5-community-rules.svg"
+  },
+  {
+    "id": "O6",
+    "title": "Create profile",
+    "area": "onboarding",
+    "release": 1,
+    "slug": "O6-create-profile",
+    "spec": "docs/screens/O6.md",
+    "light": "design/screens/light/O6-create-profile.svg",
+    "dark": "design/screens/dark/O6-create-profile.svg"
+  },
+  {
+    "id": "O7",
+    "title": "Languages and interests",
+    "area": "onboarding",
+    "release": 1,
+    "slug": "O7-languages-and-interests",
+    "spec": "docs/screens/O7.md",
+    "light": "design/screens/light/O7-languages-and-interests.svg",
+    "dark": "design/screens/dark/O7-languages-and-interests.svg"
+  },
+  {
+    "id": "O8",
+    "title": "Permissions",
+    "area": "onboarding",
+    "release": 1,
+    "slug": "O8-permissions",
+    "spec": "docs/screens/O8.md",
+    "light": "design/screens/light/O8-permissions.svg",
+    "dark": "design/screens/dark/O8-permissions.svg"
+  },
+  {
+    "id": "H1",
+    "title": "Live Feed",
+    "area": "home",
+    "release": 1,
+    "slug": "H1-live-feed",
+    "spec": "docs/screens/H1.md",
+    "light": "design/screens/light/H1-live-feed.svg",
+    "dark": "design/screens/dark/H1-live-feed.svg"
+  },
+  {
+    "id": "H2",
+    "title": "Filters",
+    "area": "home",
+    "release": 1,
+    "slug": "H2-filters",
+    "spec": "docs/screens/H2.md",
+    "light": "design/screens/light/H2-filters.svg",
+    "dark": "design/screens/dark/H2-filters.svg"
+  },
+  {
+    "id": "H3",
+    "title": "New topic",
+    "area": "home",
+    "release": 1,
+    "slug": "H3-new-topic",
+    "spec": "docs/screens/H3.md",
+    "light": "design/screens/light/H3-new-topic.svg",
+    "dark": "design/screens/dark/H3-new-topic.svg"
+  },
+  {
+    "id": "H4",
+    "title": "Topic detail",
+    "area": "home",
+    "release": 1,
+    "slug": "H4-topic-detail",
+    "spec": "docs/screens/H4.md",
+    "light": "design/screens/light/H4-topic-detail.svg",
+    "dark": "design/screens/dark/H4-topic-detail.svg"
+  },
+  {
+    "id": "H5",
+    "title": "Promote topic",
+    "area": "home",
+    "release": 3,
+    "slug": "H5-promote-topic",
+    "spec": "docs/screens/H5.md",
+    "light": "design/screens/light/H5-promote-topic.svg",
+    "dark": "design/screens/dark/H5-promote-topic.svg"
+  },
+  {
+    "id": "H6",
+    "title": "Search",
+    "area": "home",
+    "release": 2,
+    "slug": "H6-search",
+    "spec": "docs/screens/H6.md",
+    "light": "design/screens/light/H6-search.svg",
+    "dark": "design/screens/dark/H6-search.svg"
+  },
+  {
+    "id": "H7",
+    "title": "Carousel",
+    "area": "home",
+    "release": 1,
+    "slug": "H7-carousel",
+    "spec": "docs/screens/H7.md",
+    "light": "design/screens/light/H7-carousel.svg",
+    "dark": "design/screens/dark/H7-carousel.svg"
+  },
+  {
+    "id": "C1",
+    "title": "Talk request",
+    "area": "calls",
+    "release": 1,
+    "slug": "C1-talk-request",
+    "spec": "docs/screens/C1.md",
+    "light": "design/screens/light/C1-talk-request.svg",
+    "dark": "design/screens/dark/C1-talk-request.svg"
+  },
+  {
+    "id": "C2",
+    "title": "Incoming requests",
+    "area": "calls",
+    "release": 1,
+    "slug": "C2-incoming-requests",
+    "spec": "docs/screens/C2.md",
+    "light": "design/screens/light/C2-incoming-requests.svg",
+    "dark": "design/screens/dark/C2-incoming-requests.svg"
+  },
+  {
+    "id": "C3",
+    "title": "Connecting",
+    "area": "calls",
+    "release": 1,
+    "slug": "C3-connecting",
+    "spec": "docs/screens/C3.md",
+    "light": "design/screens/light/C3-connecting.svg",
+    "dark": "design/screens/dark/C3-connecting.svg"
+  },
+  {
+    "id": "C4",
+    "title": "Voice call",
+    "area": "calls",
+    "release": 1,
+    "slug": "C4-voice-call",
+    "spec": "docs/screens/C4.md",
+    "light": "design/screens/light/C4-voice-call.svg",
+    "dark": "design/screens/dark/C4-voice-call.svg"
+  },
+  {
+    "id": "C5",
+    "title": "Video call",
+    "area": "calls",
+    "release": 4,
+    "slug": "C5-video-call",
+    "spec": "docs/screens/C5.md",
+    "light": "design/screens/light/C5-video-call.svg",
+    "dark": "design/screens/dark/C5-video-call.svg"
+  },
+  {
+    "id": "C6",
+    "title": "Voice games",
+    "area": "calls",
+    "release": 2,
+    "slug": "C6-voice-games",
+    "spec": "docs/screens/C6.md",
+    "light": "design/screens/light/C6-voice-games.svg",
+    "dark": "design/screens/dark/C6-voice-games.svg"
+  },
+  {
+    "id": "C7",
+    "title": "Rate call",
+    "area": "calls",
+    "release": 1,
+    "slug": "C7-rate-call",
+    "spec": "docs/screens/C7.md",
+    "light": "design/screens/light/C7-rate-call.svg",
+    "dark": "design/screens/dark/C7-rate-call.svg"
+  },
+  {
+    "id": "C8",
+    "title": "Call history",
+    "area": "calls",
+    "release": 1,
+    "slug": "C8-call-history",
+    "spec": "docs/screens/C8.md",
+    "light": "design/screens/light/C8-call-history.svg",
+    "dark": "design/screens/dark/C8-call-history.svg"
+  },
+  {
+    "id": "K1",
+    "title": "Clubs home",
+    "area": "clubs",
+    "release": 2,
+    "slug": "K1-clubs-home",
+    "spec": "docs/screens/K1.md",
+    "light": "design/screens/light/K1-clubs-home.svg",
+    "dark": "design/screens/dark/K1-clubs-home.svg"
+  },
+  {
+    "id": "K2",
+    "title": "Club page",
+    "area": "clubs",
+    "release": 2,
+    "slug": "K2-club-page",
+    "spec": "docs/screens/K2.md",
+    "light": "design/screens/light/K2-club-page.svg",
+    "dark": "design/screens/dark/K2-club-page.svg"
+  },
+  {
+    "id": "K3",
+    "title": "Create club",
+    "area": "clubs",
+    "release": 2,
+    "slug": "K3-create-club",
+    "spec": "docs/screens/K3.md",
+    "light": "design/screens/light/K3-create-club.svg",
+    "dark": "design/screens/dark/K3-create-club.svg"
+  },
+  {
+    "id": "K4",
+    "title": "Live room",
+    "area": "clubs",
+    "release": 2,
+    "slug": "K4-live-room",
+    "spec": "docs/screens/K4.md",
+    "light": "design/screens/light/K4-live-room.svg",
+    "dark": "design/screens/dark/K4-live-room.svg"
+  },
+  {
+    "id": "K5",
+    "title": "Members and roles",
+    "area": "clubs",
+    "release": 2,
+    "slug": "K5-members-and-roles",
+    "spec": "docs/screens/K5.md",
+    "light": "design/screens/light/K5-members-and-roles.svg",
+    "dark": "design/screens/dark/K5-members-and-roles.svg"
+  },
+  {
+    "id": "K6",
+    "title": "Club settings and reports",
+    "area": "clubs",
+    "release": 2,
+    "slug": "K6-club-settings-and-reports",
+    "spec": "docs/screens/K6.md",
+    "light": "design/screens/light/K6-club-settings-and-reports.svg",
+    "dark": "design/screens/dark/K6-club-settings-and-reports.svg"
+  },
+  {
+    "id": "M1",
+    "title": "Chat list",
+    "area": "chats",
+    "release": 1,
+    "slug": "M1-chat-list",
+    "spec": "docs/screens/M1.md",
+    "light": "design/screens/light/M1-chat-list.svg",
+    "dark": "design/screens/dark/M1-chat-list.svg"
+  },
+  {
+    "id": "M2",
+    "title": "Conversation",
+    "area": "chats",
+    "release": 1,
+    "slug": "M2-conversation",
+    "spec": "docs/screens/M2.md",
+    "light": "design/screens/light/M2-conversation.svg",
+    "dark": "design/screens/dark/M2-conversation.svg"
+  },
+  {
+    "id": "M3",
+    "title": "Activity",
+    "area": "chats",
+    "release": 1,
+    "slug": "M3-activity",
+    "spec": "docs/screens/M3.md",
+    "light": "design/screens/light/M3-activity.svg",
+    "dark": "design/screens/dark/M3-activity.svg"
+  },
+  {
+    "id": "P1",
+    "title": "My profile",
+    "area": "profile",
+    "release": 1,
+    "slug": "P1-my-profile",
+    "spec": "docs/screens/P1.md",
+    "light": "design/screens/light/P1-my-profile.svg",
+    "dark": "design/screens/dark/P1-my-profile.svg"
+  },
+  {
+    "id": "P2",
+    "title": "Other profile",
+    "area": "profile",
+    "release": 1,
+    "slug": "P2-other-profile",
+    "spec": "docs/screens/P2.md",
+    "light": "design/screens/light/P2-other-profile.svg",
+    "dark": "design/screens/dark/P2-other-profile.svg"
+  },
+  {
+    "id": "P3",
+    "title": "Edit profile",
+    "area": "profile",
+    "release": 1,
+    "slug": "P3-edit-profile",
+    "spec": "docs/screens/P3.md",
+    "light": "design/screens/light/P3-edit-profile.svg",
+    "dark": "design/screens/dark/P3-edit-profile.svg"
+  },
+  {
+    "id": "P4",
+    "title": "Faves",
+    "area": "profile",
+    "release": 1,
+    "slug": "P4-faves",
+    "spec": "docs/screens/P4.md",
+    "light": "design/screens/light/P4-faves.svg",
+    "dark": "design/screens/dark/P4-faves.svg"
+  },
+  {
+    "id": "P5",
+    "title": "Visitors",
+    "area": "profile",
+    "release": 3,
+    "slug": "P5-visitors",
+    "spec": "docs/screens/P5.md",
+    "light": "design/screens/light/P5-visitors.svg",
+    "dark": "design/screens/dark/P5-visitors.svg"
+  },
+  {
+    "id": "P6",
+    "title": "Settings",
+    "area": "profile",
+    "release": 1,
+    "slug": "P6-settings",
+    "spec": "docs/screens/P6.md",
+    "light": "design/screens/light/P6-settings.svg",
+    "dark": "design/screens/dark/P6-settings.svg"
+  },
+  {
+    "id": "P7",
+    "title": "Privacy",
+    "area": "profile",
+    "release": 1,
+    "slug": "P7-privacy",
+    "spec": "docs/screens/P7.md",
+    "light": "design/screens/light/P7-privacy.svg",
+    "dark": "design/screens/dark/P7-privacy.svg"
+  },
+  {
+    "id": "P8",
+    "title": "Notifications",
+    "area": "profile",
+    "release": 1,
+    "slug": "P8-notifications",
+    "spec": "docs/screens/P8.md",
+    "light": "design/screens/light/P8-notifications.svg",
+    "dark": "design/screens/dark/P8-notifications.svg"
+  },
+  {
+    "id": "P9",
+    "title": "Account",
+    "area": "profile",
+    "release": 1,
+    "slug": "P9-account",
+    "spec": "docs/screens/P9.md",
+    "light": "design/screens/light/P9-account.svg",
+    "dark": "design/screens/dark/P9-account.svg"
+  },
+  {
+    "id": "S1",
+    "title": "ShyPy Plus",
+    "area": "money",
+    "release": 3,
+    "slug": "S1-shypy-plus",
+    "spec": "docs/screens/S1.md",
+    "light": "design/screens/light/S1-shypy-plus.svg",
+    "dark": "design/screens/dark/S1-shypy-plus.svg"
+  },
+  {
+    "id": "S2",
+    "title": "Coin store",
+    "area": "money",
+    "release": 3,
+    "slug": "S2-coin-store",
+    "spec": "docs/screens/S2.md",
+    "light": "design/screens/light/S2-coin-store.svg",
+    "dark": "design/screens/dark/S2-coin-store.svg"
+  },
+  {
+    "id": "S3",
+    "title": "Gift picker",
+    "area": "money",
+    "release": 3,
+    "slug": "S3-gift-picker",
+    "spec": "docs/screens/S3.md",
+    "light": "design/screens/light/S3-gift-picker.svg",
+    "dark": "design/screens/dark/S3-gift-picker.svg"
+  },
+  {
+    "id": "R1",
+    "title": "Report",
+    "area": "safety",
+    "release": 1,
+    "slug": "R1-report",
+    "spec": "docs/screens/R1.md",
+    "light": "design/screens/light/R1-report.svg",
+    "dark": "design/screens/dark/R1-report.svg"
+  },
+  {
+    "id": "R2",
+    "title": "Block",
+    "area": "safety",
+    "release": 1,
+    "slug": "R2-block",
+    "spec": "docs/screens/R2.md",
+    "light": "design/screens/light/R2-block.svg",
+    "dark": "design/screens/dark/R2-block.svg"
+  },
+  {
+    "id": "R3",
+    "title": "Restriction and appeal",
+    "area": "safety",
+    "release": 1,
+    "slug": "R3-restriction-and-appeal",
+    "spec": "docs/screens/R3.md",
+    "light": "design/screens/light/R3-restriction-and-appeal.svg",
+    "dark": "design/screens/dark/R3-restriction-and-appeal.svg"
+  }
+]

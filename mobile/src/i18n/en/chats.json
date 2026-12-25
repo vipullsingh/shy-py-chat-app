@@ -1,0 +1,208 @@
+{
+  "activity": {
+    "empty": "Comments, likes, new Faves and gifts will show up here.",
+    "emptyAction": "Post a topic",
+    "emptyTitle": "Nothing yet",
+    "filter": {
+      "all": "All",
+      "clubs": "Clubs",
+      "comments": "Comments",
+      "faves": "Faves",
+      "gifts": "Gifts",
+      "likes": "Likes"
+    },
+    "filterEmpty": "Nothing of this kind in the last 90 days.",
+    "filterEmptyTitle": "Nothing here",
+    "group": {
+      "earlier": "Earlier",
+      "today": "Today",
+      "week": "This week"
+    },
+    "kept": "Activity is kept for 90 days.",
+    "markAll": "Mark all read",
+    "showAll": "Show all",
+    "stickyHint": "Open this notice to mark it as read.",
+    "title": "Activity",
+    "unread": "Unread"
+  },
+  "ago": {
+    "hour": "{{count}}h",
+    "min": "{{count}} min",
+    "now": "now"
+  },
+  "composer": {
+    "cancelReply": "Cancel reply",
+    "gift": "Send a gift",
+    "photo": "Send a photo",
+    "placeholder": "Message",
+    "record": "Record a voice message",
+    "stickers": "Stickers",
+    "waitA11y_one": "You can send again in {{count}} second",
+    "waitA11y_other": "You can send again in {{count}} seconds"
+  },
+  "conv": {
+    "backToChats": "Back to chats",
+    "blocked": "You blocked this person. Unblock them to chat again.",
+    "call": "Voice call",
+    "clear": "Clear chat",
+    "clearMessage": "This removes every message from your side. The other person keeps theirs.",
+    "clearTitle": "Clear this chat?",
+    "cleared": "Chat cleared",
+    "empty": "Say hi. Keep it kind.",
+    "emptyTitle": "You and {{name}}",
+    "gone": "It may have been deleted, or the request has expired.",
+    "goneTitle": "This chat isn't here any more",
+    "inCall": "In a call",
+    "manageBlocked": "Blocked people",
+    "online": "Online",
+    "sayHi": "Write a message",
+    "search": "Search in chat",
+    "searchEmpty": "No message matches that. Search covers the messages loaded so far.",
+    "searchPlaceholder": "Search messages",
+    "unavailable": "This account is unavailable. You can't send messages here.",
+    "video": "Video call",
+    "viewProfile": "View profile",
+    "viewProfileOf": "{{name}}, view profile"
+  },
+  "day": {
+    "today": "Today",
+    "yesterday": "Yesterday"
+  },
+  "error": {
+    "blocked": "You can't do that with this person.",
+    "forbidden": "You're not allowed to do that.",
+    "limit": "You've reached today's limit. Try again later.",
+    "plus": "That's part of ShyPy Plus.",
+    "rejected": "That didn't pass our safety check. Change it and try again.",
+    "rejectedWhy": "That didn't pass our safety check: {{reason}}",
+    "restricted": "Your account can't do this right now.",
+    "seePlus": "See Plus"
+  },
+  "kind": {
+    "gift": "Gift",
+    "photo": "Photo",
+    "sticker": "Sticker",
+    "system": "Update",
+    "text": "Message",
+    "voice": "Voice message"
+  },
+  "link": {
+    "message": "This link leaves ShyPy. Open it only if you trust the person who sent it.",
+    "open": "Open link",
+    "title": "Open this link?"
+  },
+  "list": {
+    "activity": "Activity",
+    "activityNew": "Activity, new items",
+    "clearSearch": "Clear search",
+    "closeSearch": "Close search",
+    "delete": "Delete chat",
+    "deleteMessage": "Your chat with {{name}} will be removed from your list. They keep their copy.",
+    "deleteTitle": "Delete this chat?",
+    "deleted": "Chat deleted",
+    "empty": "Talk to someone, then keep in touch here.",
+    "emptyAction": "Find someone to talk to",
+    "emptyTitle": "No chats yet",
+    "mute": "Mute",
+    "noRequests": "When someone new wants to message you, it shows up here first.",
+    "noRequestsTitle": "No requests right now",
+    "noResults": "No chat matches “{{query}}”.",
+    "noResultsTitle": "Nothing found",
+    "pin": "Pin",
+    "pinHint_one": "You can pin {{count}} chat",
+    "pinHint_other": "You can pin up to {{count}} chats",
+    "pinLimit_one": "You can pin {{count}} chat. Unpin it first.",
+    "pinLimit_other": "You can pin up to {{count}} chats. Unpin one first.",
+    "searchPlaceholder": "Search chats",
+    "seeChats": "See chats",
+    "tabChats": "Chats",
+    "tabRequests": "Requests",
+    "title": "Chats",
+    "unmute": "Unmute",
+    "unpin": "Unpin"
+  },
+  "message": {
+    "copied": "Copied",
+    "copy": "Copy",
+    "deleteForEveryone": "Delete for everyone",
+    "deleteForEveryoneHint": "Possible for {{count}} minutes after sending",
+    "deleteForMe": "Delete for me",
+    "deleted": "Message deleted",
+    "hint": "Press and hold for more options",
+    "original": "Original message",
+    "reactWith": "React with {{emoji}}",
+    "removeReaction": "Remove {{emoji}} reaction",
+    "reply": "Reply",
+    "you": "You"
+  },
+  "photo": {
+    "checking": "Photo is being checked",
+    "open": "Open photo",
+    "photo": "Photo",
+    "pickFailed": "Couldn't open your photos. Try again.",
+    "tapToView": "Tap to view photo"
+  },
+  "preview": {
+    "giftGot": "Sent you a gift",
+    "giftSent": "You sent a gift",
+    "none": "No messages yet",
+    "photo": "Photo",
+    "sticker": "Sticker",
+    "voice": "Voice message · {{time}}",
+    "you": "You: "
+  },
+  "request": {
+    "open": "Open",
+    "prompt": "{{name}} wants to message you. They won't know if you decline.",
+    "sentNote": "Your request is with {{name}}. You can write more once they accept.",
+    "viewProfile": "{{name}}, view profile",
+    "waiting": "Waiting for a reply"
+  },
+  "row": {
+    "hint": "Press and hold to pin, mute or delete",
+    "muted": "muted",
+    "online": "online",
+    "pinned": "pinned",
+    "unread_one": "{{count}} unread message",
+    "unread_other": "{{count}} unread messages"
+  },
+  "status": {
+    "delivered": "Delivered",
+    "failed": "Not sent. Tap to retry",
+    "read": "Read",
+    "retryHint": "Sends the message again",
+    "sending": "Sending",
+    "sent": "Sent"
+  },
+  "sticker": {
+    "a11y": "Sticker: {{name}}",
+    "bolt": "Lightning",
+    "chai": "Chai",
+    "crown": "Crown",
+    "gift": "Gift",
+    "heart": "Heart",
+    "mic": "Mic",
+    "moon": "Moon",
+    "music": "Music",
+    "smile": "Smile",
+    "sparkle": "Sparkle",
+    "star": "Star",
+    "wave": "Wave"
+  },
+  "typing": {
+    "long": "{{name}} is typing…",
+    "short": "Typing…"
+  },
+  "voice": {
+    "cancel": "Delete recording",
+    "failed": "Couldn't record. Try again.",
+    "noMic": "Allow the microphone in your phone settings to record voice messages.",
+    "pause": "Pause voice message, {{time}} left",
+    "play": "Play voice message, {{time}}",
+    "recording": "Recording",
+    "recordingA11y": "Recording, {{time}} of {{max}}",
+    "send": "Send voice message",
+    "starting": "Getting ready",
+    "tooShort": "That was too short to send."
+  }
+}
