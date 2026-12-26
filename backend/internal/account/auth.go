@@ -154,7 +154,8 @@ func (s *svc) otpStart(w http.ResponseWriter, r *http.Request) error {
 	err = s.app.DB.QueryRow(ctx, `select created_at + make_interval(secs => $2) from otp_requests
 		where target=$1 and created_at > now() - make_interval(secs => $2) order by created_at desc limit 1`, target, lim.OTPResendSec).Scan(&until)
 	if err == nil {
-		return tooManyAttempts(until, "Wait a moment before asking for another code.")
+		// Not a lock: the person only has to wait out the resend timer (PRD O3).
+		return httpx.ErrD(http.StatusTooManyRequests, "resend_too_soon", "Wait a moment before asking for another code.", map[string]any{"retryAt": until.UTC()})
 	}
 	if !core.IsNoRows(err) {
 		return err

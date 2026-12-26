@@ -56,6 +56,8 @@ function onUpdated(r: TalkRequest) {
     // Already handled here (cancelled on this device, or timed out locally).
   } else if (r.status === 'declined') toast(t('outgoing.declined', { name }));
   else if (r.status === 'expired') toast(t('outgoing.expired', { name }));
+  // Closed from the other side (they took another call). Not shown when this person is the one going into a call.
+  else if (r.status === 'cancelled' && !useCall.getState().current && useCallUI.getState().phase === 'idle') toast(t('outgoing.busy', { name }));
 }
 
 /** Load both request boxes and check on the current call. Runs on every socket (re)connect. */

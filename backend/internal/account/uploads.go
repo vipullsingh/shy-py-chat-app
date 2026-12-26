@@ -94,9 +94,13 @@ func (s *svc) upload(w http.ResponseWriter, r *http.Request) error {
 	}
 	status := "ok"
 	if isImage {
-		status = s.app.CheckImage(ctx, data, purpose)
+		var reason string
+		status, reason = s.app.CheckImage(ctx, data, purpose)
 		if status == "rejected" {
-			return httpx.ContentRejected("This photo breaks our community rules.")
+			if reason == "" {
+				reason = "other"
+			}
+			return httpx.ErrD(http.StatusUnprocessableEntity, "content_rejected", "This photo breaks our community rules.", map[string]string{"reasonCode": reason})
 		}
 	}
 

@@ -267,6 +267,16 @@ func TestOTPSignInOnboardingBootstrap(t *testing.T) {
 	if !granted["privacy_notice"] || !granted["community_rules"] || granted["marketing"] {
 		t.Fatalf("consents = %v", consents)
 	}
+	// Consent text follows the app language.
+	if consents[0]["title"] != "Privacy notice" {
+		t.Fatalf("English title = %v", consents[0]["title"])
+	}
+	exec(t, `update user_settings set app = app || '{"language":"hi"}' where user_id=$1`, s.ID)
+	coretest.Must(t, do(t, "GET", "/consents", s.Access, nil), 200).JSON(t, &consents)
+	if consents[0]["title"] != "गोपनीयता सूचना" || consents[3]["description"] == "" {
+		t.Fatalf("Hindi consents = %v", consents)
+	}
+	exec(t, `update user_settings set app = app || '{"language":"en"}' where user_id=$1`, s.ID)
 	// Withdrawing the privacy consent is one call, and sends the user back to the notice.
 	ok(t, "PUT", "/consents/privacy_notice", s.Access, map[string]bool{"granted": false})
 	if got := ok(t, "GET", "/bootstrap", s.Access, nil)["onboardingStep"]; got != "rules" {
@@ -289,7 +299,7 @@ func TestOTPRules(t *testing.T) {
 	// Resend unlocks after 30 seconds.
 	phone := newPhone()
 	req := startOTP(t, phone)
-	if d := wantErr(t, start(map[string]string{"channel": "phone", "phone": phone}), 429, "too_many_attempts"); d["retryAt"] == nil {
+	if d := wantErr(t, start(map[string]string{"channel": "phone", "phone": phone}), 429, "resend_too_soon"); d["retryAt"] == nil {
 		t.Fatalf("details = %v", d)
 	}
 

@@ -2,6 +2,7 @@ package safety
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -249,6 +250,13 @@ func (s *service) resolveTarget(ctx context.Context, q core.Querier, reporter, t
 		}
 		if reporter != a && reporter != b {
 			return target{}, httpx.ErrNotFound
+		}
+		over := created
+		if ended != nil {
+			over = *ended
+		}
+		if days := s.app.Cfg.Limits.CallReportDays; s.app.Now().Sub(over) > time.Duration(days)*24*time.Hour {
+			return target{}, httpx.Conflict("report_window_closed", fmt.Sprintf("Calls can be reported for %d days.", days))
 		}
 		other := a
 		if reporter == a {

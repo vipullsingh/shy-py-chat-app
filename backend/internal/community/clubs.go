@@ -596,8 +596,9 @@ func (s *svc) deleteClub(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	text := fmt.Sprintf("%s was deleted by its leader. Its chat and topics will be removed in %d days.", c.Name, clubDeleteDays)
+	textHI := fmt.Sprintf("%s को उसके लीडर ने हटा दिया है। इसकी चैट और टॉपिक %d दिन में हटा दिए जाएँगे।", c.Name, clubDeleteDays)
 	s.fanout(members, func(ctx context.Context, id string) {
-		s.app.Notify(ctx, core.Notice{UserID: id, Kind: "club_role", Text: text, NoPush: true})
+		s.app.Notify(ctx, core.Notice{UserID: id, Kind: "club_role", Text: text, TextHI: textHI, NoPush: true, Target: &core.Target{Type: "clubs", ID: c.ID}})
 	})
 	return httpx.NoContent(w)
 }

@@ -461,8 +461,9 @@ func (s *svc) startRoom(w http.ResponseWriter, r *http.Request) error {
 	// Tell the club (K1 live badge, M3 "live rooms in joined clubs"), except people who muted it.
 	if members, err := s.memberIDs(ctx, clubID, true); err == nil {
 		text := fmt.Sprintf("started a live room in %s: %s", clubName, in.Title)
+		textHI := fmt.Sprintf("ने %s में लाइव रूम शुरू किया: %s", clubName, in.Title)
 		s.fanout(members, func(ctx context.Context, id string) {
-			s.app.Notify(ctx, core.Notice{UserID: id, Kind: "room_live", ActorID: uid, Text: text,
+			s.app.Notify(ctx, core.Notice{UserID: id, Kind: "room_live", ActorID: uid, Text: text, TextHI: textHI,
 				Target: &core.Target{Type: "room", ID: roomID}, PrefKey: "clubRooms"})
 			s.app.SendBadges(ctx, id)
 		})

@@ -2,6 +2,7 @@ package talk
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -147,6 +148,25 @@ var (
 	reDesign   = regexp.MustCompile(`^[a-z0-9_-]{1,30}$`)
 )
 
+// topicQuota tells the composer how many of today's free topics are used, so
+// the app never has to count them itself (H3).
+func (s *service) topicQuota(w http.ResponseWriter, r *http.Request) error {
+	ctx, me := r.Context(), uid(r)
+	used, err := s.app.Used(ctx, s.app.DB, me, usageTopics)
+	if err != nil {
+		return err
+	}
+	left, err := s.app.Remaining(ctx, s.app.DB, me, usageTopics, s.app.Cfg.Limits.FreeTopicsPerDay)
+	if err != nil {
+		return err
+	}
+	var limit *int
+	if left != nil {
+		limit = &s.app.Cfg.Limits.FreeTopicsPerDay
+	}
+	return httpx.OK(w, map[string]any{"used": used, "limit": limit, "remaining": left, "resetsAt": s.app.DayReset().UTC()})
+}
+
 func (s *service) createTopic(w http.ResponseWriter, r *http.Request) error {
 	ctx, me := r.Context(), uid(r)
 	var in struct {
@@ -212,7 +232,7 @@ func (s *service) createTopic(w http.ResponseWriter, r *http.Request) error {
 				return httpx.Validation("clubId", "You're not a member of this club.")
 			}
 		}
-		if err := s.app.Use(ctx, tx, me, "topics", lim.FreeTopicsPerDay, true, "You've posted your topics for today."); err != nil {
+		if err := s.app.Use(ctx, tx, me, usageTopics, lim.FreeTopicsPerDay, true, "You've posted your topics for today."); err != nil {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `insert into topics(author_id, body, language, category, audience, club_id, calls_allowed, wake_at, expires_at)
@@ -423,7 +443,11 @@ func (s *service) likeTopic(on bool) httpx.HandlerFunc {
 		if on && changed && !t.Mine {
 			author := t.Author.ID
 			s.app.Go(func(ctx context.Context) {
-				s.app.Notify(ctx, core.Notice{UserID: author, Kind: "like", ActorID: me, Text: s.nickname(ctx, me) + " liked your topic",
+				nick := s.nickname(ctx, me)
+				s.app.Notify(ctx, core.Notice{UserID: author, Kind: "like", ActorID: me, Text: nick + " liked your topic", TextHI: nick + " को आपका टॉपिक पसंद आया",
+					Many: func(others int) (string, string) {
+						return fmt.Sprintf("%s and %s liked your topic", nick, othersEN(others)), fmt.Sprintf("%s और %d अन्य लोगों को आपका टॉपिक पसंद आया", nick, others)
+					},
 					Target: &core.Target{Type: "topic", ID: id}, GroupKey: "like:topic:" + id, PrefKey: "comments"})
 			})
 		}

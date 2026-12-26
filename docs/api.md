@@ -10,7 +10,7 @@ Screen IDs (O1, H1, …) refer to `ref/ShyPy PRD.md`.
 - Errors: non-2xx with `{"error":{"code":"snake_case","message":"Human text","details":{}}}`.
   Common codes: `unauthorized` 401, `forbidden` 403, `not_found` 404, `validation` 422 (details: field → reason),
   `limit_reached` 429 (details: `{limit, resetsAt, plusRemoves}`), `restricted` 403 (details: restriction),
-  `blocked` 403, `conflict` 409, `rate_limited` 429 (details: `{retryInSec}`, also in `Retry-After`), `feature_off` 403 (a later release that is not switched on), `content_rejected` 422 (details: `{reason}`), `plus_required` 402, `insufficient_coins` 402.
+  `blocked` 403, `conflict` 409, `rate_limited` 429 (details: `{retryInSec}`, also in `Retry-After`), `feature_off` 403 (a later release that is not switched on), `content_rejected` 422 (details: `{reason}` for text; `{reasonCode:"nudity"|"minor"|"violence"|"other"}` for a photo), `plus_required` 402, `insufficient_coins` 402.
 - Analytics: the server records the PRD §11 events itself when the matching request succeeds, only for people who gave the `analytics` consent, with no text of any kind. Clients send `X-App-Version` and `X-Platform` (short plain tokens) on every call so events carry them. Withdrawing the consent deletes the person's events.
 - Lists: `?cursor=&limit=` (default 20, max 50) → `{"items":[…],"nextCursor":"…"|null}`.
 - Idempotency: money-moving POSTs accept an `Idempotency-Key` header; a repeat returns the first result.
@@ -107,7 +107,7 @@ type Message = { id: string; conversationId: string; fromMe: boolean; kind: "tex
   reactions: { emoji: string; mine: boolean }[]; status: "sent" | "delivered" | "read" | "deleted"; createdAt: string };
 
 type Activity = { id: string; kind: "comment" | "reply" | "like" | "fave" | "gift" | "club_invite" | "club_role" | "room_live" | "moderation" | "report_update" | "account";
-  actors: UserBrief[]; actorCount: number; text: string; target: { type: "topic" | "user" | "club" | "room" | "restriction" | "coins" | "export" | "ticket"; id: string } | null;
+  actors: UserBrief[]; actorCount: number; text: string; target: { type: "topic" | "user" | "club" | "room" | "restriction" | "coins" | "export" | "ticket" | "rules" | "clubs"; id: string } | null;
   read: boolean; sticky: boolean; createdAt: string };
 
 type Gift = { id: string; name: string; category: string; coins: number; art: string; color: string };   // art = icon name
@@ -124,7 +124,7 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | --- | --- | --- |
 | GET | `/health` | → `{ok:true}` |
 | GET | `/meta` | → `{minVersion:{ios,android}, languages:[{code,name,nativeName}], states:[string], categories:[{key,name}], interestGroups:[{name,items:[string]}], starterPrompts:[{key,name}], illustrations:[string], reportReasons:[{key,name}], complimentTags:[{key,name}], clubCategories:[{key,name}], presetClubRules:[string], supportServices:[{name,phone}], grievanceOfficer:{name,email,address}}` |
-| POST | `/auth/otp/start` | `{channel:"phone"\|"email", phone?, email?}` → `{requestId, resendAfter:30, expiresIn:600, devCode?}`. Errors: `unsupported_country`, `too_many_attempts` (details.retryAt) |
+| POST | `/auth/otp/start` | `{channel:"phone"\|"email", phone?, email?}` → `{requestId, resendAfter:30, expiresIn:600, devCode?}`. Errors: `unsupported_country`, `resend_too_soon` (details.retryAt), `too_many_attempts` (locked after wrong codes, details.retryAt) |
 | POST | `/auth/otp/verify` | `{requestId, code}` → `{accessToken, refreshToken, isNew, onboardingStep}`. Errors: `wrong_code` (details.attemptsLeft), `expired_code`, `too_many_attempts` |
 | POST | `/auth/oauth` | `{provider:"google"\|"apple", idToken}` → same as verify |
 | POST | `/auth/refresh` | `{refreshToken}` → `{accessToken, refreshToken}` |
@@ -182,7 +182,8 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | Method | Path | Body → Result |
 | --- | --- | --- |
 | GET | `/feed?tab=foryou\|new\|faves&language=&category=&state=&availableNow=&ageMin=&ageMax=&countOnly=` | list of `Topic` (promoted ≤ 1 in 8). `countOnly=1` → `{count}`. State/age filters need Plus |
-| GET | `/feed/new-count?since=` | → `{count}` |
+| GET | `/feed/new-count?since=` plus the same `tab` and filter parameters as `/feed` | → `{count}` of topics newer than `since` that the feed would show |
+| GET | `/topics/quota` | → `{used, limit:number\|null, remaining:number\|null, resetsAt}`: today's free topics (IST day). `limit` and `remaining` are null for Plus members and when limits are off |
 | POST | `/topics` | `{text, language, category, audience, clubId?, callsAllowed, wakeAt?}` → `Topic` (status may be `held`). Errors: `validation`, `content_rejected`, `limit_reached` |
 | GET | `/topics/{id}` | → `Topic` |
 | PATCH | `/topics/{id}` | author: `{callsAllowed?, commentsAllowed?, status?:"closed"}` → `Topic` · DELETE → 204 |
@@ -276,7 +277,7 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 
 | Method | Path | Body → Result |
 | --- | --- | --- |
-| POST | `/reports` | `{target:{type:"profile"\|"photo"\|"topic"\|"comment"\|"message"\|"call"\|"club"\|"room"\|"gift_note"\|"club_message", id}, reason, details?, alsoBlock?}` → `{id, supportServices?}` (chat reports attach the last 20 messages) |
+| POST | `/reports` | `{target:{type:"profile"\|"photo"\|"topic"\|"comment"\|"message"\|"call"\|"club"\|"room"\|"gift_note"\|"club_message", id}, reason, details?, alsoBlock?}` → `{id, supportServices?}` (chat reports attach the last 20 messages). A call can be reported for `limits.callReportDays` days, then 409 `report_window_closed` |
 | PUT / DELETE | `/blocks/{userId}` | `{alsoReport?}` → 204 (ends an active call, cancels waiting requests) |
 | GET | `/restriction` | → `Restriction\|null` · POST `/restriction/{id}/appeal` `{text}` (one per action, ≤ 1000 chars) |
 
@@ -330,7 +331,7 @@ compliment tags `great_listener, funny, kind, helped_language` · starter prompt
 topic categories `chat, advice, language, stories, music, movies, sports, gaming, study, career, tech, relationships, wellness, food, travel, other` ·
 club categories `languages, music, gaming, advice, tech, lifestyle, movies, sports, study, other`. `/meta` also returns `avatarShapes`.
 
-**Auth and account.** `expired_code` 410 · `wrong_code`, `unsupported_country` 422 · resend too soon = `too_many_attempts` 429 (`details.retryAt`) ·
+**Auth and account.** `expired_code` 410 · `wrong_code`, `unsupported_country` 422 · resend too soon = `resend_too_soon` 429 (`details.retryAt`; only the resend timer, not a lock) · too many wrong codes = `too_many_attempts` 429 (`details.retryAt`) ·
 `wrong_step` 409 (`details.onboardingStep`) · `age_locked` 409 · `onboarding_required`, `account_inactive` 403 · `invalid_token` 401 · `too_large` 413.
 `/bootstrap` adds `deletion: {scheduledFor} | null`; `me` is null until the profile step. Consent keys: `privacy_notice`, `community_rules` (required), `marketing`, `analytics`;
 items carry `required`. `/settings/privacy` also carries `showState` and `acceptGifts`. Account `devices[].id` is the session id.
@@ -343,7 +344,7 @@ Wake me up: `POST /talk-requests` with `source:"wake"` and the due topic creates
 `GameState.card` is null while invited. Top-level comments are newest first, replies oldest first. In-call chat and video events are not echoed to the sender.
 A block ends the call for the other person as `peer_hangup` (they are never told).
 
-**Clubs, rooms, chats.** `ClubBrief.myStatus` may be `invited`. Message bodies accept `durationSec` for voice; stickers carry the sticker id in `text`.
+**Clubs, rooms, chats.** `ClubBrief.myStatus` may be `invited`. Voice message bodies must carry `durationSec` (whole seconds, 1 to the limit); stickers carry the sticker id in `text`.
 `POST /rooms/{id}/action` returns `Room & {media?}` (media only when the caller's own role changed). `room.updated` goes to everyone present with `me: null`,
 and to the affected person with `me` filled in (re-join for a new token). A club reaction re-sends `club.message`. `message.new` goes to the receiver only.
 Codes: `not_eligible` 403 (`details.reason`: `account_age`, `rating`, `restricted`) · `banned`, `invite_only`, `muted` (`details.until`), `removed`, `messages_off`, `unavailable` 403 ·

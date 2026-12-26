@@ -189,3 +189,28 @@ func TestAnalyticsNeedsConsentAndSuccess(t *testing.T) {
 		t.Fatalf("free text stored as app version: %q %v", got, err)
 	}
 }
+
+// P8: quiet hours hold back ordinary pushes, but a ringing call (which is how a
+// "Wake me up" call arrives) is sent with no preference key and always gets through.
+func TestQuietHoursNeverSilenceARingingCall(t *testing.T) {
+	a := coretest.App()
+	ctx := context.Background()
+	u := coretest.NewUser(t, "Sleeper")
+	if _, err := a.DB.Exec(ctx, `update user_settings set notifications = '{"quietHours":{"enabled":true,"start":"00:00","end":"23:59"}}' where user_id=$1`, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	old := a.Push
+	a.Push = func(_ context.Context, userID, _, _ string, data map[string]string) {
+		if userID == u.ID {
+			got = append(got, data["kind"])
+		}
+	}
+	defer func() { a.Push = old }()
+	a.PushIfAllowed(ctx, u.ID, "comments", "ShyPy", "x", map[string]string{"kind": "comment"})
+	a.PushIfAllowed(ctx, u.ID, "talkRequests", "ShyPy", "x", map[string]string{"kind": "talk_request"})
+	a.PushIfAllowed(ctx, u.ID, "", "ShyPy", "x", map[string]string{"kind": "call"})
+	if len(got) != 1 || got[0] != "call" {
+		t.Fatalf("pushes during quiet hours = %v, want only the call", got)
+	}
+}

@@ -263,3 +263,10 @@ func (a *App) Remaining(ctx context.Context, q Querier, userID, key string, limi
 	left := max(limit-used, 0)
 	return &left, nil
 }
+
+// UserLanguage is the person's app language ("en" or "hi"), for text the server writes for them.
+func (a *App) UserLanguage(ctx context.Context, userID string) string {
+	lang := "en"
+	_ = a.DB.QueryRow(ctx, `select coalesce(app->>'language', 'en') from user_settings where user_id=$1`, userID).Scan(&lang)
+	return lang
+}

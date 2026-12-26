@@ -214,7 +214,7 @@ func (s *svc) decideJoinRequest(w http.ResponseWriter, r *http.Request) error {
 	if *in.Approve {
 		// A decline is silent, like every other decline in ShyPy.
 		s.app.Go(func(ctx context.Context) {
-			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "club_role", Text: "You're now a member of " + c.Name + ".",
+			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "club_role", Text: "You're now a member of " + c.Name + ".", TextHI: "अब आप " + c.Name + " के सदस्य हैं।",
 				Target: &core.Target{Type: "club", ID: c.ID}, NoPush: true})
 		})
 	}
@@ -280,12 +280,14 @@ func (s *svc) banMember(ctx context.Context, tx pgx.Tx, clubID, actor, actorRole
 // afterBan tells the banned member why (K6) and settles the rooms they were in.
 func (s *svc) afterBan(clubID, clubName, target, reason string, rooms []string) {
 	s.app.Go(func(ctx context.Context) {
-		text := "You were banned from " + clubName + "."
+		text, textHI := "You were banned from "+clubName+".", "आपको "+clubName+" से प्रतिबंधित कर दिया गया है।"
 		if reason != "" {
 			text += " Reason: " + reason + "."
+			textHI += " कारण: " + reason + "।"
 		}
 		text += " You can appeal to ShyPy from Help and support."
-		s.app.Notify(ctx, core.Notice{UserID: target, Kind: "moderation", Text: text, Target: &core.Target{Type: "club", ID: clubID}})
+		textHI += " आप सहायता अनुभाग से ShyPy के पास अपील कर सकते हैं।"
+		s.app.Notify(ctx, core.Notice{UserID: target, Kind: "moderation", Text: text, TextHI: textHI, Target: &core.Target{Type: "club", ID: clubID}, Sticky: true})
 		for _, roomID := range rooms {
 			s.app.Hub.Send(target, "room.removed", map[string]string{"roomId": roomID, "reason": "banned"})
 			s.settleRoom(ctx, roomID)
@@ -382,12 +384,12 @@ func (s *svc) patchMember(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if roleChanged {
-		text := "You're now an admin of " + c.Name + "."
+		text, textHI := "You're now an admin of "+c.Name+".", "अब आप "+c.Name+" के एडमिन हैं।"
 		if *in.Role == "member" {
-			text = "You're no longer an admin of " + c.Name + "."
+			text, textHI = "You're no longer an admin of "+c.Name+".", "अब आप "+c.Name+" के एडमिन नहीं हैं।"
 		}
 		s.app.Go(func(ctx context.Context) {
-			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "club_role", Text: text, Target: &core.Target{Type: "club", ID: c.ID}, NoPush: true})
+			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "club_role", Text: text, TextHI: textHI, Target: &core.Target{Type: "club", ID: c.ID}, NoPush: true})
 		})
 	}
 	var m member
@@ -541,7 +543,7 @@ func (s *svc) transferClub(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.app.Go(func(ctx context.Context) {
-		s.app.Notify(ctx, core.Notice{UserID: in.ToUserID, Kind: "club_role", Text: "You're now the leader of " + c.Name + ".",
+		s.app.Notify(ctx, core.Notice{UserID: in.ToUserID, Kind: "club_role", Text: "You're now the leader of " + c.Name + ".", TextHI: "अब आप " + c.Name + " के लीडर हैं।",
 			Target: &core.Target{Type: "club", ID: c.ID}})
 	})
 	if c, err = s.loadClub(ctx, s.app.DB, uid, c.ID); err != nil {
@@ -595,7 +597,7 @@ func (s *svc) inviteToClub(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	s.fanout(targets, func(ctx context.Context, id string) {
-		s.app.Notify(ctx, core.Notice{UserID: id, Kind: "club_invite", ActorID: uid, Text: "invited you to join " + c.Name + ".",
+		s.app.Notify(ctx, core.Notice{UserID: id, Kind: "club_invite", ActorID: uid, Text: "invited you to join " + c.Name + ".", TextHI: "ने आपको " + c.Name + " से जुड़ने के लिए बुलाया है।",
 			Target: &core.Target{Type: "club", ID: c.ID}, NoPush: true})
 	})
 	return httpx.OK(w, map[string]int{"invited": len(targets)})

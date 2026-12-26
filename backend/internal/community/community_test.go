@@ -763,6 +763,9 @@ func TestMessagesIdempotencyReceiptsAndDelete(t *testing.T) {
 	}
 	expect(t, send(a, obj{"kind": "text", "text": ""}), 422, "validation")
 	expect(t, send(a, obj{"kind": "photo", "uploadId": "nope"}), 422, "validation")
+	// A voice message must say how long it is, or the length limit could be skipped by leaving it out.
+	expect(t, send(a, obj{"kind": "voice", "uploadId": "nope"}), 422, "validation")
+	expect(t, send(a, obj{"kind": "voice", "uploadId": "nope", "durationSec": 100000}), 422, "validation")
 
 	// Read receipts: "read" only when both have them on.
 	status := func() any { return list(a)[0].(obj)["status"] }

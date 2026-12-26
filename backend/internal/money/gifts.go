@@ -247,7 +247,7 @@ func (s *service) announceGift(ctx context.Context, from string, in giftSendReq,
 		s.app.Hub.SendMany([]string{from, in.ToUserID}, "call.gift", event)
 	}
 	s.app.Notify(ctx, core.Notice{UserID: in.ToUserID, Kind: "gift", ActorID: from,
-		Text: brief.Nickname + " sent you a gift: " + g.Name, Target: &core.Target{Type: "user", ID: from}, PrefKey: "gifts"})
+		Text: brief.Nickname + " sent you a gift: " + g.Name, TextHI: brief.Nickname + " ने आपको एक उपहार भेजा: " + g.Name, Target: &core.Target{Type: "user", ID: from}, PrefKey: "gifts"})
 	s.app.SendBadges(ctx, in.ToUserID)
 }
 

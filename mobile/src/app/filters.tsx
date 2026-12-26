@@ -2,13 +2,13 @@
 // A sheet over the feed (the route is a transparent modal). Language and category are free; state
 // and age range need ShyPy Plus. Filters persist between sessions (src/features/home/filters.ts).
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { topicsApi } from '@/api/topics';
+import { topicsApi, type FeedTab } from '@/api/topics';
 import { AGE_MAX, AGE_MIN, NO_FILTERS, toQuery, useFilters, type Filters } from '@/features/home/filters';
 import { useIsPlusMember } from '@/features/home/helpers';
 import { PickerSheet } from '@/features/onboarding/PickerSheet';
@@ -59,10 +59,13 @@ export default function H2Filters() {
   const saved = useFilters((s) => s.filters);
   const save = useFilters((s) => s.set);
   const [draft, setDraft] = useState<Filters>(saved);
+  // The count is for the tab the person came from (H1 passes it), so Apply shows what they will actually get.
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const tab: FeedTab = params.tab === 'new' || params.tab === 'faves' ? params.tab : 'foryou';
   const [stateOpen, setStateOpen] = useState(false);
   const [ageOpen, setAgeOpen] = useState(false);
 
-  const count = useQuery({ queryKey: ['feed-count', toQuery(draft, plus)], queryFn: () => topicsApi.feedCount('foryou', toQuery(draft, plus)), staleTime: 15_000, enabled: online });
+  const count = useQuery({ queryKey: ['feed-count', tab, toQuery(draft, plus)], queryFn: () => topicsApi.feedCount(tab, toQuery(draft, plus)), staleTime: 15_000, enabled: online });
   const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
   const apply = () => {
     save(draft);

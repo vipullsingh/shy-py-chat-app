@@ -505,12 +505,13 @@ func (s *service) afterAction(ctx context.Context, res actionResult) {
 			}
 		}
 		// The reporter hears that the case closed, never what happened to whom.
-		text := "Thanks for your report. We reviewed it and took action."
+		text, textHI := "Thanks for your report. We reviewed it and took action.", "रिपोर्ट करने के लिए धन्यवाद। हमने इसकी समीक्षा की और कार्रवाई की है।"
 		if res.status == "dismissed" {
 			text = "Thanks for your report. We reviewed it and didn't find a rule violation this time."
+			textHI = "रिपोर्ट करने के लिए धन्यवाद। हमने इसकी समीक्षा की और इस बार नियमों का उल्लंघन नहीं पाया।"
 		}
 		for _, id := range res.reporters {
-			s.app.Notify(ctx, core.Notice{UserID: id, Kind: "report_update", Text: text})
+			s.app.Notify(ctx, core.Notice{UserID: id, Kind: "report_update", Text: text, TextHI: textHI, Target: &core.Target{Type: "rules", ID: "community"}})
 		}
 	})
 }
@@ -630,7 +631,7 @@ func (s *service) adminDecideAppeal(w http.ResponseWriter, r *http.Request) erro
 		if in.Decision == "overturned" {
 			text = [2]string{"We reviewed your appeal and reversed the decision. Tap to read more.", "हमने आपकी अपील की समीक्षा की और निर्णय वापस ले लिया है। और जानने के लिए टैप करें।"}
 		}
-		s.app.Notify(ctx, core.Notice{UserID: userID, Kind: "moderation", Text: pick(lang, text), Target: &core.Target{Type: "restriction", ID: x.ID}})
+		s.app.Notify(ctx, core.Notice{UserID: userID, Kind: "moderation", Text: pick(lang, text), Target: &core.Target{Type: "restriction", ID: x.ID}, Sticky: true})
 	})
 	return httpx.OK(w, map[string]any{"id": id, "status": in.Decision, "restriction": x})
 }

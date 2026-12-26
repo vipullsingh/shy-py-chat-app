@@ -79,12 +79,7 @@ export default function H3NewTopic() {
   const dirty = useRef(false);
 
   const clubs = useQuery({ queryKey: ['clubs', 'mine', 'audience'], queryFn: topicsApi.myClubs, enabled: config.features?.clubs !== false, staleTime: 60_000 });
-  const mine = useQuery({ queryKey: ['me-topics', 'today'], queryFn: async () => {
-      const page = await topicsApi.mine();
-      const midnight = new Date();
-      midnight.setHours(0, 0, 0, 0);
-      return page.items.filter((topic) => new Date(topic.createdAt).getTime() >= midnight.getTime()).length;
-    }, enabled: limitsOn && !plus, staleTime: 30_000 });
+  const quota = useQuery({ queryKey: ['topic-quota'], queryFn: topicsApi.quota, enabled: limitsOn && !plus, staleTime: 0 });
 
   // Rotating example in the empty field.
   useEffect(() => {
@@ -113,7 +108,6 @@ export default function H3NewTopic() {
   const blocked = BLOCKED.some((re) => re.test(trimmed));
   const localError = trimmed.length < minLen ? t('compose.tooShort', { min: minLen }) : blocked ? t('compose.noContacts') : null;
   const canPost = !localError && online && !busy;
-  const usedToday = mine.data ?? null;
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
   const requestClose = () => {
@@ -170,6 +164,7 @@ export default function H3NewTopic() {
       seedTopic(topic);
       void queryClient.invalidateQueries({ queryKey: ['feed'] });
       void queryClient.invalidateQueries({ queryKey: ['me-topics'] });
+      void queryClient.invalidateQueries({ queryKey: ['topic-quota'] });
       if (topic.status === 'held') setHeld(topic);
       else if (thenPromote) router.replace(`/topic/${topic.id}/promote`);
       else router.replace(`/topic/${topic.id}`);
@@ -271,9 +266,9 @@ export default function H3NewTopic() {
         <ListRow icon="users" title={t('compose.audience.label')} value={audienceLabel} onPress={() => setPicker('audience')} />
       </ListGroup>
 
-      {limitsOn && !plus && usedToday !== null ? (
+      {quota.data && quota.data.limit !== null ? (
         <Text variant="caption" color="ink2">
-          {t('compose.used', { used: Math.min(usedToday, perDay), total: perDay })}
+          {t('compose.used', { used: Math.min(quota.data.used, quota.data.limit), total: quota.data.limit })}
         </Text>
       ) : null}
 

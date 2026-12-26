@@ -27,10 +27,14 @@ type Target struct {
 // Notice describes something to tell a user about.
 type Notice struct {
 	UserID  string
-	Kind    string  // comment | reply | like | fave | gift | club_invite | club_role | room_live | moderation | report_update
-	ActorID string  // optional
-	Text    string  // shown in the Activity list and as the push body
-	Target  *Target // what tapping opens
+	Kind    string // comment | reply | like | fave | gift | club_invite | club_role | room_live | moderation | report_update
+	ActorID string // optional
+	Text    string // shown in the Activity list and as the push body
+	TextHI  string // the same line in Hindi, used when the person's app language is Hindi
+	// Many, when set, words a grouped notice once more than one person is in it
+	// ("Asha and 2 others liked your topic"); it returns English and Hindi.
+	Many   func(others int) (en, hi string)
+	Target *Target // what tapping opens
 	// GroupKey merges repeated notices (e.g. likes on one topic) into one Activity row.
 	GroupKey string
 	Sticky   bool   // moderation notices cannot be dismissed until opened
@@ -49,6 +53,10 @@ func (a *App) Notify(ctx context.Context, n Notice) {
 		if blocked, err := a.Blocked(ctx, a.DB, n.UserID, n.ActorID); err != nil || blocked {
 			return
 		}
+	}
+	hindi := (n.TextHI != "" || n.Many != nil) && a.UserLanguage(ctx, n.UserID) == "hi"
+	if hindi && n.TextHI != "" {
+		n.Text = n.TextHI
 	}
 	var id string
 	var created time.Time
@@ -85,6 +93,15 @@ func (a *App) Notify(ctx context.Context, n Notice) {
 	if err != nil {
 		slog.Error("notify", "kind", n.Kind, "err", err)
 		return
+	}
+	if n.Many != nil && count > 1 {
+		en, hi := n.Many(count - 1)
+		if n.Text = en; hindi {
+			n.Text = hi
+		}
+		if _, err := a.DB.Exec(ctx, `update activity set body=$2 where id=$1`, id, n.Text); err != nil {
+			slog.Error("notify", "kind", n.Kind, "err", err)
+		}
 	}
 	briefs, _ := a.Briefs(ctx, a.DB, actorIDs)
 	item := Activity{ID: id, Kind: n.Kind, Actors: []UserBrief{}, ActorCount: count, Text: n.Text, Target: n.Target, Sticky: n.Sticky, CreatedAt: created}

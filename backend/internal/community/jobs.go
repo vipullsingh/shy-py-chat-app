@@ -132,9 +132,11 @@ func (s *svc) offerLeadership(ctx context.Context) error {
 		}
 		target := &core.Target{Type: "club", ID: id}
 		s.app.Notify(ctx, core.Notice{UserID: to, Kind: "club_role", Target: target,
-			Text: "You're now the leader of " + name + " because its leader has been away for a while."})
+			Text:   "You're now the leader of " + name + " because its leader has been away for a while.",
+			TextHI: "अब आप " + name + " के लीडर हैं, क्योंकि इसके लीडर काफ़ी समय से सक्रिय नहीं थे।"})
 		s.app.Notify(ctx, core.Notice{UserID: from, Kind: "club_role", Target: target,
-			Text: "Leadership of " + name + " passed to an admin because you were away."})
+			Text:   "Leadership of " + name + " passed to an admin because you were away.",
+			TextHI: "आप सक्रिय नहीं थे, इसलिए " + name + " की लीडरशिप एक एडमिन को दे दी गई।"})
 	}
 	return nil
 }

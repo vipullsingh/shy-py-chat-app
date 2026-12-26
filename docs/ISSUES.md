@@ -15,7 +15,7 @@ Overall status is in [STATUS.md](STATUS.md); the sprint order is in [SPRINTS.md]
 | --- | --- | --- |
 | P0 | Breaks a product rule (privacy, safety, 18+) or security. Fix before any outside user | 0 |
 | P1 | Release 1 (Talk) cannot go to a closed beta without it | 17 |
-| P2 | Works, but wrong or incomplete. Fix before public launch | 41 |
+| P2 | Works, but wrong or incomplete. Fix before public launch | 27 |
 | Clubs | Only matters when `FEATURE_CLUBS` is turned on (Release 2) | 13 |
 | Money | Only matters when `FEATURE_MONEY` is turned on (Release 3) | 9 |
 | Deferred | Parked by the owner on 2026-12-26: video calls and SMS verification | 8 |
@@ -78,53 +78,45 @@ reply, analytics and the moderator web console (`console/`). What is left needs 
 
 ## P2: fix before public launch
 
+Fourteen were fixed on 2026-12-26: feed counts that ignored the tab and filters (035, 036), the free-topic count
+(041), the resend cooldown shown as a lock (042), photo rejection reasons (043), the missing busy message (045), the
+call report window (052), voice note length (053), sticky moderation notices (056), Activity text in Hindi and
+"and N others" (057, 058), notices without a target (059), consent text in Hindi (061) and the quiet-hours check for
+calls (062). None of the app-side changes has been checked on a device.
+
 ### Home and onboarding
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 035 | H1 | The "new topics" count ignores the active tab and filters, so the pill can announce topics the list will not show | `backend/internal/talk/feed.go:226` | Accept the same filter parameters as the feed | S | yes |
-| 036 | H2 | The live result count on Apply is always for the For You tab | `mobile/src/app/filters.tsx:65` | Pass the current tab | S | review |
 | 037 | H3 | A topic can never be "held for review"; the server only passes or rejects, so the app's held state is unreachable | `backend/internal/core/moderation.go:65` | Add a held outcome for borderline text and a review path | M | yes |
 | 038 | H3 | The text safety check is a few patterns and a 7-word list | `backend/internal/core/moderation.go:25` | Fuller English and Hindi lists, or a provider | M | review |
-| 039 | H7 | The "nobody left" state has no "widen filters" option | `mobile/src/app/(tabs)/carousel.tsx:309` | Add it | S | review |
+| 039 | H7 | The PRD asks for a "widen filters" option in the "nobody left" state, but the Carousel has no filters (the H2 filters apply to the feed only) | `mobile/src/app/(tabs)/carousel.tsx:309`, `docs/screens/H7.md` | Owner decision: give the Carousel filters, or drop the option from the PRD | S | yes |
 | 040 | H1, H4, P1, P2 | Share sends an app-scheme link or `shypy.in/u/<id>` with nothing behind it | `mobile/src/features/home/helpers.ts:55`, `mobile/src/features/profile/ProfileParts.tsx:289` | Universal and app links on the domain | M | review |
-| 041 | H3 | "x of 5 free topics used" is counted on the device from one page and local midnight | `mobile/src/app/topic/new.tsx:82` | Read the count from the server | S | review |
-| 042 | O3 | The resend cooldown comes back as `too_many_attempts`, which the app shows as "Too many wrong codes" and treats as a lock | `mobile/src/app/(onboarding)/code.tsx:72`, `backend/internal/account/auth.go:147` | Give the cooldown its own error code and message | S | review |
-| 043 | O6 | A rejected photo carries no reason from the server, so the app always shows its default text | `backend/internal/account/uploads.go:99` | Return a reason code | S | review |
 | 044 | O7 | Interest, group and state names come from the server in English only | `backend/internal/account/meta.go:53` | Send keys and translate in the app, or send both languages | M | review |
 
 ### Calls
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 045 | C2 | When another request is accepted, the requester's bar disappears with no "busy" message | `mobile/src/features/calls/useCallRealtime.ts:55` | Show a message for the cancelled state | S | review |
 | 046 | C2 | Push is sent for the first request only; the rest are not grouped | `backend/internal/talk/requests.go:271` | Grouped follow-up push (after 021) | S | review |
 | 047 | C4 | In-call chat is always discarded; it should carry over when both people become chat contacts | `mobile/src/features/calls/callManager.ts:476`, `backend/internal/talk/calls.go:557` | Save the chat into the conversation on mutual contact | M | review |
 | 048 | C4 | Switching between Wi-Fi and mobile data is untested and left to LiveKit's reconnect | `mobile/src/voice/livekit.ts` | Test on device; tune reconnect windows | S | review |
 | 049 | C6 | Game card text is English literals in Go | `backend/internal/talk/games.go:153` | Add Hindi | S | review |
 | 050 | C7 | Ratings from coordinated groups are not down-weighted; only serial 1-star raters are | `backend/internal/talk/calls.go:618` | Add group detection | M | review |
 | 051 | C8 | No swipe to delete (menu and long-press only) | `mobile/src/app/call/history.tsx:117` | Add the swipe action | S | review |
-| 052 | C8 | The 30-day report window is a literal in the app | `mobile/src/app/call/history.tsx:18` | Read it from config; enforce on the server | S | review |
 
 ### Chats and activity
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 053 | M2, K2 | Voice note length is checked only when the app sends `durationSec`; the club composer never sends it | `backend/internal/community/clubchat.go:244`, `mobile/src/features/clubs/ClubChat.tsx:320` | Require the field for voice, or measure the file on the server | S | yes |
 | 054 | M2 | Search filters only the messages already loaded on the device | `mobile/src/app/chat/[id].tsx:218` | Server search endpoint | M | review |
 | 055 | M1 | No swipe for Pin, Mute and Delete (long-press sheet only) | `mobile/src/app/(tabs)/chats.tsx:155` | Add swipe actions | S | review |
-| 056 | M3 | Only one of three moderation notices is sticky; "Mark all as read" clears the others | `backend/internal/safety/admin.go:631`, `backend/internal/community/members.go:288` | Set `Sticky` on all moderation notices | S | yes |
-| 057 | M3 | Activity text is built on the server in English only | `backend/internal/talk/topics.go:426`, `comments.go:200` | Use the two-language `pick` helper everywhere | M | review |
-| 058 | M3 | Grouped likes name only the latest liker; the app ignores `actorCount` | `mobile/src/app/activity.tsx:83` | Show "and N others" | S | review |
-| 059 | M3 | Some notices have no target, so a tap only marks them read | `backend/internal/safety/admin.go:512`, `backend/internal/community/clubs.go:600` | Give every notice a target | S | review |
 
 ### Profile, settings and safety
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
 | 060 | P6 | "Archived and cleared chats" opens an information dialog; there is no list | `mobile/src/app/settings/index.tsx:61` | Build the list | M | review |
-| 061 | P6 | Consent titles and descriptions are English literals from the server | `backend/internal/account/settings.go:285` | Add Hindi | S | review |
-| 062 | P8 | Quiet hours drop every push; it is not confirmed that a Wake me up call still rings | `backend/internal/core/notify.go:120` | Add the bypass and a test | S | review |
 | 063 | P9 | Sign-in methods can be viewed but not changed | `mobile/src/app/settings/account.tsx:101` | Add link and unlink | M | review |
 | 064 | R1 | A photo or a gift note cannot be reported from any screen, though the server supports both | `mobile/src/state/ui.ts:13` | Add the entry points | S | review |
 | 065 | R3 | The 3-day appeal decision is text only; nothing enforces or alerts on it | `backend/internal/safety/admin.go` | Due time on appeals and an overdue alert | S | review |

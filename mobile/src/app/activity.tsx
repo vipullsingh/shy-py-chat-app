@@ -60,6 +60,10 @@ function open(a: Activity) {
       return router.push('/settings/account');
     case 'ticket':
       return router.push('/settings/tickets');
+    case 'rules':
+      return router.push({ pathname: '/settings/legal', params: { doc: 'rules' } });
+    case 'clubs':
+      return router.push('/(tabs)/clubs');
   }
 }
 

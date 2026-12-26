@@ -317,7 +317,7 @@ export function ClubChat({ club, onPlus }: { club: Club; /** The + button: photo
           onGift={undefined}
           onSendText={(text) => void send(async () => ({ kind: 'text', text }))}
           onSendSticker={(stickerId) => void send(async () => ({ kind: 'sticker', stickerId }))}
-          onSendVoice={(uri) => void send(async () => ({ kind: 'voice', uploadId: (await uploadsApi.voice(uri)).uploadId }))}
+          onSendVoice={(uri, durationSec) => void send(async () => ({ kind: 'voice', uploadId: (await uploadsApi.voice(uri)).uploadId, durationSec: Math.max(1, Math.round(durationSec)) }))}
           reply={reply ? { title: reply.author?.id === myId ? t('chat.you') : (reply.author?.nickname ?? t('common:unavailableUser')), text: previewOf(reply) } : null}
           onCancelReply={() => setReply(null)}
         />

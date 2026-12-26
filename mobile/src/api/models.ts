@@ -87,7 +87,7 @@ export type Message = { id: string; conversationId: string; fromMe: boolean; kin
   reactions: { emoji: string; mine: boolean }[]; status: "sent" | "delivered" | "read" | "deleted"; createdAt: string };
 
 export type Activity = { id: string; kind: "comment" | "reply" | "like" | "fave" | "gift" | "club_invite" | "club_role" | "room_live" | "moderation" | "report_update" | "account";
-  actors: UserBrief[]; actorCount: number; text: string; target: { type: "topic" | "user" | "club" | "room" | "restriction" | "coins" | "export" | "ticket"; id: string } | null;
+  actors: UserBrief[]; actorCount: number; text: string; target: { type: "topic" | "user" | "club" | "room" | "restriction" | "coins" | "export" | "ticket" | "rules" | "clubs"; id: string } | null;
   read: boolean; sticky: boolean; createdAt: string };
 
 export type Gift = { id: string; name: string; category: string; coins: number; art: string; color: string };   // art = icon name

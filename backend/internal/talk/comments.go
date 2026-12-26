@@ -2,7 +2,9 @@ package talk
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -197,11 +199,12 @@ func (s *service) createComment(w http.ResponseWriter, r *http.Request) error {
 		nick := s.nickname(ctx, me)
 		target := &core.Target{Type: "topic", ID: topicID}
 		if parentAuthor != nil && *parentAuthor != me {
-			s.app.Notify(ctx, core.Notice{UserID: *parentAuthor, Kind: "reply", ActorID: me, Text: nick + " replied to your comment",
+			s.app.Notify(ctx, core.Notice{UserID: *parentAuthor, Kind: "reply", ActorID: me, Text: nick + " replied to your comment", TextHI: nick + " ने आपकी टिप्पणी का जवाब दिया",
 				Target: target, GroupKey: "reply:" + *in.ParentID, PrefKey: "comments"})
 		}
 		if topicAuthor != me && (parentAuthor == nil || *parentAuthor != topicAuthor) {
-			s.app.Notify(ctx, core.Notice{UserID: topicAuthor, Kind: "comment", ActorID: me, Text: nick + " commented on your topic",
+			s.app.Notify(ctx, core.Notice{UserID: topicAuthor, Kind: "comment", ActorID: me, Text: nick + " commented on your topic", TextHI: nick + " ने आपके टॉपिक पर टिप्पणी की",
+				Many:   many(nick, "commented on your topic", "ने आपके टॉपिक पर टिप्पणी की"),
 				Target: target, GroupKey: "comment:topic:" + topicID, PrefKey: "comments"})
 		}
 	})
@@ -287,5 +290,20 @@ func (s *service) likeComment(on bool) httpx.HandlerFunc {
 			return err
 		}
 		return httpx.OK(w, out)
+	}
+}
+
+// othersEN words the rest of a grouped notice: "1 other" or "3 others".
+func othersEN(n int) string {
+	if n == 1 {
+		return "1 other"
+	}
+	return strconv.Itoa(n) + " others"
+}
+
+// many words a grouped notice for "<name> and N others <did something>", in English and Hindi.
+func many(nick, en, hi string) func(int) (string, string) {
+	return func(others int) (string, string) {
+		return fmt.Sprintf("%s and %s %s", nick, othersEN(others), en), fmt.Sprintf("%s और %d अन्य लोगों %s", nick, others, hi)
 	}
 }

@@ -245,7 +245,8 @@ func (s *svc) content(ctx context.Context, userID string, in *messageInput, voic
 		in.Text = strings.TrimSpace(in.Text)
 		return &in.Text, nil, nil
 	case "photo", "voice":
-		if in.Kind == "voice" && in.DurationSec != nil && (*in.DurationSec < 0 || *in.DurationSec > voiceMaxSec) {
+		// The length is required: without it the limit could be skipped by leaving the field out.
+		if in.Kind == "voice" && (in.DurationSec == nil || *in.DurationSec < 1 || *in.DurationSec > voiceMaxSec) {
 			return nil, nil, httpx.Validation("durationSec", fmt.Sprintf("Voice messages can be up to %d seconds.", voiceMaxSec))
 		}
 		url, err := s.chatUpload(ctx, userID, in.UploadID, in.Kind)
@@ -360,7 +361,7 @@ func (s *svc) postClubMessage(w http.ResponseWriter, r *http.Request) error {
 	s.app.Go(func(ctx context.Context) {
 		s.publishClubMessage(ctx, msgID, uid)
 		for _, target := range mentioned {
-			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "reply", ActorID: uid, Text: "mentioned you in " + clubName + ".",
+			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "reply", ActorID: uid, Text: "mentioned you in " + clubName + ".", TextHI: "ने " + clubName + " में आपका ज़िक्र किया।",
 				Target: &core.Target{Type: "club", ID: id}, PrefKey: "clubMentions"})
 		}
 	})

@@ -133,11 +133,11 @@ func (s *svc) addFave(w http.ResponseWriter, r *http.Request) error {
 	if added {
 		// Faving someone tells them; removing never does (P4).
 		s.app.Go(func(ctx context.Context) {
-			text := "Someone added you to their Faves."
+			text, textHI := "Someone added you to their Faves.", "किसी ने आपको अपने Faves में जोड़ा।"
 			if b, ok, _ := s.app.Brief(ctx, s.app.DB, me); ok {
-				text = b.Nickname + " added you to their Faves."
+				text, textHI = b.Nickname+" added you to their Faves.", b.Nickname+" ने आपको अपने Faves में जोड़ा।"
 			}
-			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "fave", ActorID: me, Text: text, Target: &core.Target{Type: "user", ID: me}})
+			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "fave", ActorID: me, Text: text, TextHI: textHI, Target: &core.Target{Type: "user", ID: me}})
 			s.app.SendBadges(ctx, target)
 		})
 	}

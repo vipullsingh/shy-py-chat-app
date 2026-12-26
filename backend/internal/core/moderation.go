@@ -103,9 +103,12 @@ func CheckText(text string, rule TextRule) error {
 // CheckImage is the hook for the automated photo check (nudity and known
 // child-abuse material matching). Without a provider configured it approves
 // in dev and holds photos "in_review" in prod so a moderator sees them first.
-func (a *App) CheckImage(_ context.Context, _ []byte, _ string) (status string) {
+//
+// For a "rejected" photo, reason is one of the codes in docs/api.md (nudity,
+// minor, violence, other) so the app can say why in the person's language.
+func (a *App) CheckImage(_ context.Context, _ []byte, _ string) (status, reason string) {
 	if a.Cfg.Dev() {
-		return "ok"
+		return "ok", ""
 	}
-	return "in_review"
+	return "in_review", ""
 }

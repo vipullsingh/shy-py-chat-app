@@ -180,6 +180,11 @@ func TestReportEvidenceAndClubQueue(t *testing.T) {
 	if r := report(t, outsider, "call", call, "other"); r.Status != 404 {
 		t.Fatalf("only people in the call can report it: %d", r.Status)
 	}
+	// A call can be reported for a limited time after it (C8); the server enforces the window.
+	exec(t, `update calls set created_at = now() - interval '31 days', ended_at = now() - interval '31 days' where id=$1`, call)
+	if r := report(t, me, "call", call, "other"); r.Status != 409 || r.Map(t)["error"].(map[string]any)["code"] != "report_window_closed" {
+		t.Fatalf("old call report = %d %s", r.Status, r.Body)
+	}
 
 	// "Block this person too" blocks at once; the reported person gets no notice.
 	reportID(t, report(t, me, "profile", them.ID, "scam", map[string]any{"alsoBlock": true}))

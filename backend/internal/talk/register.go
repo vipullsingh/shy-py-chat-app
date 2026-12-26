@@ -63,6 +63,7 @@ func register(ctx context.Context, a *core.App) *service {
 	a.Route("GET /v1/feed", s.feed)
 	a.Route("GET /v1/feed/new-count", s.feedNewCount)
 	a.Route("POST /v1/topics", s.createTopic)
+	a.Route("GET /v1/topics/quota", s.topicQuota)
 	a.Route("GET /v1/topics/{id}", s.getTopic)
 	a.Route("PATCH /v1/topics/{id}", s.patchTopic)
 	a.Route("DELETE /v1/topics/{id}", s.deleteTopic)

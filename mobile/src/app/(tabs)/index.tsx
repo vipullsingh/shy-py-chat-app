@@ -45,13 +45,14 @@ export default function H1Feed() {
   const [coach, setCoach] = useState(false);
   const list = useRef<FlatList<Topic>>(null);
 
-  const feed = useFeed(tab, toQuery(filters, plus));
+  const query = toQuery(filters, plus);
+  const feed = useFeed(tab, query);
   const slow = useSlow(feed.isLoading);
 
   // "N new topics": the socket says when to look, a slow poll covers a dropped socket.
   const fresh = useQuery({
-    queryKey: ['feed-new-count', since],
-    queryFn: () => topicsApi.newCount(since),
+    queryKey: ['feed-new-count', since, tab, query],
+    queryFn: () => topicsApi.newCount(since, tab, query),
     enabled: feed.isSuccess && tab !== 'faves',
     refetchInterval: 60_000,
     staleTime: 0,
@@ -99,7 +100,7 @@ export default function H1Feed() {
           ShyPy
         </Text>
         <IconButton icon="search" label={t('feed.search')} onPress={() => router.push('/search')} />
-        <IconButton icon="filter" label={filterCount ? t('feed.filtersOn', { count: filterCount }) : t('feed.filters')} dot={filterCount > 0} onPress={() => router.push('/filters')} />
+        <IconButton icon="filter" label={filterCount ? t('feed.filtersOn', { count: filterCount }) : t('feed.filters')} dot={filterCount > 0} onPress={() => router.push({ pathname: '/filters', params: { tab } })} />
         {moneyOn ? (
           <Pressable onPress={() => router.push('/coins')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('feed.coins', { count: coins })} style={{ minHeight: 44, justifyContent: 'center', marginLeft: 2, marginRight: 8 }}>
             <CoinPill amount={coins} />

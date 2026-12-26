@@ -285,6 +285,7 @@ const (
 	usageRequests         = "talk_requests"
 	usageCarouselRequests = "carousel_requests"
 	usageCarouselCards    = "carousel_cards"
+	usageTopics           = "topics"
 )
 
 // inCall reports which of the given users are in a call that has not ended.

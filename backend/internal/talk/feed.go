@@ -3,6 +3,7 @@ package talk
 import (
 	"encoding/base64"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -229,9 +230,19 @@ func (s *service) feedNewCount(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return httpx.Validation("since", "Use an RFC 3339 time.")
 	}
+	// The pill promises what a refresh will show, so it counts with the same tab and filters as the feed.
+	v, err := s.viewer(ctx, s.app.DB, me)
+	if err != nil {
+		return err
+	}
+	f, _, err := s.feedQuery(r, v)
+	if err != nil {
+		return err
+	}
+	args := append(slices.Clone(f.whereArgs()), since)
 	var n int
-	err = s.app.DB.QueryRow(ctx, `select count(*)`+topicFrom+`where `+liveSQL+` and `+audienceSQL+`
-		and t.author_id <> $1 and greatest(t.created_at, coalesce(t.wake_at, t.created_at)) > $2`, me, since).Scan(&n)
+	err = s.app.DB.QueryRow(ctx, `select count(*)`+topicFrom+`where `+strings.Join(f.where, " and ")+`
+		and t.author_id <> $1 and greatest(t.created_at, coalesce(t.wake_at, t.created_at)) > $`+strconv.Itoa(len(args)), args...).Scan(&n)
 	if err != nil {
 		return err
 	}

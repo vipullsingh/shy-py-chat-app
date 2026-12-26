@@ -10,12 +10,12 @@ import { errorMessage, type Page } from '@/api/client';
 import { MessageRequestDialog } from '@/features/calls/MessageRequestDialog';
 import { avatarUri } from '@/features/calls/util';
 import { useOnline } from '@/lib/online';
+import { useLimit } from '@/state/auth';
 import { queryClient } from '@/state/query';
 import { toast, useUI } from '@/state/ui';
 import { useTheme } from '@/theme';
 import { Avatar, EmptyState, ErrorRetry, Icon, IconButton, ListGroup, ListRow, Screen, Sheet, SkeletonList, Text, TopBar } from '@/ui';
 
-const REPORT_DAYS = 30;
 type Pages = InfiniteData<Page<Call>, string | null>;
 
 const patchHistory = (fn: (items: Call[]) => Call[]) => queryClient.setQueryData<Pages>(callKeys.history, (old) => (old ? { ...old, pages: old.pages.map((p) => ({ ...p, items: fn(p.items) })) } : old));
@@ -104,7 +104,8 @@ export default function C8CallHistory() {
     }
   };
 
-  const canReport = (call: Call) => !!call.peer && opened - Date.parse(call.endedAt ?? call.startedAt ?? '') < REPORT_DAYS * 86_400_000;
+  const reportDays = useLimit('callReportDays', 30);
+  const canReport = (call: Call) => !!call.peer && opened - Date.parse(call.endedAt ?? call.startedAt ?? '') < reportDays * 86_400_000;
 
   const row = ({ item }: { item: Call }) => {
     const peer = item.peer;

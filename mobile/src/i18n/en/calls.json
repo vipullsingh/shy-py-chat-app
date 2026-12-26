@@ -163,6 +163,7 @@
   },
   "outgoing": {
     "accepted": "{{name}} said yes",
+    "busy": "{{name}} is busy right now",
     "cancelA11y": "Cancel your request to {{name}}",
     "declined": "{{name}} is not available right now",
     "expired": "No answer from {{name}} this time",

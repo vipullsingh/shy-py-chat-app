@@ -78,6 +78,12 @@ export default function O3Code() {
         const time = timeOf(e.details.retryAt);
         return setError(time ? t('code.locked', { time }) : t('code.lockedPlain'));
       }
+      case 'resend_too_soon': {
+        // Only the resend timer: show the countdown again, not a lock.
+        const at = typeof e.details.retryAt === 'string' ? new Date(e.details.retryAt).getTime() : NaN;
+        if (Number.isFinite(at)) setResendIn(Math.max(1, Math.ceil((at - Date.now()) / 1000)));
+        return setError(t('code.resendTooSoon'));
+      }
       case 'unsupported_country':
         return setError(t('code.unsupportedCountry'));
       case 'validation':

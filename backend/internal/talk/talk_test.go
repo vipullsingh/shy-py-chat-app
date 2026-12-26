@@ -155,7 +155,14 @@ func TestDailyTopicLimitAndOneTopicWithCalls(t *testing.T) {
 	if d, _ := r.Map(t)["error"].(map[string]any)["details"].(map[string]any); d["plusRemoves"] != true || d["limit"] != float64(5) {
 		t.Fatalf("limit details = %v", d)
 	}
+	// The composer reads today's count from the server; Plus has no limit.
+	if q := coretest.Must(t, coretest.Do(t, "GET", "/v1/topics/quota", free.Token, nil), 200).Map(t); q["used"] != float64(5) || q["limit"] != float64(5) || q["remaining"] != float64(0) || q["resetsAt"] == nil {
+		t.Fatalf("quota = %v", q)
+	}
 	plus := coretest.NewUser(t, "Zoya", "plan_tier='plus'")
+	if q := coretest.Must(t, coretest.Do(t, "GET", "/v1/topics/quota", plus.Token, nil), 200).Map(t); q["limit"] != nil || q["remaining"] != nil {
+		t.Fatalf("plus quota = %v", q)
+	}
 	for i := 0; i < 7; i++ {
 		postTopic(t, plus, fmt.Sprintf("Plus topic number %d about films", i), cat)
 	}
@@ -255,6 +262,13 @@ func TestFeedVisibilityRules(t *testing.T) {
 	if n := coretest.Must(t, coretest.Do(t, "GET", "/v1/feed/new-count?since="+since, viewer.Token, nil), 200).Map(t)["count"].(float64); n < 2 {
 		t.Fatalf("new-count = %v", n)
 	}
+	// The count follows the tab and filters, so the pill never announces topics the list will not show.
+	for query, want := range map[string]float64{"tab=new&category=" + cat: 2, "tab=faves&category=" + cat: 1, "category=none-such": 0} {
+		if n := coretest.Must(t, coretest.Do(t, "GET", "/v1/feed/new-count?since="+since+"&"+query, viewer.Token, nil), 200).Map(t)["count"]; n != want {
+			t.Fatalf("new-count for %s = %v, want %v", query, n, want)
+		}
+	}
+	wantErr(t, coretest.Do(t, "GET", "/v1/feed/new-count?since="+since+"&state=Goa", viewer.Token, nil), 402, "plus_required")
 }
 
 func TestFeedPromotedAtMostOneInEight(t *testing.T) {
@@ -1083,5 +1097,37 @@ func TestDecksAreBigEnoughAndClean(t *testing.T) {
 				t.Errorf("%s: card %q fails the safety check: %v", name, key, err)
 			}
 		}
+	}
+}
+
+// M3: likes on one topic are one Activity row that names the latest person and
+// counts the rest, in the reader's app language.
+func TestGroupedLikesNameTheOthersInTheReadersLanguage(t *testing.T) {
+	a := coretest.App()
+	author := coretest.NewUser(t, "Meera")
+	tp := postTopic(t, author, "Which street food would you never give up?", category())
+	body := func() string {
+		a.Wait()
+		if n := scalar[int](t, `select count(*) from activity where user_id=$1 and kind='like'`, author.ID); n != 1 {
+			t.Fatalf("%d like rows, want one grouped row", n)
+		}
+		return scalar[string](t, `select body from activity where user_id=$1 and kind='like'`, author.ID)
+	}
+	like := func(name string) {
+		coretest.Must(t, coretest.Do(t, "PUT", "/v1/topics/"+tp.ID+"/like", coretest.NewUser(t, name).Token, nil), 200)
+	}
+	like("Kabir")
+	if got := body(); got != "Kabir liked your topic" {
+		t.Fatalf("one like = %q", got)
+	}
+	like("Sana")
+	if got := body(); got != "Sana and 1 other liked your topic" {
+		t.Fatalf("two likes = %q", got)
+	}
+	exec(t, `insert into user_settings(user_id, app) values($1, '{"language":"hi"}')
+		on conflict (user_id) do update set app = user_settings.app || '{"language":"hi"}'`, author.ID)
+	like("Dev")
+	if got := body(); got != "Dev और 2 अन्य लोगों को आपका टॉपिक पसंद आया" {
+		t.Fatalf("three likes in Hindi = %q", got)
 	}
 }

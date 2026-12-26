@@ -22,9 +22,11 @@ export const topicsApi = {
   /** H2: how many topics the filters would show. */
   feedCount: (tab: FeedTab, filters: FeedFilters) => api.get<{ count: number }>('/feed', { ...feedQuery(tab, filters), countOnly: 1 }),
   /** H1: topics posted since an RFC 3339 time. */
-  newCount: (since: string) => api.get<{ count: number }>('/feed/new-count', { since }),
+  newCount: (since: string, tab: FeedTab, filters: FeedFilters) => api.get<{ count: number }>('/feed/new-count', { ...feedQuery(tab, filters), since }),
 
   /** My own topics, newest first (includes closed ones). */
+  /** H3: today's free topics, counted by the server. */
+  quota: () => api.get<{ used: number; limit: number | null; remaining: number | null; resetsAt: string }>('/topics/quota'),
   mine: (cursor?: string | null) => api.get<Page<Topic>>('/me/topics', { cursor, limit: 50 }),
   create: (input: NewTopicInput) => api.post<Topic>('/topics', input),
   get: (id: string) => api.get<Topic>(`/topics/${id}`),

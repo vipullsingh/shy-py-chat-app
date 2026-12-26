@@ -98,6 +98,7 @@ type Limits struct {
 	ReauthMinutes          int     `json:"reauthMinutes"`
 	ExportDays             int     `json:"exportDays"`
 	GrievanceDays          int     `json:"grievanceDays"`
+	CallReportDays         int     `json:"callReportDays"` // a call can be reported for this long after it (C8)
 	OTPTTLSec              int     `json:"otpTtlSec"`
 	OTPResendSec           int     `json:"otpResendSec"`
 	OTPMaxWrong            int     `json:"otpMaxWrong"`
@@ -150,7 +151,7 @@ func DefaultLimits() Limits {
 		MessageMax: 2000, VoiceMessageMaxSec: 300, PinnedChatsMax: 5, FreeMessageRequestsDay: 5,
 		MessageRequestTTLDays: 14, DeleteForAllSec: 3600, ActivityDays: 90,
 		GiftNoteMax: 80, ConfirmSpendOver: 500, PlusMonthlyCoins: 100,
-		AppealMax: 1000, AppealDecisionDays: 3, AccountDeleteDays: 14, ReauthMinutes: 10, ExportDays: 7, GrievanceDays: 7,
+		AppealMax: 1000, AppealDecisionDays: 3, AccountDeleteDays: 14, ReauthMinutes: 10, ExportDays: 7, GrievanceDays: 7, CallReportDays: 30,
 		OTPTTLSec: 600, OTPResendSec: 30, OTPMaxWrong: 5, OTPLockMin: 30, PushPerDay: 10,
 		RateUserPerMin: 600, RatePublicPerMin: 600,
 	}
