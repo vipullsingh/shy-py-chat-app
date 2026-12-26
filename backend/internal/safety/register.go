@@ -50,6 +50,8 @@ func Register(ctx context.Context, a *core.App) {
 	a.Admin("GET /v1/admin/wordlist", s.adminGetWordlist)
 	a.Admin("PUT /v1/admin/wordlist", s.adminPutWordlist)
 	a.Admin("GET /v1/admin/audit", s.adminAudit)
+	a.Admin("GET /v1/admin/tickets", s.adminTickets)
+	a.Admin("POST /v1/admin/tickets/{id}/reply", s.adminReplyTicket)
 
 	a.Every(ctx, "restrictions-expire", jobEvery, s.expireRestrictions)
 	a.Every(ctx, "ban-evasion", jobEvery, s.detectBanEvasion)

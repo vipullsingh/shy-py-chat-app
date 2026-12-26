@@ -38,6 +38,8 @@ export type Account = { methods: SignInMethod[]; devices: AccountDevice[]; delet
 
 export type Consent = { key: string; title: string; description: string; granted: boolean; at: string | null };
 export type BlockRow = { user: UserBrief; since: string };
+/** One of my complaints to the Grievance Officer or support requests, with the reply once there is one. */
+export type MyTicket = { ticket: string; kind: 'grievance' | 'contact'; subject: string; text: string; status: 'open' | 'closed'; createdAt: string; dueAt: string | null; reply: string | null; repliedAt: string | null };
 
 export const settingsApi = {
   privacy: () => api.get<PrivacySettings>('/settings/privacy'),
@@ -49,7 +51,7 @@ export const settingsApi = {
 
   account: () => api.get<Account>('/account'),
   logoutDevice: (id: string) => api.delete<void>(`/account/devices/${id}`),
-  exportData: () => api.post<{ status: 'queued'; email?: string }>('/account/export'),
+  exportData: () => api.post<{ status: 'queued' | 'ready'; ticket: string; downloadUrl?: string; expiresAt?: string }>('/account/export'),
   takeBreak: () => api.post<void>('/account/break'),
   deleteAccount: (reason?: string) => api.post<{ scheduledFor: string }>('/account/delete', reason ? { reason } : {}),
   cancelDeletion: () => api.post<void>('/account/delete/cancel'),
@@ -61,4 +63,5 @@ export const settingsApi = {
   contact: (subject: string, text: string, email?: string) => api.post<{ ticket: string }>('/support/contact', { subject, text, ...(email ? { email } : {}) }),
 
   blocks: (cursor?: string | null) => api.get<Page<BlockRow>>('/blocks', { cursor }),
+  tickets: (cursor?: string | null) => api.get<Page<MyTicket>>('/tickets', { cursor }),
 };

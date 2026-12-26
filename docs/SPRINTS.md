@@ -111,14 +111,17 @@ Rules
 
 The PRD puts the moderator console in Release 1.
 
-- [ ] Moderator web console: queue, case view with blurred evidence, actions, appeals, word list, audit log
+- [x] Moderator web console: queue, case view with blurred evidence, actions, appeals, word list, audit log
+- [ ] Host the console behind staff-only access; add a court-order (legal notice) queue
 - [ ] Separate moderator and admin permissions
 - [ ] Image moderation provider behind `CheckImage`; photo review queue with approve and reject plus reason (O6, P3)
 - [ ] Text safety beyond the 7-word list; Hindi coverage
-- [ ] Grievance tickets: staff queue, 7-day timer, reply to the user; real officer details
+- [x] Grievance tickets: staff queue (API), 7-day timer, reply to the user
+- [x] Ticket view in the console
+- [ ] Grievance Officer: real details
 - [ ] Court-order queue with the 3-hour deadline; overdue alerts for all deadlines
 - [ ] O4: platform age signal; extra verification when signals disagree or a user is reported as underage
-- [ ] P9: data export produces a downloadable archive
+- [x] P9: data export produces a downloadable archive
 - [ ] One-year retention rule; one verified helpline list
 - [ ] Behaviour signals: short calls, decline rate, copy-paste; coordinated reports and ratings (C7)
 - [ ] R3: appeal decision deadline enforced; K6: ban reason shown to the member with an appeal route
@@ -131,7 +134,7 @@ The PRD puts the moderator console in Release 1.
 - [ ] Object storage and CDN behind an upload interface (replaces local disk)
 - [x] Health check includes the database; general per-IP and per-user rate limiter
 - [ ] Remote config that changes limits and prices without a deploy
-- [ ] Analytics pipeline honouring the analytics consent; emit the PRD event list, no message or topic text
+- [x] Analytics pipeline honouring the analytics consent; emit the PRD event list, no message or topic text
 - [ ] Crash reporting; measure the PRD performance targets; load test accept and call setup
 - [ ] Emulator and modified-app checks
 - [ ] e2e extended to search, carousel, reports, appeals, settings, deletion; first mobile component tests

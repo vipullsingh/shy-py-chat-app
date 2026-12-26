@@ -45,6 +45,22 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run lint
 
+  console:
+    name: Console (typecheck, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: console
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
   e2e:
     name: End to end (two users against the dev API)
     runs-on: ubuntu-latest

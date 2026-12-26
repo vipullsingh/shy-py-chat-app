@@ -19,6 +19,12 @@ func TestMain(m *testing.M) {
 		a.Route("GET /v1/whoami", func(w http.ResponseWriter, r *http.Request) error {
 			return httpx.OK(w, map[string]string{"id": httpx.UserID(r.Context())})
 		})
+		a.Route("GET /v1/topics/{id}", func(w http.ResponseWriter, r *http.Request) error {
+			if r.PathValue("id") != "ok" {
+				return httpx.ErrNotFound
+			}
+			return httpx.NoContent(w)
+		})
 	}))
 }
 
@@ -138,5 +144,48 @@ func TestRequestLimits(t *testing.T) {
 	}
 	if code := get("/v1/public", "", "198.51.100.4:1"); code != 204 {
 		t.Fatalf("another address = %d", code)
+	}
+}
+
+// Analytics (PRD §11): a successful request records its event, with context
+// and no free text, only for someone who has given the analytics consent.
+func TestAnalyticsNeedsConsentAndSuccess(t *testing.T) {
+	a := coretest.App()
+	ctx := context.Background()
+	yes, no := coretest.NewUser(t, "Counted", "plan_tier='plus'"), coretest.NewUser(t, "Private")
+	if _, err := a.DB.Exec(ctx, `insert into consents(user_id, key, granted) values($1,'analytics',true), ($2,'analytics',false)`, yes.ID, no.ID); err != nil {
+		t.Fatal(err)
+	}
+	events := func(user string) (n int) {
+		a.Wait()
+		if err := a.DB.QueryRow(ctx, `select count(*) from analytics_events where user_id=$1`, user).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// GET /v1/topics/{id} is registered by TestMain to answer 204 for "ok" and 404 otherwise.
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/topics/ok", yes.Token, nil, "X-App-Version", "1.4.0", "X-Platform", "android"), 204)
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/topics/missing", yes.Token, nil), 404)
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/topics/ok", no.Token, nil), 204)
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/whoami", yes.Token, nil), 200) // a route with no event
+	if n := events(yes.ID); n != 1 {
+		t.Fatalf("%d events for one successful tracked request", n)
+	}
+	if n := events(no.ID); n != 0 {
+		t.Fatalf("%d events without consent", n)
+	}
+	var got string
+	if err := a.DB.QueryRow(ctx, `select name || '/' || screen || '/' || app_version || '/' || platform || '/' || country || '/' || plan
+		from analytics_events where user_id=$1`, yes.ID).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != "topic_view/H4/1.4.0/android/IN/plus" {
+		t.Fatalf("event = %s", got)
+	}
+	// A header that is not a short plain token is dropped, so no free text gets in.
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/topics/ok", yes.Token, nil, "X-App-Version", "hello there, this is my topic"), 204)
+	a.Wait()
+	if err := a.DB.QueryRow(ctx, `select app_version from analytics_events where user_id=$1 order by id desc limit 1`, yes.ID).Scan(&got); err != nil || got != "" {
+		t.Fatalf("free text stored as app version: %q %v", got, err)
 	}
 }

@@ -39,7 +39,7 @@ What has been verified, and how:
 - **Voice:** media tokens are issued and the LiveKit client is wired, but no call has been placed through a LiveKit server.
 
 Known gaps in the app: system call screen (CallKit / Android telecom), screenshot blocking in video, video filters,
-real Google/Apple sign-in SDKs, real store purchases, a minimised live room, and the moderator web console.
+real Google/Apple sign-in SDKs, real store purchases and a minimised live room.
 
 ## Before a real launch
 
@@ -54,8 +54,23 @@ These are deliberately behind interfaces with development stand-ins; each needs 
 | Photo moderation and CSAM matching | `core.App.CheckImage` | A moderation provider; photos are held "in review" in prod until then |
 | Media storage | `backend/internal/account` uploads | Object storage + CDN in an Indian region |
 | Hosting | — | PostgreSQL, the API, and LiveKit in an Indian cloud region. The database and its backups must be encrypted at rest (this is how birth dates are encrypted) |
-| Moderator console (web) | API exists under `/v1/admin/*` | A React web front end |
+| Moderator console (web) | `console/` (queue, cases, appeals, tickets, word list, audit log) | Hosting behind staff-only access, its origin in `CORS_ORIGINS`; club oversight and a legal-notice queue are not built |
 | Legal | PRD §10, §12 | Grievance Officer, trademark search, lawyer review of the India table, helpline numbers re-checked |
+
+## Moderator console
+
+`npm run console` starts the staff web app on http://localhost:5174 (first run: `cd console && npm install`). It talks
+to the API at `VITE_API_URL` (default `http://localhost:8080`) and uses the colours in `design/tokens.json`.
+
+Staff sign in with the same one-time code as the app; access comes from the account's role, which the server checks
+on every call. There is no screen for granting roles, on purpose. Give an account the role in the database:
+
+```sql
+update users set role = 'moderator' where id = '<user id>';   -- takes effect at their next sign-in
+```
+
+Outside dev, build it with `npm run build` in `console/`, host `console/dist` where only staff can reach it, and add
+its origin to `CORS_ORIGINS`.
 
 ## Running outside dev
 

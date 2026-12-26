@@ -34,6 +34,7 @@ export const qk = {
   account: ['account'] as const,
   consents: ['consents'] as const,
   blocks: ['blocks'] as const,
+  tickets: ['tickets'] as const,
   plus: ['plus'] as const,
   coins: ['coins'] as const,
   coinHistory: ['coins', 'history'] as const,

@@ -2,7 +2,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 
 import { settingsApi, type Account, type AccountDevice, type SignInMethod } from '@/api/settings';
 import { DeleteAccountFlow } from '@/features/profile/DeleteAccountFlow';
@@ -25,6 +25,7 @@ function Content({ account }: { account: Account }) {
   const me = useAuth((s) => s.bootstrap?.me ?? null);
   const [dialog, setDialog] = useState<'export' | 'break' | null>(null);
   const [exported, setExported] = useState<string | null>(null);
+  const [exportUrl, setExportUrl] = useState<string | null>(null);
   const [device, setDevice] = useState<AccountDevice | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -44,7 +45,11 @@ function Content({ account }: { account: Account }) {
   });
   const exportData = useMutation({
     mutationFn: () => settingsApi.exportData(),
-    onSuccess: (res) => setExported(res?.email ? t('account.exportQueuedEmail', { email: res.email }) : t('account.exportQueued')),
+    onSuccess: (res) => {
+      const ready = res?.status === 'ready' && !!res.downloadUrl;
+      setExportUrl(ready ? (res.downloadUrl ?? null) : null);
+      setExported(ready ? t('account.exportReady', { date: res.expiresAt ? fmtDate(res.expiresAt) : '' }) : t('account.exportQueued'));
+    },
     onError: (e) => {
       setDialog(null);
       showError(e);
@@ -128,19 +133,24 @@ function Content({ account }: { account: Account }) {
         onClose={() => {
           setDialog(null);
           setExported(null);
+          setExportUrl(null);
         }}
-        title={exported ? t('account.exportDoneTitle') : t('account.export')}
+        title={exportUrl ? t('account.exportReadyTitle') : exported ? t('account.exportDoneTitle') : t('account.export')}
         message={exported ?? t('account.exportBody')}
         actions={
           exported ? (
-            <Button
-              label={t('common:done')}
-              kind="outline"
-              onPress={() => {
-                setDialog(null);
-                setExported(null);
-              }}
-            />
+            <>
+              {exportUrl ? <Button label={t('account.exportDownload')} icon="download" onPress={() => void Linking.openURL(exportUrl).catch(() => {})} /> : null}
+              <Button
+                label={t('common:done')}
+                kind="outline"
+                onPress={() => {
+                  setDialog(null);
+                  setExported(null);
+                  setExportUrl(null);
+                }}
+              />
+            </>
           ) : (
             <>
               <Button label={t('account.exportAction')} icon="download" loading={exportData.isPending} disabled={!online} onPress={() => exportData.mutate()} />

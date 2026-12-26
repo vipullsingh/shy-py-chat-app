@@ -18,11 +18,13 @@
     "devices": "Active devices",
     "export": "Download my data",
     "exportAction": "Request my data",
-    "exportBody": "We'll put together a copy of your profile, topics, chats and settings and email you a link.",
+    "exportBody": "We'll put together a copy of your profile, topics, chats and settings for you to download.",
     "exportDoneTitle": "Request received",
-    "exportQueued": "We're preparing your data. You'll get an email when it's ready.",
-    "exportQueuedEmail": "We're preparing your data. We'll send the link to {{email}}.",
-    "exportSub": "Get a copy by email",
+    "exportDownload": "Download",
+    "exportQueued": "We're preparing your data. We'll tell you in Activity when it's ready to download.",
+    "exportReady": "Your data is ready. The download link works until {{date}}.",
+    "exportReadyTitle": "Your data is ready",
+    "exportSub": "Get a copy of what ShyPy holds about you",
     "lastSeen": "Last active {{when}}",
     "logoutDevice": "Log out {{device}}",
     "logoutDeviceBody": "That device will need to sign in again.",
@@ -449,6 +451,7 @@
       "light": "Light",
       "system": "System"
     },
+    "tickets": "My requests",
     "title": "Settings",
     "version": "ShyPy {{version}}"
   },
@@ -484,6 +487,19 @@
     "sendAgain": "Try sending again",
     "sent": "Sent. We'll get back to you.",
     "subject": "Subject"
+  },
+  "tickets": {
+    "answered": "Answered",
+    "contact": "Contact us",
+    "due": "reply due by {{date}}",
+    "empty": "No requests yet",
+    "emptyBody": "Complaints to the Grievance Officer and messages to support show up here with their replies.",
+    "open": "Waiting for a reply",
+    "reply": "Reply",
+    "replyOn": "Reply on {{date}}",
+    "sentContact": "Support request, sent {{date}}",
+    "sentGrievance": "Complaint, sent {{date}}",
+    "title": "My requests"
   },
   "time": {
     "day": "{{n}} d ago",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/core"
@@ -575,5 +576,69 @@ func TestJobs(t *testing.T) {
 	}
 	if st := strOf(t, `select status from users where id=$1`, fresh.ID); st != "active" {
 		t.Fatal("the signal never restricts by itself")
+	}
+}
+
+// Grievances reach staff ordered by their deadline, overdue ones are marked, a
+// reply closes the ticket once and tells the person, and only staff get in.
+func TestTicketQueueAndReply(t *testing.T) {
+	a := coretest.App()
+	mod := moderator(t, "ModTickets")
+	user := coretest.NewUser(t, "Complainant")
+	ticket := func(kind, number, due string) string {
+		return strOf(t, `insert into tickets(user_id, kind, subject, body, ticket, due_at) values($1,$2,'Subject','Body text',$3, `+due+`) returning id::text`, user.ID, kind, number)
+	}
+	late := ticket("grievance", "GRV-T-1", "now() - interval '1 day'")
+	soon := ticket("grievance", "GRV-T-2", "now() + interval '2 days'")
+	ticket("contact", "SUP-T-3", "null")
+	ticket("export", "EXP-T-4", "null") // an export request is not a staff ticket
+
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/tickets", user.Token, nil), 403)
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/tickets/"+late+"/reply", user.Token, map[string]any{"text": "x"}), 403)
+
+	numbers := func(path string) (list []string, overdue float64) {
+		m := coretest.Must(t, coretest.Do(t, "GET", path, mod.Token, nil), 200).Map(t)
+		for _, it := range m["items"].([]any) {
+			if n := it.(map[string]any)["ticket"].(string); strings.Contains(n, "-T-") {
+				list = append(list, n)
+			}
+		}
+		return list, m["overdue"].(float64)
+	}
+	open, overdue := numbers("/v1/admin/tickets?limit=50")
+	if fmt.Sprint(open) != "[GRV-T-1 GRV-T-2 SUP-T-3]" || overdue < 1 {
+		t.Fatalf("queue = %v, overdue %v", open, overdue)
+	}
+	if only, _ := numbers("/v1/admin/tickets?kind=contact&limit=50"); fmt.Sprint(only) != "[SUP-T-3]" {
+		t.Fatalf("contact only = %v", only)
+	}
+	first := coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/tickets?limit=50", mod.Token, nil), 200).Map(t)["items"].([]any)
+	for _, it := range first {
+		if m := it.(map[string]any); m["id"] == late && m["overdue"] != true || m["id"] == soon && m["overdue"] != false {
+			t.Fatalf("overdue flag wrong: %v", m)
+		}
+	}
+
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/tickets/"+late+"/reply", mod.Token, map[string]any{"text": "  "}), 422)
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/tickets/"+late+"/reply", mod.Token, map[string]any{"text": "We looked again and acted."}), 200)
+	if r := coretest.Do(t, "POST", "/v1/admin/tickets/"+late+"/reply", mod.Token, map[string]any{"text": "Again"}); r.Status != 409 || r.ErrCode() != "ticket_closed" {
+		t.Fatalf("second reply = %d %s", r.Status, r.Body)
+	}
+	a.Wait()
+	if got := strOf(t, `select status || '/' || reply || '/' || (replied_by = $2)::text from tickets where id=$1`, late, mod.ID); got != "closed/We looked again and acted./true" {
+		t.Fatalf("ticket = %s", got)
+	}
+	if n := intOf(t, `select count(*) from activity where user_id=$1 and kind='account' and target_type='ticket' and target_id=$2`, user.ID, late); n != 1 {
+		t.Fatalf("%d notices to the person", n)
+	}
+	// The audit log says a reply was sent, not what it said.
+	if got := strOf(t, `select data::text from audit_log where action='ticket.reply' and target_id=$1`, late); strings.Contains(got, "looked again") {
+		t.Fatalf("audit log holds the reply text: %s", got)
+	}
+	if left, _ := numbers("/v1/admin/tickets?limit=50"); fmt.Sprint(left) != "[GRV-T-2 SUP-T-3]" {
+		t.Fatalf("open after reply = %v", left)
+	}
+	if closed, _ := numbers("/v1/admin/tickets?status=closed&limit=50"); fmt.Sprint(closed) != "[GRV-T-1]" {
+		t.Fatalf("closed = %v", closed)
 	}
 }

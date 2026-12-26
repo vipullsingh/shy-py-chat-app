@@ -1,12 +1,16 @@
 package account
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"maps"
 	"mime/multipart"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -942,16 +946,27 @@ func TestDevicesAndAccount(t *testing.T) {
 	ok(t, "GET", "/me", first.Access, nil)
 
 	// Export and tickets.
-	exp := ok(t, "POST", "/account/export", first.Access, nil)
-	if exp["status"] != "queued" || exp["ticket"] != ok(t, "POST", "/account/export", first.Access, nil)["ticket"] {
-		t.Fatalf("export = %v", exp)
-	}
+	exportArchive(t, first)
 	g := ok(t, "POST", "/grievances", first.Access, map[string]string{"subject": "My report was ignored", "text": "Please look at it again."})
 	c := ok(t, "POST", "/support/contact", first.Access, map[string]string{"subject": "Help", "text": "I can't hear calls.", "email": "Me@Example.com"})
 	if !strings.HasPrefix(g["ticket"].(string), "GRV-") || !strings.HasPrefix(c["ticket"].(string), "SUP-") {
 		t.Fatalf("tickets %v %v", g, c)
 	}
 	wantErr(t, do(t, "POST", "/grievances", first.Access, map[string]string{"subject": "", "text": "x"}), 422, "validation")
+	// A grievance carries its 7-day deadline; the person can see their own tickets, newest first, and nobody else's.
+	if days := scalar[float64](t, `select extract(epoch from due_at - created_at) / 86400 from tickets where ticket=$1`, g["ticket"]); days < 6.99 || days > 7.01 {
+		t.Fatalf("grievance due in %.2f days, want 7", days)
+	}
+	if scalar[bool](t, `select due_at is not null from tickets where ticket=$1`, c["ticket"]) {
+		t.Fatal("a support request got a legal deadline")
+	}
+	mine := items(t, ok(t, "GET", "/tickets", first.Access, nil))
+	if len(mine) != 2 || mine[0].(map[string]any)["ticket"] != c["ticket"] || mine[1].(map[string]any)["status"] != "open" || mine[1].(map[string]any)["reply"] != nil {
+		t.Fatalf("my tickets = %v", mine)
+	}
+	if n := len(items(t, ok(t, "GET", "/tickets", stranger.Access, nil))); n != 0 {
+		t.Fatalf("a stranger sees %d tickets", n)
+	}
 }
 
 func TestTakeABreak(t *testing.T) {
@@ -1122,4 +1137,86 @@ func TestCodeIsNotPretendSentWithoutASender(t *testing.T) {
 	a.Cfg.DevOTPCode = ""
 	defer func() { a.Cfg.DevOTPCode = saved }()
 	wantErr(t, do(t, "POST", "/auth/otp/start", "", map[string]string{"channel": "phone", "phone": newPhone()}), 502, "send_failed")
+}
+
+// exportArchive checks "download my data" (P9): the request builds a real
+// archive, the link serves it without a sign-in, asking again returns the same
+// one, and it holds the person's own data but nobody else's.
+func exportArchive(t *testing.T, s session) {
+	t.Helper()
+	a := coretest.App()
+	other := coretest.NewUser(t, "Witness")
+	exec(t, `insert into topics(author_id, body, language, category, audience, expires_at) values($1,'Mine to keep','en','chat','everyone', now() + interval '1 day')`, s.ID)
+	exec(t, `insert into reports(reporter_id, target_type, target_id, target_user_id, reason) values($1,'profile',$2::text,$2::uuid,'other')`, other.ID, s.ID)
+
+	exp := ok(t, "POST", "/account/export", s.Access, nil)
+	if exp["status"] != "queued" || !strings.HasPrefix(exp["ticket"].(string), "EXP-") {
+		t.Fatalf("export = %v", exp)
+	}
+	a.Wait()
+	ready := ok(t, "POST", "/account/export", s.Access, nil)
+	if ready["status"] != "ready" || ready["ticket"] != exp["ticket"] || ready["expiresAt"] == nil {
+		t.Fatalf("second ask = %v", ready)
+	}
+	if n := scalar[int](t, `select count(*) from exports where user_id=$1`, s.ID); n != 1 {
+		t.Fatalf("%d archives for one request", n)
+	}
+	if n := scalar[int](t, `select count(*) from activity where user_id=$1 and kind='account'`, s.ID); n != 1 {
+		t.Fatalf("%d ready notices", n)
+	}
+
+	path := strings.TrimPrefix(ready["downloadUrl"].(string), a.Cfg.PublicURL+"/v1")
+	res := coretest.Must(t, do(t, "GET", path, "", nil), 200)
+	zr, err := zip.NewReader(bytes.NewReader(res.Body), int64(len(res.Body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(rc)
+		rc.Close()
+		files[f.Name] = string(b)
+	}
+	for _, name := range []string{"README.txt", "profile.json", "topics.json", "messages_sent.json", "coin_ledger.json", "tickets.json"} {
+		if _, has := files[name]; !has {
+			t.Errorf("archive has no %s", name)
+		}
+	}
+	if !strings.Contains(files["topics.json"], "Mine to keep") || !strings.Contains(files["profile.json"], s.ID) {
+		t.Error("archive is missing the person's own profile or topic")
+	}
+	all := strings.Join(slices.Collect(maps.Values(files)), "\n")
+	if strings.Contains(all, other.ID) {
+		t.Error("archive names the person who reported them")
+	}
+	if strings.Contains(all, "refresh_hash") || strings.Contains(all, "code_hash") {
+		t.Error("archive holds sign-in secrets")
+	}
+
+	wantErr(t, do(t, "GET", "/exports/"+strings.Repeat("0", 48), "", nil), 404, "not_found")
+	// Expired: the link dies, the file goes, and a new request builds a new archive.
+	exec(t, `update exports set expires_at = now() - interval '1 minute' where user_id=$1`, s.ID)
+	wantErr(t, do(t, "GET", path, "", nil), 404, "not_found")
+}
+
+// Withdrawing the analytics consent stops collection and removes what was collected.
+func TestWithdrawingAnalyticsConsentDeletesEvents(t *testing.T) {
+	a := coretest.App()
+	s, _ := onboard(t, "Measured")
+	ok(t, "PUT", "/consents/analytics", s.Access, map[string]bool{"granted": true})
+	ok(t, "POST", "/onboarding/permissions", s.Access, map[string]bool{"notifications": false, "microphone": false})
+	a.Wait()
+	if n := scalar[int](t, `select count(*) from analytics_events where user_id=$1 and name='onboarding_done'`, s.ID); n != 1 {
+		t.Fatalf("%d onboarding_done events with consent", n)
+	}
+	ok(t, "PUT", "/consents/analytics", s.Access, map[string]bool{"granted": false})
+	ok(t, "POST", "/onboarding/permissions", s.Access, map[string]bool{"notifications": false, "microphone": false})
+	a.Wait()
+	if n := scalar[int](t, `select count(*) from analytics_events where user_id=$1`, s.ID); n != 0 {
+		t.Fatalf("%d events left after the consent was withdrawn", n)
+	}
 }

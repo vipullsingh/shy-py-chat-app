@@ -374,6 +374,12 @@ func (s *svc) putConsent(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
+		if key == "analytics" && !*in.Granted {
+			// Withdrawing is as easy as giving (DPDP): collection stops and what was collected goes.
+			if _, err := tx.Exec(ctx, `delete from analytics_events where user_id = $1`, id); err != nil {
+				return err
+			}
+		}
 		var err error
 		list, err = s.consents(ctx, tx, id)
 		return err

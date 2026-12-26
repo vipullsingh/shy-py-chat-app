@@ -13,6 +13,7 @@ agree. Product source of truth: `ref/ShyPy PRD.md`.
 | `design/` | Design system: `tokens.json` (colours, type, radii), SVG generator (`src/`), output `screens/{light,dark}/*.svg`, gallery `index.html` |
 | `backend/` | Go API (HTTP + WebSocket, PostgreSQL). See `backend/CLAUDE.md` |
 | `mobile/` | Expo React Native app (expo-router, TypeScript). See `mobile/CLAUDE.md` |
+| `console/` | Moderator web console (Vite + React, staff only) over `/v1/admin/*`. English only; colours from `design/tokens.json` |
 | `tools/` | `split-prd.mjs`, `sync-tokens.mjs`, `routes.json` (screen ID → route + endpoints) |
 | `.claude/skills/` | `/build-screen <ID>`, `/add-endpoint`, `/verify`, and `shypy-design` (visual direction) |
 
@@ -21,6 +22,7 @@ agree. Product source of truth: `ref/ShyPy PRD.md`.
 ```bash
 npm run api            # backend in dev mode (embedded PostgreSQL, OTP code 123456) on :8080
 npm run app            # Expo dev server (press a / i / w)
+npm run console        # moderator web console on :5174
 npm run test           # go test ./... + mobile typecheck
 npm run e2e            # two-user smoke test against the running API (49 checks)
 npm run design         # regenerate all SVG screens + gallery

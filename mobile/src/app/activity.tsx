@@ -35,6 +35,7 @@ const ICONS: Record<Activity['kind'], { icon: IconName; tone: 'primary' | 'accen
   room_live: { icon: 'speaker', tone: 'good' },
   moderation: { icon: 'shield', tone: 'accent' },
   report_update: { icon: 'shield', tone: 'accent' },
+  account: { icon: 'download', tone: 'good' },
 };
 /** Kinds where the first person's avatar tells more than an icon. */
 const WITH_AVATAR: Activity['kind'][] = ['comment', 'reply', 'fave'];
@@ -55,6 +56,10 @@ function open(a: Activity) {
       return router.push('/restricted');
     case 'coins':
       return router.push('/coins');
+    case 'export':
+      return router.push('/settings/account');
+    case 'ticket':
+      return router.push('/settings/tickets');
   }
 }
 

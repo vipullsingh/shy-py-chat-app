@@ -263,6 +263,9 @@ func (s *service) createRequest(w http.ResponseWriter, r *http.Request) error {
 		return httpx.OK(w, req)
 	}
 
+	if in.Source == "carousel" {
+		s.app.Track(me, core.EventCardRequest, r)
+	}
 	// A request lasts two minutes: a timer closes it on time and the sweep covers restarts.
 	time.AfterFunc(secs(lim.RequestTTLSec), func() { s.expireRequest(id) })
 	s.app.Hub.Send(to, "request.incoming", req)
@@ -371,6 +374,7 @@ func (s *service) expireRequest(id string) {
 		tag, err := s.app.DB.Exec(ctx, `update talk_requests set status = 'expired', closed_at = now() where id = $1 and status = 'waiting'`, id)
 		if err == nil && tag.RowsAffected() > 0 {
 			s.requestsChanged([]string{id})
+			s.trackExpired(ctx, []string{id})
 		}
 	})
 }
@@ -382,7 +386,22 @@ func (s *service) sweepRequests(ctx context.Context) error {
 		return err
 	}
 	s.requestsChanged(ids)
+	s.trackExpired(ctx, ids)
 	return nil
+}
+
+// trackExpired records request_expire for the people whose requests ran out.
+func (s *service) trackExpired(ctx context.Context, ids []string) {
+	if len(ids) == 0 {
+		return
+	}
+	senders, err := collect(ctx, s.app.DB, `select from_id::text from talk_requests where id = any($1::uuid[])`, ids)
+	if err != nil {
+		return
+	}
+	for _, u := range senders {
+		s.app.Track(u, core.EventRequestExpire, nil)
+	}
 }
 
 // acceptRequest is the one atomic step of the product: it locks both people,

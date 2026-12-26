@@ -493,6 +493,7 @@ func (s *service) afterAction(ctx context.Context, res actionResult) {
 	s.announceClosed(ctx, res.calls, res.reqs)
 	if res.restriction != nil {
 		s.app.Hub.Send(res.userID, "restriction.applied", res.restriction)
+		s.app.Track(res.userID, core.EventRestriction, nil)
 	}
 	s.app.Go(func(ctx context.Context) {
 		if res.restriction != nil {
@@ -623,6 +624,7 @@ func (s *service) adminDecideAppeal(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
+	s.app.Track(userID, core.EventAppealResult, nil)
 	s.app.Go(func(ctx context.Context) {
 		text := [2]string{"We reviewed your appeal and the decision stands. Tap to read why.", "हमने आपकी अपील की समीक्षा की और निर्णय बरकरार है। कारण पढ़ने के लिए टैप करें।"}
 		if in.Decision == "overturned" {

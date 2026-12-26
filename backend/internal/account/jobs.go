@@ -32,6 +32,9 @@ func (s *svc) sweep(ctx context.Context) error {
 			slog.Error("erase account", "user", id, "err", err)
 		}
 	}
+	if err := s.expireExports(ctx); err != nil {
+		return err
+	}
 	if _, err := db.Exec(ctx, `delete from otp_requests where created_at < now() - interval '1 day'`); err != nil {
 		return err
 	}
@@ -50,7 +53,7 @@ func (s *svc) sweep(ctx context.Context) error {
 // A banned account keeps its sign-in identity so the ban cannot be escaped by
 // deleting and signing up again.
 func (s *svc) erase(ctx context.Context, id string) error {
-	var keys []string
+	var keys, archives []string
 	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
 		var status string
 		err := tx.QueryRow(ctx, `select status from users where id=$1 and delete_scheduled_for <= now() and status <> 'deleted' for update`, id).Scan(&status)
@@ -65,6 +68,12 @@ func (s *svc) erase(ctx context.Context, id string) error {
 			return err
 		}
 		if keys, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			return err
+		}
+		if rows, err = tx.Query(ctx, `delete from exports where user_id=$1 returning key`, id); err != nil {
+			return err
+		}
+		if archives, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
 			return err
 		}
 		steps := []string{
@@ -85,6 +94,7 @@ func (s *svc) erase(ctx context.Context, id string) error {
 			`delete from search_recent where user_id = $1`,
 			`delete from usage_counters where user_id = $1`,
 			`delete from activity where user_id = $1`,
+			`delete from analytics_events where user_id = $1`,
 			`update talk_requests set status = 'cancelled', closed_at = now() where status = 'waiting' and (from_id = $1 or to_id = $1)`,
 			`update topics t set status = 'deleted', body = case when exists(select 1 from reports r
 				where r.target_type = 'topic' and r.target_id = t.id::text and r.status = 'open') then t.body else '' end where t.author_id = $1`,
@@ -112,6 +122,7 @@ func (s *svc) erase(ctx context.Context, id string) error {
 		return err
 	}
 	s.removeMedia(keys)
+	s.removeExports(archives)
 	s.app.Hub.Kick(id)
 	return nil
 }

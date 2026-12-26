@@ -67,6 +67,7 @@ export default function P6Settings() {
         <ListRow icon="help" title={t('settings.helpCentre')} onPress={() => go('/settings/legal?doc=help')} />
         <ListRow icon="mail" title={t('settings.contact')} onPress={() => go('/settings/contact')} />
         <ListRow icon="shield" title={t('settings.grievance')} onPress={() => go('/settings/grievance')} />
+        <ListRow icon="doc" title={t('settings.tickets')} onPress={() => go('/settings/tickets')} />
         <ListRow icon="check" title={t('settings.consents')} onPress={() => go('/settings/consents')} />
       </ListGroup>
 

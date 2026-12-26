@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"log/slog"
 	"math/big"
 	"net/http"
 	"slices"
@@ -22,15 +21,9 @@ import (
 // the Grievance Officer and Contact us forms of P6.
 
 // Exporter builds and delivers a copy of a user's data ("download my data").
+// The default (archiveExporter, export.go) builds a zip on this server.
 type Exporter interface {
 	Queue(ctx context.Context, userID, ticket string) error
-}
-
-type logExporter struct{}
-
-func (logExporter) Queue(_ context.Context, userID, ticket string) error {
-	slog.Warn("data export requested: no exporter configured", "user", userID, "ticket", ticket)
-	return nil
 }
 
 const (
@@ -213,33 +206,6 @@ func (s *svc) removeDevice(w http.ResponseWriter, r *http.Request) error {
 
 // ---------- export, break, deletion ----------
 
-func (s *svc) exportData(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
-	id := uid(r)
-	// One open request at a time; asking again returns the same one.
-	var ticket string
-	err := s.app.DB.QueryRow(ctx, `select ticket from tickets where user_id=$1 and kind='export' and status='open' order by created_at desc limit 1`, id).Scan(&ticket)
-	if core.IsNoRows(err) {
-		if ticket, err = s.newTicket(ctx, &id, "export", "EXP", "Data export", "", nil); err != nil {
-			return err
-		}
-		if err := Export.Queue(ctx, id, ticket); err != nil {
-			return err
-		}
-	} else if err != nil {
-		return err
-	}
-	out := map[string]any{"status": "queued", "ticket": ticket}
-	var email string
-	err = s.app.DB.QueryRow(ctx, `select value from identities where user_id=$1 and kind='email' order by created_at limit 1`, id).Scan(&email)
-	if err == nil {
-		out["email"] = maskEmail(email)
-	} else if !core.IsNoRows(err) {
-		return err
-	}
-	return httpx.OK(w, out)
-}
-
 // takeBreak hides the profile and stops notifications until the next sign-in.
 func (s *svc) takeBreak(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
@@ -345,8 +311,10 @@ func (s *svc) newTicket(ctx context.Context, userID *string, kind, prefix, subje
 			return "", err
 		}
 		ticket := fmt.Sprintf("%s-%s-%06d", prefix, s.app.Now().In(india).Format("060102"), n.Int64())
-		tag, err := s.app.DB.Exec(ctx, `insert into tickets(user_id, kind, subject, body, email, ticket) values($1,$2,$3,$4,$5,$6)
-			on conflict (ticket) do nothing`, userID, kind, subject, body, email, ticket)
+		// A grievance must be resolved within GrievanceDays (IT Rules): the deadline is stored with it.
+		tag, err := s.app.DB.Exec(ctx, `insert into tickets(user_id, kind, subject, body, email, ticket, due_at)
+			values($1,$2,$3,$4,$5,$6, case when $2 = 'grievance' then now() + make_interval(days => $7) end)
+			on conflict (ticket) do nothing`, userID, kind, subject, body, email, ticket, s.app.Cfg.Limits.GrievanceDays)
 		if err != nil {
 			return "", err
 		}
@@ -399,4 +367,40 @@ func (s *svc) grievance(w http.ResponseWriter, r *http.Request) error {
 // contact reaches support; it works for restricted and banned accounts too.
 func (s *svc) contact(w http.ResponseWriter, r *http.Request) error {
 	return s.ticket(w, r, "contact", "SUP")
+}
+
+// MyTicket is one of the person's own complaints or support requests, with the staff reply once there is one.
+type MyTicket struct {
+	Ticket    string     `json:"ticket"`
+	Kind      string     `json:"kind"` // grievance | contact
+	Subject   string     `json:"subject"`
+	Text      string     `json:"text"`
+	Status    string     `json:"status"` // open | closed
+	CreatedAt time.Time  `json:"createdAt"`
+	DueAt     *time.Time `json:"dueAt"`
+	Reply     *string    `json:"reply"`
+	RepliedAt *time.Time `json:"repliedAt"`
+}
+
+// myTickets lists the person's complaints and support requests, newest first.
+func (s *svc) myTickets(w http.ResponseWriter, r *http.Request) error {
+	offset, limit := httpx.Page(r)
+	rows, err := s.app.DB.Query(r.Context(), `select ticket, kind, subject, body, status, created_at, due_at, reply, replied_at
+		from tickets where user_id = $1 and kind in ('grievance','contact') order by created_at desc, id offset $2 limit $3`, uid(r), offset, limit+1)
+	if err != nil {
+		return err
+	}
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (MyTicket, error) {
+		var t MyTicket
+		err := row.Scan(&t.Ticket, &t.Kind, &t.Subject, &t.Text, &t.Status, &t.CreatedAt, &t.DueAt, &t.Reply, &t.RepliedAt)
+		return t, err
+	})
+	if err != nil {
+		return err
+	}
+	next := ""
+	if len(items) > limit {
+		items, next = items[:limit], httpx.NextOffset(offset, limit, limit)
+	}
+	return httpx.OK(w, httpx.NewList(items, next))
 }

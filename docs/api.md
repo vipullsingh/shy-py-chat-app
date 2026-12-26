@@ -11,6 +11,7 @@ Screen IDs (O1, H1, …) refer to `ref/ShyPy PRD.md`.
   Common codes: `unauthorized` 401, `forbidden` 403, `not_found` 404, `validation` 422 (details: field → reason),
   `limit_reached` 429 (details: `{limit, resetsAt, plusRemoves}`), `restricted` 403 (details: restriction),
   `blocked` 403, `conflict` 409, `rate_limited` 429 (details: `{retryInSec}`, also in `Retry-After`), `feature_off` 403 (a later release that is not switched on), `content_rejected` 422 (details: `{reason}`), `plus_required` 402, `insufficient_coins` 402.
+- Analytics: the server records the PRD §11 events itself when the matching request succeeds, only for people who gave the `analytics` consent, with no text of any kind. Clients send `X-App-Version` and `X-Platform` (short plain tokens) on every call so events carry them. Withdrawing the consent deletes the person's events.
 - Lists: `?cursor=&limit=` (default 20, max 50) → `{"items":[…],"nextCursor":"…"|null}`.
 - Idempotency: money-moving POSTs accept an `Idempotency-Key` header; a repeat returns the first result.
 - Limits, blocks and roles are enforced by the server; the app only reflects them.
@@ -105,8 +106,8 @@ type Message = { id: string; conversationId: string; fromMe: boolean; kind: "tex
   text: string | null; mediaUrl: string | null; blurred: boolean; durationSec: number | null; replyTo: string | null;
   reactions: { emoji: string; mine: boolean }[]; status: "sent" | "delivered" | "read" | "deleted"; createdAt: string };
 
-type Activity = { id: string; kind: "comment" | "reply" | "like" | "fave" | "gift" | "club_invite" | "club_role" | "room_live" | "moderation" | "report_update";
-  actors: UserBrief[]; actorCount: number; text: string; target: { type: "topic" | "user" | "club" | "room" | "restriction" | "coins"; id: string } | null;
+type Activity = { id: string; kind: "comment" | "reply" | "like" | "fave" | "gift" | "club_invite" | "club_role" | "room_live" | "moderation" | "report_update" | "account";
+  actors: UserBrief[]; actorCount: number; text: string; target: { type: "topic" | "user" | "club" | "room" | "restriction" | "coins" | "export" | "ticket"; id: string } | null;
   read: boolean; sticky: boolean; createdAt: string };
 
 type Gift = { id: string; name: string; category: string; coins: number; art: string; color: string };   // art = icon name
@@ -168,11 +169,12 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | POST | `/devices` | `{platform, pushToken, model, appVersion}` → `{deviceId}` |
 | GET | `/account` | → `{methods:[{kind:"phone"\|"email"\|"google"\|"apple", label, verified}], devices:[{id, model, platform, lastSeenAt, current}], deletion:{scheduledFor}\|null}` |
 | DELETE | `/account/devices/{id}` | log a device out → 204 |
-| POST | `/account/export` | → `{status:"queued", email?}` |
+| POST | `/account/export` | → `{status:"queued"\|"ready", ticket, downloadUrl?, expiresAt?}`. Builds a zip of the person's own data in the background and sends an `account` Activity notice (target `export`) when ready; asking again returns the same archive. `downloadUrl` (`GET /exports/{key}`, no sign-in, unguessable) works for `limits.exportDays` days |
 | POST | `/account/break` | take a break (hide + mute until next sign-in) → 204 |
 | POST | `/account/delete` | `{reason?}` → `{scheduledFor}` (14 days). Needs a session opened by a sign-in in the last `limits.reauthMinutes` minutes (a token refresh does not count), else 403 `reauth_required` · POST `/account/delete/cancel` → 204 |
 | GET | `/consents` | → `[{key, title, description, granted, at}]` · PUT `/consents/{key}` `{granted}` |
-| POST | `/grievances` | `{subject, text}` → `{ticket}` · POST `/support/contact` `{subject, text, email?}` → `{ticket}` (works when restricted) |
+| POST | `/grievances` | `{subject, text}` → `{ticket}` · POST `/support/contact` `{subject, text, email?}` → `{ticket}` (works when restricted). A grievance is due in `limits.grievanceDays` days |
+| GET | `/tickets` | my grievances and support requests, newest first: list of `{ticket, kind, subject, text, status:"open"\|"closed", createdAt, dueAt, reply, repliedAt}` |
 | GET | `/blocks` | list of `{user, since}` |
 
 ## Topics, feed, search, carousel (H1–H7)
@@ -278,10 +280,11 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | PUT / DELETE | `/blocks/{userId}` | `{alsoReport?}` → 204 (ends an active call, cancels waiting requests) |
 | GET | `/restriction` | → `Restriction\|null` · POST `/restriction/{id}/appeal` `{text}` (one per action, ≤ 1000 chars) |
 
-## Moderator console API (role `moderator`, web console in a later release)
+## Moderator console API (role `moderator` or `admin`; the web console is `console/`)
 
 `GET /admin/queue?priority=`, `GET /admin/cases/{id}`, `POST /admin/cases/{id}/action` `{action:"dismiss"|"warn"|"limit"|"suspend"|"ban"|"remove_content", features?, days?, templateKey, note}`,
 `GET /admin/appeals`, `POST /admin/appeals/{id}` `{decision:"upheld"|"overturned", reply}`, `GET/PUT /admin/wordlist`, `GET /admin/audit`.
+`GET /admin/tickets?kind=grievance|contact&status=open|closed` → `{items:[{id, ticket, kind, userId, subject, text, email, status, createdAt, dueAt, overdue, reply, repliedAt}], nextCursor, overdue}` (soonest deadline first) · `POST /admin/tickets/{id}/reply` `{text}` → closes the ticket and sends the person an `account` notice (target `ticket`); 409 `ticket_closed` if already answered.
 
 ## Realtime: `GET /v1/ws?token=<accessToken>`
 

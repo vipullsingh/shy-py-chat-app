@@ -12,7 +12,7 @@ the order of work is in [SPRINTS.md](SPRINTS.md). Video calls and SMS verificati
 
 The code for all four releases exists and is wired to the real API; no screen uses fake data. What is missing is
 almost everything that touches the outside world: no call has run through a LiveKit server, the app has never run
-on a phone, and SMS, push, store billing, photo moderation and the moderator console have no real implementation.
+on a phone, and SMS, push, store billing, and photo moderation have no real implementation.
 
 The two overall figures are judgements, not measurements. The per-screen figures below are counted (see Method).
 
@@ -27,8 +27,8 @@ The two overall figures are judgements, not measurements. The per-screen figures
 | Verified on a real device | 0% | Web build only, about 20 screens by screenshot |
 | Real voice and video | about 40% | Tokens and client are wired; never run against LiveKit; server never closes a media room |
 | Third-party providers | about 10% | Only the OAuth token verifier (server side) and the LiveKit client are real |
-| Moderator console | about 35% | API exists under `/v1/admin`; no web front end, no photo, grievance or court-order queues |
-| Analytics | 0% | No pipeline; none of the PRD events are emitted |
+| Moderator console | about 80% | Web console covers the queue, cases, appeals, tickets, word list and audit log; no club oversight, photo or court-order queues; not hosted |
+| Analytics | about 80% | Server records the PRD events with consent; no crash reporting; consent is off by default |
 | India compliance in code | about 55% | Deletion and consent records done; export, grievance handling, age verification partial |
 | Hosting, CI and release tooling | about 15% | Migrations, logging, health and shutdown exist; no Dockerfile, CI or `eas.json` |
 | Automated tests | about 50% | Go tests are good; e2e covers the Talk path only; no mobile tests |

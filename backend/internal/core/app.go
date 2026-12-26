@@ -161,7 +161,14 @@ func (a *App) Route(pattern string, fn httpx.HandlerFunc) {
 			return err
 		}
 		a.touch(claims.Subject)
-		return fn(w, r.WithContext(httpx.WithAuth(r.Context(), claims.Subject, claims.SessionID, claims.Role)))
+		if err := fn(w, r.WithContext(httpx.WithAuth(r.Context(), claims.Subject, claims.SessionID, claims.Role))); err != nil {
+			return err
+		}
+		// The request succeeded: record its analytics event, if it has one.
+		if ev, ok := routeEvents[pattern]; ok {
+			a.Track(claims.Subject, ev, r)
+		}
+		return nil
 	}))
 }
 

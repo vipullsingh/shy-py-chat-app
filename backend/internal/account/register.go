@@ -28,19 +28,25 @@ var Deliver Sender = logSender{}
 // are set, and accepts "dev:<subject>" in dev.
 var Tokens TokenVerifier = newDefaultVerifier()
 
-// Export is called when a user asks for a copy of their data (P9). The default
-// records the request; wire the job that builds the archive and emails it.
-var Export Exporter = logExporter{}
+// Export is called when a user asks for a copy of their data (P9). Register
+// sets the default, which builds the archive on this server (export.go).
+var Export Exporter
 
 type svc struct {
-	app      *core.App
-	mediaDir string
+	app       *core.App
+	mediaDir  string
+	exportDir string
 }
 
 // Register adds this package's HTTP routes and background jobs.
 // ctx is cancelled on shutdown.
 func Register(ctx context.Context, a *core.App) {
-	s := &svc{app: a, mediaDir: filepath.Join(a.Cfg.DataDir, "media")}
+	s := &svc{app: a, mediaDir: filepath.Join(a.Cfg.DataDir, "media"), exportDir: filepath.Join(a.Cfg.DataDir, "exports")}
+	if Export == nil {
+		Export = archiveExporter{s}
+	}
+	// On the mux directly, like media: the link is opened by a browser, with no sign-in.
+	a.Mux.Handle("GET /v1/exports/{key}", httpx.H(s.exportDownload))
 
 	// Meta and auth
 	a.Public("GET /v1/meta", s.meta)
@@ -102,6 +108,7 @@ func Register(ctx context.Context, a *core.App) {
 	s.authed("GET /v1/consents", s.listConsents)
 	s.authed("PUT /v1/consents/{key}", s.putConsent)
 	s.authed("POST /v1/grievances", s.grievance)
+	s.authed("GET /v1/tickets", s.myTickets)
 	s.authed("POST /v1/support/contact", s.contact)
 
 	a.Every(ctx, "account-sweep", time.Minute, s.sweep)

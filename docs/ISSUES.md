@@ -14,7 +14,7 @@ Overall status is in [STATUS.md](STATUS.md); the sprint order is in [SPRINTS.md]
 | Priority | Meaning | Count |
 | --- | --- | --- |
 | P0 | Breaks a product rule (privacy, safety, 18+) or security. Fix before any outside user | 0 |
-| P1 | Release 1 (Talk) cannot go to a closed beta without it | 18 |
+| P1 | Release 1 (Talk) cannot go to a closed beta without it | 17 |
 | P2 | Works, but wrong or incomplete. Fix before public launch | 41 |
 | Clubs | Only matters when `FEATURE_CLUBS` is turned on (Release 2) | 13 |
 | Money | Only matters when `FEATURE_MONEY` is turned on (Release 3) | 9 |
@@ -36,7 +36,8 @@ date encryption, was settled by the owner the same day: encrypt at the host, not
 
 Six were fixed on 2026-12-26: Wake me up ringing the author, Carousel presence, the unconfigured code sender
 reporting failure, later releases off outside dev (Clubs enforced on the server), CI, and request limits with a
-database health check. What is left needs an outside account, a real device, or is a large build.
+database health check. A second batch the same day added the data export archive, the grievance ticket queue and
+reply, analytics and the moderator web console (`console/`). What is left needs an outside account, a real device or hosting.
 
 ### Devices and voice
 
@@ -62,10 +63,9 @@ database health check. What is left needs an outside account, a real device, or 
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 024 | console | The moderator console has an API but no web front end. The PRD puts it in Release 1 | `backend/internal/safety/admin.go` | Web app: queue, case view, actions, appeals, word list, audit log | L | review |
+| 024 | console | The console (`console/`) is built but not hosted, and has no legal-notice (court order, 3-hour) queue. Club oversight is tracked with Clubs | `console/`, `backend/internal/safety` | Host it behind staff-only access with its origin in `CORS_ORIGINS`; add a legal queue endpoint and view | M | yes |
 | 025 | O6, P3 | No photo check and no way to release a photo held "in review": in production every photo stays hidden for good, and chat photos are refused with `in_review` | `backend/internal/core/moderation.go:106` | Moderation provider behind `CheckImage`, plus an approve/reject endpoint and console queue | L | yes |
-| 026 | P6 | Grievance tickets are written and never read: no staff view, no 7-day timer, no reply. Officer details are placeholders | `backend/internal/account/meta.go:155` | Ticket queue in the console; real officer details | M | review |
-| 027 | P9 | "Download my data" tells the user the export is queued, but the exporter only logs a line | `backend/internal/account/account.go:29` | Build the archive and deliver a download link | M | yes |
+| 026 | P6 | Grievance Officer details are placeholders (env-driven). The queue, 7-day deadline, reply, console view and the person's "My requests" screen are done | `backend/internal/account/meta.go:155` | Set the real officer name, email and address | S | yes |
 | 028 | O4 | No platform age signal, and no extra verification when signals disagree or a user is reported as underage. Needs the owner's choice of provider | `backend/internal/account/onboarding.go:52` | Decide the provider, then add the verification step | L | review |
 
 ### Infrastructure
@@ -74,7 +74,7 @@ database health check. What is left needs an outside account, a real device, or 
 | --- | --- | --- | --- | --- | --- | --- |
 | 030 | all | `backend/Dockerfile` exists but the image has not been built or run (the Linux build of the binary was checked); nothing is deployed | `backend/` | Build and run the image; deploy API, PostgreSQL and LiveKit in an Indian region. The database and its backups must be encrypted at rest: this is how birth dates and other personal data are encrypted (owner decision, 2026-12-26) | M | review |
 | 031 | all | Uploads are written to local disk | `backend/internal/account/uploads.go` | Storage interface with an object-storage implementation and CDN URLs | M | review |
-| 034 | all | No crash reporting and no analytics; none of the PRD events are emitted, so the 90-day goals cannot be measured | `mobile/src`, `backend/internal` | Crash reporter; event pipeline that honours the analytics consent and carries no message or topic text | M | yes |
+| 034 | all | No crash reporting. Analytics is done: the server records the PRD events for people who gave the analytics consent. `welcome_view` is not recorded (nobody is signed in), and the consent is off by default, so volumes will be low until people opt in | `mobile/src` | Crash reporter (needs a provider); decide how the consent is offered | M | yes |
 
 ## P2: fix before public launch
 

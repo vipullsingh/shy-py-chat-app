@@ -3,11 +3,13 @@
 // - JSON in camelCase. Errors: { error: { code, message, details } } -> ApiError.
 // - Lists: { items, nextCursor } with ?cursor=&limit=.
 // - On 401 the client refreshes the session once (single flight), retries, and signs out if that fails.
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 const DEFAULT_URL = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_URL).replace(/\/+$/, '');
 export const API_BASE = `${API_URL}/v1`;
+const APP_VERSION = Constants.expoConfig?.version ?? '';
 
 export class ApiError extends Error {
   constructor(
@@ -92,7 +94,8 @@ function refreshSession(): Promise<boolean> {
 export type RequestOptions = { query?: Query; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; /** Skip the Authorization header and the refresh flow (sign-in calls). */ anonymous?: boolean; /** Milliseconds before the request is abandoned (default 15 s). */ timeout?: number };
 
 export async function request<T>(method: string, path: string, opts: RequestOptions = {}, retried = false): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers };
+  // App version and platform travel with every call: the server attaches them to analytics events (never any text).
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-App-Version': APP_VERSION, 'X-Platform': Platform.OS, ...opts.headers };
   const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
   if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (!opts.anonymous) await tokensReady;

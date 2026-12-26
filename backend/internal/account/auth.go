@@ -370,6 +370,7 @@ func (s *svc) signIn(ctx context.Context, tx pgx.Tx, kind, value string) (out au
 	if out.AccessToken, out.RefreshToken, err = s.newSession(ctx, tx, userID, role); err != nil {
 		return out, nil, err
 	}
+	s.app.Track(userID, core.EventSignIn, nil)
 	if out.OnboardingStep, err = s.effectiveStep(ctx, tx, userID); err != nil {
 		return out, nil, err
 	}
