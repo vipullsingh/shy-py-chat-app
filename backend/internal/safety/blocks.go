@@ -18,6 +18,7 @@ type endedCall struct {
 	Status    string `json:"status"`
 	EndReason string `json:"endReason"`
 	users     []string
+	room      string
 }
 type closedRequest struct {
 	ID     string `json:"id"`
@@ -107,13 +108,13 @@ func closeRequests(ctx context.Context, tx pgx.Tx, cond string, args ...any) ([]
 // endCalls ends every live call matching cond ($1 = reason, $2 = ended_by; cond uses $3…).
 func endCalls(ctx context.Context, tx pgx.Tx, reason string, endedBy any, cond string, args ...any) ([]endedCall, error) {
 	rows, err := tx.Query(ctx, `update calls set status='ended', ended_at=now(), end_reason=$1, ended_by=$2
-		where status <> 'ended' and `+cond+` returning id, user_a, user_b`, append([]any{reason, endedBy}, args...)...)
+		where status <> 'ended' and `+cond+` returning id, user_a, user_b, room`, append([]any{reason, endedBy}, args...)...)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (endedCall, error) {
 		c := endedCall{Status: "ended", EndReason: reason, users: make([]string, 2)}
-		err := row.Scan(&c.ID, &c.users[0], &c.users[1])
+		err := row.Scan(&c.ID, &c.users[0], &c.users[1], &c.room)
 		return c, err
 	})
 }
@@ -126,6 +127,7 @@ func (s *service) announceClosed(ctx context.Context, calls []endedCall, reqs []
 		if c.EndReason == "blocked" {
 			c.EndReason = "peer_hangup"
 		}
+		s.app.EndMedia(c.room) // the block or the moderator action cuts the audio at once
 		s.app.Hub.SendMany(c.users, "call.updated", c)
 		seen[c.users[0]], seen[c.users[1]] = true, true
 	}

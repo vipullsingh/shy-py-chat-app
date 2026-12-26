@@ -210,6 +210,10 @@ func (s *svc) chatUpload(ctx context.Context, userID, uploadID, kind string) (st
 	if status == "rejected" {
 		return "", httpx.ContentRejected("This breaks our community rules.")
 	}
+	if status != "ok" {
+		// Photos are scanned before delivery (M2): one still in review reaches nobody.
+		return "", httpx.Conflict("in_review", "We're still checking this photo. Try again in a moment.")
+	}
 	return url, nil
 }
 

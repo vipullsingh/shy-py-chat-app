@@ -277,6 +277,20 @@ func (s *svc) deleteAccount(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	id := uid(r)
+	// "Sign in again, then confirm" (P9): only a session that was opened by a
+	// sign-in in the last few minutes may delete the account. Refreshing a token
+	// keeps the session's age, so an old or stolen session cannot do it.
+	var fresh bool
+	if sid := httpx.SessionID(ctx); core.IsUUID(sid) {
+		err := s.app.DB.QueryRow(ctx, `select created_at > now() - make_interval(mins => $3) from sessions
+			where id=$1 and user_id=$2 and revoked_at is null`, sid, id, s.app.Cfg.Limits.ReauthMinutes).Scan(&fresh)
+		if err != nil && !core.IsNoRows(err) {
+			return err
+		}
+	}
+	if !fresh {
+		return httpx.Err(http.StatusForbidden, "reauth_required", "Sign in again to delete your account.")
+	}
 	var at time.Time
 	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `update users set

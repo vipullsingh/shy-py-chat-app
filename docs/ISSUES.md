@@ -13,7 +13,7 @@ Overall status is in [STATUS.md](STATUS.md); the sprint order is in [SPRINTS.md]
 
 | Priority | Meaning | Count |
 | --- | --- | --- |
-| P0 | Breaks a product rule (privacy, safety, 18+) or security. Fix before any outside user | 10 |
+| P0 | Breaks a product rule (privacy, safety, 18+) or security. Fix before any outside user | 0 |
 | P1 | Release 1 (Talk) cannot go to a closed beta without it | 24 |
 | P2 | Works, but wrong or incomplete. Fix before public launch | 41 |
 | Clubs | Only matters when `FEATURE_CLUBS` is turned on (Release 2) | 13 |
@@ -27,18 +27,10 @@ re-checked by a second read. Nothing here was found by running the app on a devi
 
 ## P0: rule or security breaches
 
-| # | Screen | Issue | Where | Fix | Size | Checked |
-| --- | --- | --- | --- | --- | --- | --- |
-| 001 | P2 | A private profile is locked only in the app. The server still returns bio, photos, interests, gifts and compliments, and the user's topics and clubs endpoints stay open | `backend/internal/account/profile.go:165` | When `PrivateProfile` is true and the viewer is not the owner, return only the brief; apply the same check to user topics and clubs | M | yes |
-| 002 | M2 | A photo whose check result is "in review" is still delivered in chat; only "rejected" is stopped. In production, with no moderation provider, every photo is "in review" | `backend/internal/community/clubchat.go:210` | Deliver only status `ok`; show the sender "in review" | S | yes |
-| 003 | C4 | Ending a call (hang-up, block, moderation) changes the database and sends a socket event but never closes the media room. A modified client keeps audio until its token expires | `backend/internal/core/media.go`, `backend/internal/talk/calls.go` | Add a LiveKit server client behind an interface; delete the room when a call ends | M | yes |
-| 004 | R1 | The app's fallback reason list sends `spam`; the server only accepts `scam`, so that report is rejected. The string key is also `reason.spam`, so the label falls back to English | `mobile/src/features/safety/ReportSheet.tsx:20`, `mobile/src/i18n/{en,hi}/safety.json` | Rename to `scam` in the list and both string files | S | yes |
-| 005 | M1 | Reporting from a chat request card sends the conversation ID as a message ID when there is no last message; the server answers 404 | `mobile/src/app/(tabs)/chats.tsx:165` | Report the user (or the conversation) when there is no message | S | yes |
-| 006 | M1 | The chat request card has Report but no Block | `mobile/src/features/chats/ConversationRow.tsx:124` | Add a separate Block action | S | review |
-| 007 | all | Outside dev the server starts with the default `JWT_SECRET`, LiveKit key and secret, and CORS `*` if they are unset. Only `DATABASE_URL` is checked | `backend/internal/config/config.go:167`, `backend/cmd/api/main.go:45` | Refuse to start outside dev when any of these is a default | S | yes |
-| 008 | O4 | After an under-18 result the "ShyPy is for adults" screen is local state only. After a restart the user lands on Welcome, and signing in again shows "Couldn't send the code" instead of the adults-only screen | `mobile/src/app/(onboarding)/age.tsx:67`, `code.tsx:84`, `welcome.tsx:123` | Handle the `underage` error code on Welcome and Code by routing to the closed screen | S | review |
-| 009 | O4 | Birth date is stored as a plain `date` column; the PRD asks for it to be encrypted | `backend/internal/db` `0001_init.sql:11` | Encrypt at rest with a key from config; keep a derived "adult" flag for queries | M | yes |
-| 010 | P9 | Account deletion does not require a fresh sign-in on the server; the "sign in again" step exists only in the app | `backend/internal/account/account.go:267` | Require a recent-auth proof (fresh code or OAuth token) on the delete endpoint | M | yes |
+None open. Nine were fixed on 2026-12-26 (private profile, in-review photos, media room left open, report reason,
+chat-list report, Block on request cards, production config, under-18 sign-in, deletion re-auth). The tenth, birth
+date encryption, was settled by the owner the same day: encrypt at the host, not in code; it is now part of issue 030.
+
 
 ## P1: blocks the Release 1 closed beta
 
@@ -47,7 +39,7 @@ re-checked by a second read. Nothing here was found by running the app on a devi
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
 | 011 | all | The app has never run on a phone or emulator. There is no `eas.json` | `mobile/` | Add `eas.json`; make Android and iOS development builds; walk every Release 1 screen | M | yes |
-| 012 | C3, C4 | No call has been placed through a LiveKit server | `mobile/src/voice/livekit.ts` | Run a LiveKit server; place a two-phone call; fix what breaks | M | review |
+| 012 | C3, C4 | No call has been placed through a LiveKit server | `mobile/src/voice/livekit.ts` | Run a LiveKit server; place a two-phone call; fix what breaks. Also confirm the server's room close on call end (`core.App.CloseRoom`), which has only run against a test stand-in | M | review |
 | 013 | C4 | Android has no foreground service, so audio is likely to stop when the screen locks or the app is in the background | `mobile/app.json` | Add the foreground service and notification; test locked on both platforms | M | review |
 | 014 | C4 | No handling for a phone call arriving during a ShyPy call ("on hold" state) | `mobile/src/features/calls/callManager.ts` | Listen for audio interruptions; show "on hold"; resume after | M | review |
 | 015 | C4 | Call liveness is judged from the app WebSocket only. If the socket drops while media is fine, the server ends the call | `backend/internal/talk/jobs.go:168` | Take participant state from LiveKit webhooks as well | M | review |
@@ -58,7 +50,7 @@ re-checked by a second read. Nothing here was found by running the app on a devi
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 018 | O2 | With SMS deferred there is no working sign-in outside dev. Google and Apple buttons throw `oauth_unavailable` in a release build | `mobile/src/features/onboarding/oauth.ts:30` | Wire the Google and Apple SDKs; set `GOOGLE_CLIENT_IDS` and `APPLE_CLIENT_IDS`; hide phone sign-in while SMS is deferred | M | review |
+| 018 | O2 | With SMS deferred there is no working sign-in outside dev. Google and Apple buttons throw `oauth_unavailable` in a release build | `mobile/src/features/onboarding/oauth.ts:30` | Wire the Google and Apple SDKs; set `GOOGLE_CLIENT_IDS` and `APPLE_CLIENT_IDS`; hide phone sign-in while SMS is deferred. Deleting an account now needs a fresh sign-in, so Google and Apple accounts cannot delete until this is done | M | review |
 | 019 | O3 | Outside dev the code sender logs a warning and reports success, so the user waits for a code that was never sent | `backend/internal/account/auth.go:28` | Return an error when no sender is configured; add an email sender if email codes are kept | S | review |
 | 020 | P8 | The app never registers a device or push token, so no push can be delivered and the active-devices list has blank rows | `mobile/src/api/settings.ts`, `backend/internal/account/account.go:46` | Fetch the token after the permission step; call `POST /devices` | M | yes |
 | 021 | all | No push provider: `core.App.Push` only logs | `backend/internal/core/app.go:39` | FCM and APNs sender | M | review |
@@ -70,7 +62,7 @@ re-checked by a second read. Nothing here was found by running the app on a devi
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
 | 024 | console | The moderator console has an API but no web front end. The PRD puts it in Release 1 | `backend/internal/safety/admin.go` | Web app: queue, case view, actions, appeals, word list, audit log | L | review |
-| 025 | O6, P3 | No photo check and no way to release a photo held "in review": in production every photo stays hidden for good | `backend/internal/core/moderation.go:106` | Moderation provider behind `CheckImage`, plus an approve/reject endpoint and console queue | L | yes |
+| 025 | O6, P3 | No photo check and no way to release a photo held "in review": in production every photo stays hidden for good, and chat photos are refused with `in_review` | `backend/internal/core/moderation.go:106` | Moderation provider behind `CheckImage`, plus an approve/reject endpoint and console queue | L | yes |
 | 026 | P6 | Grievance tickets are written and never read: no staff view, no 7-day timer, no reply. Officer details are placeholders | `backend/internal/account/meta.go:155` | Ticket queue in the console; real officer details | M | review |
 | 027 | P9 | "Download my data" tells the user the export is queued, but the exporter only logs a line | `backend/internal/account/account.go:29` | Build the archive and deliver a download link | M | yes |
 | 028 | O4 | No platform age signal, and no extra verification when signals disagree or a user is reported as underage. Needs the owner's choice of provider | `backend/internal/account/onboarding.go:52` | Decide the provider, then add the verification step | L | review |
@@ -80,7 +72,7 @@ re-checked by a second read. Nothing here was found by running the app on a devi
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
 | 029 | all | All `FEATURE_*` flags default to on, so Clubs, Money, Video and Games ship in Release 1 unless set. `FEATURE_CLUBS` is not checked on the server and the Clubs tab stays | `backend/internal/config/config.go:179` | Default later releases to off; enforce Clubs on the server; hide the tab | S | yes |
-| 030 | all | No Dockerfile and no deployment | `backend/` | Dockerfile; deploy API, PostgreSQL and LiveKit in an Indian region | M | review |
+| 030 | all | No Dockerfile and no deployment | `backend/` | Dockerfile; deploy API, PostgreSQL and LiveKit in an Indian region. The database and its backups must be encrypted at rest: this is how birth dates and other personal data are encrypted (owner decision, 2026-12-26) | M | review |
 | 031 | all | Uploads are written to local disk | `backend/internal/account/uploads.go` | Storage interface with an object-storage implementation and CDN URLs | M | review |
 | 032 | all | No CI | repo root | Workflow running `go vet`, `go test`, `tsc`, lint and `npm run e2e` | S | review |
 | 033 | all | No general rate limiter (only sign-in code limits and daily counters); health check does not test the database | `backend/internal/httpx`, `backend/cmd/api/main.go:69` | Per-IP and per-user limiter; ping the database in health | M | review |

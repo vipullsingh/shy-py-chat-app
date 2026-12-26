@@ -77,7 +77,7 @@ export function ConversationRow({ conv, onPress, onLongPress }: { conv: Conversa
 }
 
 /** A message request: who it is from, their one message, and the three answers. */
-export function RequestCard({ conv, busy, disabled, onProfile, onAccept, onDecline, onReport, onOpen }: { conv: Conversation; busy?: boolean; disabled?: boolean; onProfile: () => void; onAccept: () => void; onDecline: () => void; onReport: () => void; onOpen: () => void }) {
+export function RequestCard({ conv, busy, disabled, onProfile, onAccept, onDecline, onReport, onBlock, onOpen }: { conv: Conversation; busy?: boolean; disabled?: boolean; onProfile: () => void; onAccept: () => void; onDecline: () => void; onReport: () => void; onBlock: () => void; onOpen: () => void }) {
   const { c } = useTheme();
   const { t } = useTranslation('chats');
   const peer = conv.peer;
@@ -126,6 +126,7 @@ export function RequestCard({ conv, busy, disabled, onProfile, onAccept, onDecli
           <Button label={t('common:decline')} kind="outline" height={36} onPress={onDecline} disabled={busy || disabled} />
           <View style={{ flex: 1 }} />
           <Button label={t('common:report')} kind="dangerSoft" icon="flag" height={36} onPress={onReport} disabled={!peer} />
+          <Button label={t('common:block')} kind="outline" icon="block" height={36} onPress={onBlock} disabled={!peer} />
         </View>
       )}
     </Card>

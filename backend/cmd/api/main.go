@@ -34,6 +34,9 @@ func main() {
 
 func run() error {
 	cfg := config.Load()
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
 	level := slog.LevelInfo
 	if cfg.Dev() {
 		level = slog.LevelDebug

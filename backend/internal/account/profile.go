@@ -35,6 +35,8 @@ type Relation struct {
 	CanTalk        bool    `json:"canTalk"`
 	CanMessage     bool    `json:"canMessage"`
 	ConversationID *string `json:"conversationId"`
+
+	mine []string // the viewer's interests, for sharedInterests
 }
 
 type UserProfile struct {
@@ -201,6 +203,13 @@ func (s *svc) profile(ctx context.Context, u *userRow, viewerID string) (UserPro
 	if owner || priv.ShowCallCount {
 		p.CallCount = &u.CallCount
 	}
+	if !owner && p.PrivateProfile {
+		// A private profile (P2) shows its header and nothing else: the lock is
+		// enforced here, not in the app.
+		p.Bio, p.Languages, p.Interests = "", []core.Lang{}, []string{}
+		p.Rating, p.RatingCount, p.CallCount = nil, 0, nil
+		return p, s.relation(ctx, u, viewerID, priv, &p)
+	}
 
 	rows, err := a.DB.Query(ctx, `select id, url, status, reason from photos where user_id=$1 and ($2 or status='ok') order by position, created_at`, u.ID, owner)
 	if err != nil {
@@ -252,12 +261,40 @@ func (s *svc) profile(ctx context.Context, u *userRow, viewerID string) (UserPro
 	if owner {
 		return p, nil
 	}
+	if err := s.relation(ctx, u, viewerID, priv, &p); err != nil {
+		return p, err
+	}
+	for _, i := range u.Interests {
+		if slices.Contains(p.Relation.mine, i) {
+			p.SharedInterests = append(p.SharedInterests, i)
+		}
+	}
+	p.SharedClubs, err = s.clubs(ctx, viewerID, `c.status = 'active'
+		and exists(select 1 from club_members x where x.club_id = c.id and x.user_id = $2 and x.status = 'member')
+		and m.status = 'member' order by c.member_count desc, c.id limit $3 offset $4`, u.ID, 10, 0)
+	return p, err
+}
 
-	// What the viewer and this person have to do with each other.
+// privateTo reports whether u's profile is private for viewer: the owner has
+// closed both talk requests and messages (P2 "private profile").
+func (s *svc) privateTo(ctx context.Context, u *userRow, viewer string) (bool, error) {
+	if u.ID == viewer {
+		return false, nil
+	}
+	priv, err := s.app.Privacy(ctx, s.app.DB, u.ID)
+	if err != nil {
+		return false, err
+	}
+	return priv.WhoCanTalk == "none" && priv.WhoCanMessage == "none", nil
+}
+
+// relation fills in what the viewer and this person have to do with each other.
+func (s *svc) relation(ctx context.Context, u *userRow, viewerID string, priv core.Privacy, p *UserProfile) error {
+	a := s.app
 	var convID, convStatus *string
 	var called bool
 	var mine []string
-	err = a.DB.QueryRow(ctx, `select
+	err := a.DB.QueryRow(ctx, `select
 		exists(select 1 from faves where user_id=$1 and fave_id=$2),
 		exists(select 1 from faves where user_id=$2 and fave_id=$1),
 		c.id, c.status,
@@ -267,22 +304,15 @@ func (s *svc) profile(ctx context.Context, u *userRow, viewerID string) (UserPro
 		  on ((c.user_a=$1 and c.user_b=$2) or (c.user_a=$2 and c.user_b=$1)) and c.status in ('request','active')`,
 		viewerID, u.ID).Scan(&p.Relation.IsFave, &p.Relation.FavedMe, &convID, &convStatus, &called, &mine)
 	if err != nil {
-		return p, err
+		return err
 	}
+	p.Relation.mine = mine
 	p.Relation.ConversationID = convID
 	reachable := u.Status == "active"
 	p.Relation.CanTalk = reachable && (priv.WhoCanTalk == "everyone" || (priv.WhoCanTalk == "faves" && p.Relation.FavedMe))
 	p.Relation.CanMessage = reachable && ((convStatus != nil && *convStatus == "active") ||
 		priv.WhoCanMessage == "everyone" || (priv.WhoCanMessage == "called" && called))
-	for _, i := range u.Interests {
-		if slices.Contains(mine, i) {
-			p.SharedInterests = append(p.SharedInterests, i)
-		}
-	}
-	p.SharedClubs, err = s.clubs(ctx, viewerID, `c.status = 'active'
-		and exists(select 1 from club_members x where x.club_id = c.id and x.user_id = $2 and x.status = 'member')
-		and m.status = 'member' order by c.member_count desc, c.id limit $3 offset $4`, u.ID, 10, 0)
-	return p, err
+	return nil
 }
 
 // me builds the Me object for the signed-in user.

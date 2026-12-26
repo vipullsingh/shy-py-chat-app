@@ -792,6 +792,10 @@ func TestMessagesIdempotencyReceiptsAndDelete(t *testing.T) {
 	var upload string
 	scan(t, &upload, `insert into uploads(user_id, purpose, key, url) values($1,'chat_photo','k','http://x/photo.jpg') returning id`, a.ID)
 	expect(t, do(t, "POST", "/v1/conversations/"+sid+"/messages", stranger.Token, obj{"kind": "photo", "uploadId": upload}), 422, "validation")
+	// A photo still in review reaches nobody (M2 "photos are scanned before delivery").
+	var held string
+	scan(t, &held, `insert into uploads(user_id, purpose, key, url, status) values($1,'chat_photo','k2','http://x/held.jpg','in_review') returning id`, a.ID)
+	expect(t, do(t, "POST", "/v1/conversations/"+sid+"/messages", a.Token, obj{"kind": "photo", "uploadId": held}), 409, "in_review")
 	photo := must(t, do(t, "POST", "/v1/conversations/"+sid+"/messages", a.Token, obj{"kind": "photo", "uploadId": upload}), 200).Map(t)
 	if photo["blurred"] != false || photo["mediaUrl"] != "http://x/photo.jpg" {
 		t.Fatalf("sender's view = %v", photo)

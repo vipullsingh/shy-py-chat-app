@@ -53,21 +53,15 @@ Lowest: O4 Age check (72), C5 Video call (80), S2 Coin store (83), S1 Plus (84),
 
 ## Defects that break a project rule
 
-These are in code that otherwise looks finished. They are the first sprint.
+These are in code that otherwise looks finished. They are the first sprint. Six were fixed on 2026-12-26 and removed
+from this table; see [ISSUES.md](ISSUES.md).
 
 | Rule | Defect | Where |
 | --- | --- | --- |
-| Privacy | A private profile is locked only in the app; the server still returns bio, photos, interests and gifts | `backend/internal/account/profile.go:171` |
-| Safety | A photo marked "in review" is still delivered in chat | `backend/internal/community/clubchat.go:210` |
 | Safety | Muting, demoting or removing a room speaker changes the database only; their audio keeps flowing, and they can unmute themselves | `backend/internal/community/rooms.go:671`, `:746` |
-| Safety | Ending a call (hang-up, block, moderation) does not close the LiveKit room | `backend/internal/talk/calls.go` |
-| Safety | Reporting with the fallback reason `spam` fails; the server only accepts `scam` | `mobile/src/features/safety/ReportSheet.tsx:20` |
-| Safety | Reporting from the chat list sends a conversation ID as a message ID and gets a 404 | `mobile/src/app/(tabs)/chats.tsx:165` |
 | Coins | The idempotency key is optional on gift and promote | `backend/internal/money/register.go:69` |
 | Coins | The app promises an automatic refund for a failed promotion; no code issues one | `backend/internal/core/coins.go:20` |
 | 18+ | No platform age signal and no extra verification when signals disagree | `backend/internal/account/onboarding.go` |
-| 18+ | Birth date is stored unencrypted | `backend/internal/db` `0001_init.sql:11` |
-| Server decides | Production starts with the dev `JWT_SECRET`, LiveKit keys and CORS `*` if they are unset | `backend/cmd/api/main.go` |
 | Config, not literals | Literals in clubs, search, gifts and several screens; room title limit is 80 on the server and 60 in the app | `backend/internal/community/register.go:21` |
 | English + Hindi | Server-written text is English only: activity, notifications, game cards, interests, consents | several |
 

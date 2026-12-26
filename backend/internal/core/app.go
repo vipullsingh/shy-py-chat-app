@@ -39,6 +39,9 @@ type App struct {
 	Now func() time.Time
 	// Push delivers a push notification. The default logs; wire APNs/FCM here.
 	Push func(ctx context.Context, userID, title, body string, data map[string]string)
+	// CloseRoom disconnects everyone from a media room. The default calls the
+	// LiveKit server; tests may replace it. Use EndMedia to call it.
+	CloseRoom func(ctx context.Context, room string) error
 
 	seenMu sync.Mutex
 	seen   map[string]time.Time
@@ -50,6 +53,7 @@ func New(cfg config.Config, db *pgxpool.Pool) *App {
 	a.Push = func(_ context.Context, userID, title, _ string, _ map[string]string) {
 		slog.Debug("push (not configured)", "user", userID, "title", title)
 	}
+	a.CloseRoom = a.closeLiveKitRoom
 	return a
 }
 

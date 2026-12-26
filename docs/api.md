@@ -170,7 +170,7 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | DELETE | `/account/devices/{id}` | log a device out → 204 |
 | POST | `/account/export` | → `{status:"queued", email?}` |
 | POST | `/account/break` | take a break (hide + mute until next sign-in) → 204 |
-| POST | `/account/delete` | `{reason?}` → `{scheduledFor}` (14 days) · POST `/account/delete/cancel` → 204 |
+| POST | `/account/delete` | `{reason?}` → `{scheduledFor}` (14 days). Needs a session opened by a sign-in in the last `limits.reauthMinutes` minutes (a token refresh does not count), else 403 `reauth_required` · POST `/account/delete/cancel` → 204 |
 | GET | `/consents` | → `[{key, title, description, granted, at}]` · PUT `/consents/{key}` `{granted}` |
 | POST | `/grievances` | `{subject, text}` → `{ticket}` · POST `/support/contact` `{subject, text, email?}` → `{ticket}` (works when restricted) |
 | GET | `/blocks` | list of `{user, since}` |
@@ -248,7 +248,7 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | POST | `/conversations/{id}/accept` · `/decline` | request actions |
 | PATCH | `/conversations/{id}` | `{pinned?, muted?}` (max 5 pinned) · DELETE = delete for me · POST `/conversations/{id}/clear` |
 | GET | `/conversations/{id}/messages?before=` | list of `Message`, newest first |
-| POST | `/conversations/{id}/messages` | `{kind, text?, uploadId?, replyTo?, stickerId?, clientId}` → `Message` |
+| POST | `/conversations/{id}/messages` | `{kind, text?, uploadId?, replyTo?, stickerId?, clientId}` → `Message`. A photo still being checked → 409 `in_review` (also on club messages) |
 | DELETE | `/messages/{id}?for=me\|everyone` | everyone within 1 hour |
 | PUT | `/messages/{id}/reaction` | `{emoji\|null}` |
 | POST | `/conversations/{id}/read` | `{upTo: messageId}` → 204 |

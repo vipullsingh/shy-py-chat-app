@@ -17,7 +17,7 @@ import { Button, Card, Field, Icon, Radio, Sheet, Text } from '@/ui';
 import { afterBlock, leaveCurrentCall } from './actions';
 
 // Used until /meta answers, so a report is never blocked by a slow reference call.
-const FALLBACK_REASONS = ['underage', 'sexual', 'harassment', 'threat', 'self_harm', 'spam', 'personal_data', 'impersonation', 'other'];
+const FALLBACK_REASONS = ['underage', 'sexual', 'harassment', 'threat', 'self_harm', 'scam', 'personal_data', 'impersonation', 'other'];
 
 export function ReportSheet() {
   const target = useUI((s) => s.reportTarget);
