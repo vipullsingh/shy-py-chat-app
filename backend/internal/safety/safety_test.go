@@ -77,7 +77,7 @@ func newTopic(t *testing.T, author coretest.User, text string) string {
 
 func newCall(t *testing.T, a, b coretest.User) string {
 	t.Helper()
-	return strOf(t, `insert into calls(user_a, user_b, room, status, connected_at) values($1,$2,'room-x','active', now()) returning id::text`, a.ID, b.ID)
+	return strOf(t, `insert into calls(user_a, user_b, room, status, connected_at) values($1,$2,'room-' || gen_random_uuid(),'active', now()) returning id::text`, a.ID, b.ID)
 }
 
 func act(t *testing.T, mod coretest.User, reportID string, body map[string]any) coretest.Resp {
@@ -272,6 +272,14 @@ func TestBlockEndsCallCancelsRequestsRemovesFaves(t *testing.T) {
 	}
 	if st := strOf(t, `select status || '/' || coalesce(end_reason,'') from calls where id=$1`, call); st != "ended/blocked" {
 		t.Errorf("call = %s", st)
+	}
+	// A block cuts the audio at once, and only for that call.
+	coretest.App().Wait()
+	if !coretest.RoomClosed(strOf(t, `select room from calls where id=$1`, call)) {
+		t.Error("media room left open after a block")
+	}
+	if coretest.RoomClosed(strOf(t, `select room from calls where id=$1`, otherCall)) {
+		t.Error("someone else's media room was closed")
 	}
 	if st := strOf(t, `select status from calls where id=$1`, otherCall); st != "active" {
 		t.Errorf("unrelated call = %s", st)
@@ -477,6 +485,9 @@ func TestBanEndsCallsAndDismissTellsReporter(t *testing.T) {
 		t.Fatalf("ban = %v", x)
 	}
 	a.Wait()
+	if !coretest.RoomClosed(strOf(t, `select room from calls where id=$1`, call)) {
+		t.Error("media room left open after a ban")
+	}
 	if st := strOf(t, `select status from users where id=$1`, bad.ID); st != "banned" {
 		t.Fatalf("user status = %s", st)
 	}

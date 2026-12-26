@@ -1,18 +1,18 @@
 // O4 Age check. Spec: docs/screens/O4.md. Design: design/screens/light/O4-*.svg
 // Date of birth with no default. Under 18 ends on a closed screen with no way back.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BackHandler, View } from 'react-native';
+import { View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import { onboardingApi } from '@/api/onboarding';
+import { AdultsOnly } from '@/features/onboarding/AdultsOnly';
 import { advance, recoverStep, STEP_NUMBER } from '@/features/onboarding/flow';
 import { PickerSheet } from '@/features/onboarding/PickerSheet';
 import { OnboardingShell } from '@/features/onboarding/Shell';
 import { useOnline } from '@/lib/online';
-import { useAuth } from '@/state/auth';
 import { useTheme } from '@/theme';
-import { Button, Dialog, Field, Icon, Screen, Text } from '@/ui';
+import { Button, Dialog, Field, Icon, Text } from '@/ui';
 
 const MONTHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'] as const;
 type Month = (typeof MONTHS)[number];
@@ -27,30 +27,6 @@ function toBirthDate(day: string, month: Month | null, year: string): string | n
   if (date.getUTCFullYear() !== y || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) return null;
   if (date.getTime() > Date.now()) return null;
   return `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-}
-
-function AdultsOnly() {
-  const { c } = useTheme();
-  const { t } = useTranslation('onboarding');
-  // No way back to change the date: swallow the Android back button.
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
-    return () => sub.remove();
-  }, []);
-  return (
-    <Screen padded footer={<Button kind="outline" label={t('age.closed.signOut')} onPress={() => void useAuth.getState().signOut({ remote: true })} />}>
-      <View style={{ flex: 1, justifyContent: 'center', gap: 12 }}>
-        <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center', marginBottom: 6 }}>
-          <Icon name="lock" size={34} color={c.ink2} />
-        </View>
-        <Text variant="display" accessibilityRole="header">
-          {t('age.closed.title')}
-        </Text>
-        <Text color="ink2">{t('age.closed.body')}</Text>
-        <Text color="ink2">{t('age.closed.support')}</Text>
-      </View>
-    </Screen>
-  );
 }
 
 export default function O4Age() {
@@ -91,7 +67,7 @@ export default function O4Age() {
     }
   };
 
-  if (closed) return <AdultsOnly />;
+  if (closed) return <AdultsOnly signedIn />;
 
   return (
     <OnboardingShell

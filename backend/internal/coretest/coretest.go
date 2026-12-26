@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -25,7 +26,18 @@ import (
 var (
 	app     *core.App
 	counter atomic.Int64
+
+	roomsMu sync.Mutex
+	rooms   = map[string]bool{}
 )
+
+// RoomClosed reports whether the server has closed this media room. Tests have
+// no LiveKit server, so App.CloseRoom only records the room name.
+func RoomClosed(room string) bool {
+	roomsMu.Lock()
+	defer roomsMu.Unlock()
+	return rooms[room]
+}
 
 // Main starts an embedded PostgreSQL in a temp dir on a free port, builds the
 // App, calls register, runs the tests and cleans up. Returns the exit code.
@@ -54,6 +66,12 @@ func Main(m *testing.M, register func(ctx context.Context, a *core.App)) int {
 	cfg.Env = "dev"
 	cfg.DevOTPCode = "123456"
 	app = core.New(cfg, pool)
+	app.CloseRoom = func(_ context.Context, room string) error {
+		roomsMu.Lock()
+		defer roomsMu.Unlock()
+		rooms[room] = true
+		return nil
+	}
 	register(ctx, app)
 	code := m.Run()
 	app.Wait()

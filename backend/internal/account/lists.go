@@ -299,6 +299,11 @@ func (s *svc) userTopics(w http.ResponseWriter, r *http.Request) error {
 	if u.ID == me {
 		return s.myTopics(w, r)
 	}
+	if private, err := s.privateTo(ctx, u, me); err != nil {
+		return err
+	} else if private {
+		return httpx.OK(w, httpx.NewList([]any{}, ""))
+	}
 	priv, err := s.app.Privacy(ctx, s.app.DB, u.ID)
 	if err != nil {
 		return err
@@ -387,6 +392,11 @@ func (s *svc) userClubs(w http.ResponseWriter, r *http.Request) error {
 	u, err := s.visibleUser(r)
 	if err != nil {
 		return err
+	}
+	if private, err := s.privateTo(r.Context(), u, uid(r)); err != nil {
+		return err
+	} else if private {
+		return httpx.OK(w, httpx.NewList([]ClubBrief{}, ""))
 	}
 	offset, limit := httpx.Page(r)
 	list, err := s.clubs(r.Context(), uid(r), `c.status = 'active'

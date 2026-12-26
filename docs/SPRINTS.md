@@ -42,16 +42,15 @@ Long lead times; several block later sprints. Start now.
 No outside dependency. Every task needs a test.
 
 Privacy and safety
-- [ ] P2: enforce private profiles on the server (profile, user topics, user clubs endpoints)
-- [ ] M2/K2: do not deliver photos that are "in review"
+- [x] P2: enforce private profiles on the server (profile, user topics, user clubs endpoints)
+- [x] M2/K2: do not deliver photos that are "in review"
 - [ ] K4: a moderator mute cannot be undone by the muted speaker
-- [ ] R1: reason key `spam` to `scam` in the app fallback and both string files
-- [ ] R1: chat-list report sends a valid target; add Block to the chat request card (M1)
+- [x] R1: reason key `spam` to `scam` in the app fallback and both string files
+- [x] R1: chat-list report sends a valid target; add Block to the chat request card (M1)
 - [ ] R1: add report entry points for photo and gift note
-- [ ] O4: after an under-18 result, sign-in shows "ShyPy is for adults", not "Couldn't send the code"
-- [ ] O4: encrypt the birth date column
+- [x] O4: after an under-18 result, sign-in shows "ShyPy is for adults", not "Couldn't send the code"
 - [ ] M3: all moderation notices stay until opened
-- [ ] P9: account deletion requires a fresh sign-in on the server
+- [x] P9: account deletion requires a fresh sign-in on the server
 
 Coins
 - [ ] Idempotency key required on gift and promote
@@ -76,7 +75,7 @@ Rules
 - [ ] Move literals into `backend/internal/config` (clubs, search, gifts, wish list, report window) and read them
       in the app; fix the 80 / 60 room title mismatch
 - [ ] Server-written text in Hindi: activity, notifications, game cards, interests, states, consents, presets
-- [ ] Production refuses to start with dev defaults for `JWT_SECRET`, LiveKit keys or CORS
+- [x] Production refuses to start with dev defaults for `JWT_SECRET`, LiveKit keys or CORS
 - [ ] One shared slow-loading hook in `mobile/src/ui`, used on every screen
 - [ ] CI workflow: `go vet`, `go test`, `tsc`, lint, `npm run e2e`
 
@@ -84,8 +83,8 @@ Rules
 
 - [ ] `eas.json`; Android and iOS development builds installed on test phones
 - [ ] LiveKit server running; first real two-phone voice call (C3, C4)
-- [ ] Backend calls the LiveKit server API: close the room when a call ends, revoke publish on mute or demotion,
-      eject on removal or block (C4, K4)
+- [x] Backend closes the LiveKit room when a call ends: hang-up, block, moderation (C4)
+- [ ] Backend revokes publish on mute or demotion and ejects on removal in live rooms (K4)
 - [ ] LiveKit webhooks as the source of call liveness, alongside the app WebSocket
 - [ ] Android foreground service; audio continues with the screen locked on both platforms
 - [ ] C4: on hold during a phone call; Wi-Fi to mobile data handover without a drop
@@ -127,7 +126,8 @@ The PRD puts the moderator console in Release 1.
 
 ## Sprint 5: production and Release 1 closed beta
 
-- [ ] Dockerfile; deploy API, PostgreSQL and LiveKit in an Indian region
+- [ ] Dockerfile; deploy API, PostgreSQL and LiveKit in an Indian region, with the database and its backups
+      encrypted at rest (this covers birth dates; owner decision 2026-12-26)
 - [ ] Object storage and CDN behind an upload interface (replaces local disk)
 - [ ] Health check includes the database; general per-IP and per-user rate limiter
 - [ ] Remote config that changes limits and prices without a deploy

@@ -162,7 +162,9 @@ export default function M1Chats() {
               onOpen={() => router.push(`/chat/${item.id}`)}
               onAccept={() => answer.mutate({ conv: item, accept: true })}
               onDecline={() => answer.mutate({ conv: item, accept: false })}
-              onReport={() => item.peer && useUI.getState().openReport({ type: 'message', id: item.lastMessage?.id ?? item.id, userId: item.peer.id, nickname: item.peer.nickname })}
+              // Report the request message; with no message to point at, report the person (a conversation id is not a report target).
+              onReport={() => item.peer && useUI.getState().openReport(item.lastMessage?.id ? { type: 'message', id: item.lastMessage.id, userId: item.peer.id, nickname: item.peer.nickname } : { type: 'profile', id: item.peer.id, userId: item.peer.id, nickname: item.peer.nickname })}
+              onBlock={() => item.peer && useUI.getState().openBlock({ userId: item.peer.id, nickname: item.peer.nickname })}
             />
           )
         }

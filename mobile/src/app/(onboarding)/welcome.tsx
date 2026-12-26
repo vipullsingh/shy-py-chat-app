@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
+import { AdultsOnly, isUnderage } from '@/features/onboarding/AdultsOnly';
 import { LINKS } from '@/features/onboarding/links';
 import { OAuthCancelled, signInWithProvider, type OAuthProvider } from '@/features/onboarding/oauth';
 import { UpdateGate } from '@/features/onboarding/UpdateGate';
@@ -92,6 +93,7 @@ export default function O2Welcome() {
   const { width } = size;
   const [busy, setBusy] = useState<OAuthProvider | null>(null);
   const [failed, setFailed] = useState(false);
+  const [adultsOnly, setAdultsOnly] = useState(false);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const [lang, setLang] = useState<AppLanguage>(currentLanguage);
   // The saved language loads a moment after launch: keep the switch in step with it.
@@ -120,7 +122,8 @@ export default function O2Welcome() {
       // Saves the session and loads /bootstrap. The auth gate then opens O4 (new) or H1 (existing).
       await useAuth.getState().signIn(result);
     } catch (e) {
-      if (!(e instanceof OAuthCancelled)) setFailed(true);
+      if (isUnderage(e)) setAdultsOnly(true);
+      else if (!(e instanceof OAuthCancelled)) setFailed(true);
     } finally {
       setBusy(null);
     }
@@ -130,6 +133,8 @@ export default function O2Welcome() {
     router.push({ pathname: '/(onboarding)/code', params: { channel } });
   };
   const openLink = (url: string) => void WebBrowser.openBrowserAsync(url).catch(() => {});
+
+  if (adultsOnly) return <AdultsOnly />;
 
   return (
     <Screen>

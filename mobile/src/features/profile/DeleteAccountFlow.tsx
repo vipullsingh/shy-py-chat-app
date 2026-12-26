@@ -8,6 +8,7 @@ import { View } from 'react-native';
 import { authApi, type OtpStart } from '@/api/auth';
 import { API_BASE, ApiError } from '@/api/client';
 import { settingsApi, type SignInMethod } from '@/api/settings';
+import { OAuthCancelled, signInWithProvider, type OAuthProvider } from '@/features/onboarding/oauth';
 import { useOnline } from '@/lib/online';
 import { useAuth, useLimit } from '@/state/auth';
 import { queryClient } from '@/state/query';
@@ -32,13 +33,14 @@ export function DeleteAccountFlow({ visible, onClose, methods, myId, nickname, h
   const days = useLimit('accountDeleteDays', 14);
 
   const otpMethod = methods.find((m) => m.kind === 'phone') ?? methods.find((m) => m.kind === 'email') ?? null;
+  // An account with no phone or email signs in again with its provider. The server only accepts a fresh sign-in.
+  const provider: OAuthProvider = methods.some((m) => m.kind === 'google') ? 'google' : 'apple';
   const [step, setStep] = useState<Step>('what');
   const [reason, setReason] = useState<string | null>(null);
   const [reasonText, setReasonText] = useState('');
   const [identity, setIdentity] = useState('');
   const [otp, setOtp] = useState<OtpStart | null>(null);
   const [code, setCode] = useState('');
-  const [typed, setTyped] = useState('');
   const [verified, setVerified] = useState(false);
   const [scheduledFor, setScheduledFor] = useState<string | null>(null);
 
@@ -49,7 +51,6 @@ export function DeleteAccountFlow({ visible, onClose, methods, myId, nickname, h
     setIdentity('');
     setOtp(null);
     setCode('');
-    setTyped('');
     setVerified(false);
   };
   const close = () => {
@@ -66,21 +67,38 @@ export function DeleteAccountFlow({ visible, onClose, methods, myId, nickname, h
     },
   });
 
+  /** Adopts a fresh session, after checking that the sign-in belongs to THIS account. */
+  const adopt = async (tokens: { accessToken: string; refreshToken: string }) => {
+    const res = await fetch(`${API_BASE}/me`, { headers: { Authorization: `Bearer ${tokens.accessToken}`, Accept: 'application/json' } });
+    const who = res.ok ? ((await res.json()) as { id?: string }) : null;
+    if (who?.id !== myId) {
+      void fetch(`${API_BASE}/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${tokens.accessToken}` } }).catch(() => {});
+      throw new ApiError(403, 'other_account', t('delete.otherAccount'));
+    }
+    await useAuth.getState().signIn({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken });
+  };
+  const signedIn = () => {
+    setVerified(true);
+    setStep('confirm');
+  };
+
   const verify = useMutation({
+    mutationFn: async () => adopt(await authApi.otpVerify(otp?.requestId ?? '', code.trim())),
+    onSuccess: signedIn,
+  });
+
+  const viaProvider = useMutation({
     mutationFn: async () => {
-      const tokens = await authApi.otpVerify(otp?.requestId ?? '', code.trim());
-      // The code must belong to THIS account: check before trusting the new session.
-      const res = await fetch(`${API_BASE}/me`, { headers: { Authorization: `Bearer ${tokens.accessToken}`, Accept: 'application/json' } });
-      const who = res.ok ? ((await res.json()) as { id?: string }) : null;
-      if (who?.id !== myId) {
-        void fetch(`${API_BASE}/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${tokens.accessToken}` } }).catch(() => {});
-        throw new ApiError(403, 'other_account', t('delete.otherAccount'));
+      try {
+        await adopt(await signInWithProvider(provider));
+        return true;
+      } catch (e) {
+        if (e instanceof OAuthCancelled) return false; // closing the provider's window is not an error
+        throw e;
       }
-      await useAuth.getState().signIn({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken });
     },
-    onSuccess: () => {
-      setVerified(true);
-      setStep('confirm');
+    onSuccess: (ok) => {
+      if (ok) signedIn();
     },
   });
 
@@ -89,6 +107,15 @@ export function DeleteAccountFlow({ visible, onClose, methods, myId, nickname, h
     onSuccess: (res) => {
       setScheduledFor(res?.scheduledFor ?? null);
       setStep('done');
+    },
+    onError: (e) => {
+      // The fresh sign-in is only good for a few minutes: ask again instead of showing a dead end.
+      if (e instanceof ApiError && e.code === 'reauth_required') {
+        setVerified(false);
+        setOtp(null);
+        setCode('');
+        setStep('signin');
+      }
     },
   });
 
@@ -102,7 +129,6 @@ export function DeleteAccountFlow({ visible, onClose, methods, myId, nickname, h
   };
 
   const titles: Record<Step, string> = { what: t('delete.whatTitle'), reason: t('delete.reasonTitle'), store: t('delete.storeTitle'), signin: t('delete.signinTitle'), confirm: t('delete.confirmTitle'), done: t('delete.doneTitle') };
-  const nameOk = typed.trim().toLowerCase() === nickname.trim().toLowerCase();
 
   const footer =
     step === 'what' ? (
@@ -113,7 +139,7 @@ export function DeleteAccountFlow({ visible, onClose, methods, myId, nickname, h
       <Button label={t('delete.storeUnderstood')} kind="outline" onPress={() => setStep(verified ? 'confirm' : 'signin')} />
     ) : step === 'signin' ? (
       !otpMethod ? (
-        <Button label={t('common:continue')} kind="outline" disabled={!nameOk} onPress={() => setStep('confirm')} />
+        <Button label={t(provider === 'google' ? 'delete.signinGoogle' : 'delete.signinApple')} kind="outline" loading={viaProvider.isPending} disabled={!online} onPress={() => viaProvider.mutate()} />
       ) : otp ? (
         <Button label={t('delete.verify')} kind="outline" loading={verify.isPending} disabled={code.trim().length < 4 || !online} onPress={() => verify.mutate()} />
       ) : (
@@ -198,8 +224,12 @@ export function DeleteAccountFlow({ visible, onClose, methods, myId, nickname, h
             </>
           ) : (
             <>
-              <Text color="ink2">{t('delete.typeName', { name: nickname })}</Text>
-              <Field label={t('edit.nickname')} value={typed} onChangeText={setTyped} autoCapitalize="none" autoCorrect={false} />
+              <Text color="ink2">{t('delete.signinProvider')}</Text>
+              {viaProvider.isError ? (
+                <Text variant="caption" color="dangerInk" accessibilityLiveRegion="polite">
+                  {errorText(viaProvider.error)}
+                </Text>
+              ) : null}
             </>
           )
         ) : null}

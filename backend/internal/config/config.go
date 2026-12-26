@@ -3,6 +3,8 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -90,6 +92,7 @@ type Limits struct {
 	AppealMax              int     `json:"appealMax"`
 	AppealDecisionDays     int     `json:"appealDecisionDays"`
 	AccountDeleteDays      int     `json:"accountDeleteDays"`
+	ReauthMinutes          int     `json:"reauthMinutes"`
 	OTPTTLSec              int     `json:"otpTtlSec"`
 	OTPResendSec           int     `json:"otpResendSec"`
 	OTPMaxWrong            int     `json:"otpMaxWrong"`
@@ -138,7 +141,7 @@ func DefaultLimits() Limits {
 		MessageMax: 2000, VoiceMessageMaxSec: 300, PinnedChatsMax: 5, FreeMessageRequestsDay: 5,
 		MessageRequestTTLDays: 14, DeleteForAllSec: 3600, ActivityDays: 90,
 		GiftNoteMax: 80, ConfirmSpendOver: 500, PlusMonthlyCoins: 100,
-		AppealMax: 1000, AppealDecisionDays: 3, AccountDeleteDays: 14,
+		AppealMax: 1000, AppealDecisionDays: 3, AccountDeleteDays: 14, ReauthMinutes: 10,
 		OTPTTLSec: 600, OTPResendSec: 30, OTPMaxWrong: 5, OTPLockMin: 30, PushPerDay: 10,
 	}
 }
@@ -160,16 +163,25 @@ func envBool(key string, def bool) bool {
 	return def
 }
 
+// Development defaults. Validate refuses every one of them outside dev.
+const (
+	devJWTSecret  = "dev-secret-change-me"
+	devLiveKitURL = "ws://localhost:7880"
+	devLiveKitKey = "devkey"
+	devLiveKitSec = "secret-secret-secret-secret-secret"
+	minSecretLen  = 32
+)
+
 func Load() Config {
 	c := Config{
 		Env:         env("ENV", "dev"),
 		Port:        env("PORT", "8080"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		DataDir:     env("DATA_DIR", ".data"),
-		JWTSecret:   env("JWT_SECRET", "dev-secret-change-me"),
-		LiveKitURL:  env("LIVEKIT_URL", "ws://localhost:7880"),
-		LiveKitKey:  env("LIVEKIT_API_KEY", "devkey"),
-		LiveKitSec:  env("LIVEKIT_API_SECRET", "secret-secret-secret-secret-secret"),
+		JWTSecret:   env("JWT_SECRET", devJWTSecret),
+		LiveKitURL:  env("LIVEKIT_URL", devLiveKitURL),
+		LiveKitKey:  env("LIVEKIT_API_KEY", devLiveKitKey),
+		LiveKitSec:  env("LIVEKIT_API_SECRET", devLiveKitSec),
 		CORSOrigins: strings.Split(env("CORS_ORIGINS", "*"), ","),
 		Limits:      DefaultLimits(),
 		Promote:     []PromoteOption{{1, 50}, {3, 120}, {12, 300}},
@@ -195,3 +207,38 @@ func Load() Config {
 }
 
 func (c Config) Dev() bool { return c.Env == "dev" }
+
+// Validate reports every setting that is unsafe outside dev, so a deployment
+// with a forgotten variable refuses to start instead of running on a default
+// that anyone can read in this repository.
+func (c Config) Validate() error {
+	if c.Dev() {
+		return nil
+	}
+	var bad []string
+	if c.DatabaseURL == "" {
+		bad = append(bad, "DATABASE_URL is required")
+	}
+	if c.JWTSecret == devJWTSecret || len(c.JWTSecret) < minSecretLen {
+		bad = append(bad, fmt.Sprintf("JWT_SECRET must be set to a secret of at least %d characters", minSecretLen))
+	}
+	if c.LiveKitURL == devLiveKitURL {
+		bad = append(bad, "LIVEKIT_URL must be set")
+	}
+	if c.LiveKitKey == devLiveKitKey {
+		bad = append(bad, "LIVEKIT_API_KEY must be set")
+	}
+	if c.LiveKitSec == devLiveKitSec || len(c.LiveKitSec) < minSecretLen {
+		bad = append(bad, fmt.Sprintf("LIVEKIT_API_SECRET must be set to a secret of at least %d characters", minSecretLen))
+	}
+	for _, o := range c.CORSOrigins {
+		if o = strings.TrimSpace(o); o == "" || o == "*" {
+			bad = append(bad, "CORS_ORIGINS must list the allowed origins, not *")
+			break
+		}
+	}
+	if len(bad) > 0 {
+		return errors.New("unsafe configuration outside dev: " + strings.Join(bad, "; "))
+	}
+	return nil
+}

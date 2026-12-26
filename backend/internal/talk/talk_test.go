@@ -787,6 +787,11 @@ func TestCallConnectEndAndRate(t *testing.T) {
 	if theirs.EndReason == nil || *theirs.EndReason != "peer_hangup" {
 		t.Fatalf("peer view = %+v", theirs)
 	}
+	// Hanging up closes the media room, so a token that is still valid carries no audio.
+	coretest.App().Wait()
+	if !coretest.RoomClosed(join.Media.Room) {
+		t.Fatal("media room left open after the call ended")
+	}
 	if n := scalar[int](t, `select call_count from users where id=$1`, b.ID); n != 1 {
 		t.Fatalf("call_count = %d", n)
 	}

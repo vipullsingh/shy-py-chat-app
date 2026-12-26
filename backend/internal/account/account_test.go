@@ -460,6 +460,42 @@ func TestEditProfile(t *testing.T) {
 	}
 }
 
+// P2 "private profile": with talk requests and messages both closed, the
+// server itself returns only the header, whatever the app chooses to draw.
+func TestPrivateProfileIsLockedOnTheServer(t *testing.T) {
+	owner := coretest.NewUser(t, "Kavya", "bio='Night owl'", "call_count=7")
+	viewer := coretest.NewUser(t, "Dev")
+	exec(t, `insert into photos(user_id, url, status) values($1,'http://x/p.jpg','ok')`, owner.ID)
+	exec(t, `insert into topics(author_id, body, language, category, audience, expires_at) values($1,'Anyone up?','en','chat','everyone', now() + interval '1 day')`, owner.ID)
+	count := func(path string) int { return len(items(t, ok(t, "GET", "/users/"+owner.ID+path, viewer.Token, nil))) }
+
+	p := ok(t, "GET", "/users/"+owner.ID, viewer.Token, nil)
+	if p["privateProfile"] != false || p["bio"] != "Night owl" || len(p["photos"].([]any)) != 1 || count("/topics") != 1 {
+		t.Fatalf("open profile = %v", p)
+	}
+
+	ok(t, "PATCH", "/settings/privacy", owner.Token, map[string]any{"whoCanTalk": "none", "whoCanMessage": "none"})
+	p = ok(t, "GET", "/users/"+owner.ID, viewer.Token, nil)
+	if p["privateProfile"] != true || p["nickname"] != "Kavya" {
+		t.Fatalf("private profile header = %v", p)
+	}
+	for _, k := range []string{"photos", "interests", "languages", "compliments", "gifts", "sharedInterests", "sharedClubs"} {
+		if list, _ := p[k].([]any); len(list) != 0 {
+			t.Errorf("private profile leaks %s: %v", k, p[k])
+		}
+	}
+	if p["bio"] != "" || p["callCount"] != nil || p["rating"] != nil {
+		t.Errorf("private profile leaks bio or counts: %v", p)
+	}
+	if count("/topics") != 0 || count("/clubs") != 0 {
+		t.Error("private profile lists topics or clubs")
+	}
+	// The owner still sees everything.
+	if me := ok(t, "GET", "/me", owner.Token, nil); me["bio"] != "Night owl" || len(me["photos"].([]any)) != 1 {
+		t.Fatalf("owner view = %v", me)
+	}
+}
+
 func TestOtherProfileHonoursPrivacy(t *testing.T) {
 	owner := coretest.NewUser(t, "Priya", "gender='woman'", "state='Kerala'", "call_count=12")
 	viewer := coretest.NewUser(t, "Arjun")
@@ -982,6 +1018,22 @@ func TestDeleteAccountCancelAndErase(t *testing.T) {
 	coretest.Must(t, do(t, "PUT", "/faves/"+s.ID, viewer.Token, nil), 204)
 	coretest.Must(t, do(t, "PUT", "/me/availability", s.Access, map[string]bool{"available": true}), 200)
 	a.Wait()
+
+	// "Sign in again, then confirm": a session older than the re-auth window is refused,
+	// and refreshing its token does not make it fresh. So is a token with no session.
+	old := signIn(t, phone)
+	oldClaims, err := a.ParseAccess(old.Access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, `update sessions set created_at = now() - interval '11 minutes' where id=$1`, oldClaims.SessionID)
+	wantErr(t, do(t, "POST", "/account/delete", old.Access, nil), 403, "reauth_required")
+	renewed := ok(t, "POST", "/auth/refresh", "", map[string]string{"refreshToken": old.Refresh})
+	wantErr(t, do(t, "POST", "/account/delete", renewed["accessToken"].(string), nil), 403, "reauth_required")
+	wantErr(t, do(t, "POST", "/account/delete", viewer.Token, nil), 403, "reauth_required")
+	if scalar[bool](t, `select delete_scheduled_for is not null from users where id=$1`, s.ID) {
+		t.Fatal("a stale session scheduled the deletion")
+	}
 
 	d := ok(t, "POST", "/account/delete", s.Access, map[string]string{"reason": "Taking time off"})
 	at, err := time.Parse(time.RFC3339, d["scheduledFor"].(string))

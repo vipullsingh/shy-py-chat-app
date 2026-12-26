@@ -8,6 +8,7 @@ import { Platform, Pressable, TextInput, View, type TextStyle } from 'react-nati
 
 import { authApi, type OtpStart } from '@/api/auth';
 import { ApiError } from '@/api/client';
+import { AdultsOnly, isUnderage } from '@/features/onboarding/AdultsOnly';
 import { useOnline } from '@/lib/online';
 import { useAuth } from '@/state/auth';
 import { useTheme } from '@/theme';
@@ -31,6 +32,7 @@ export default function O3Code() {
   const [otp, setOtp] = useState<OtpStart | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [adultsOnly, setAdultsOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resendIn, setResendIn] = useState(0);
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
@@ -59,6 +61,7 @@ export default function O3Code() {
 
   /** Turns a server error into the copy for this screen. Returns true when the number is locked. */
   const showError = (e: unknown) => {
+    if (isUnderage(e)) return setAdultsOnly(true);
     if (!(e instanceof ApiError)) return setError(t('common:error.generic'));
     if (e.isNetwork) return setError(t('common:error.network'));
     switch (e.code) {
@@ -144,6 +147,8 @@ export default function O3Code() {
       </Text>
     </View>
   ) : null;
+
+  if (adultsOnly) return <AdultsOnly />;
 
   return (
     <Screen

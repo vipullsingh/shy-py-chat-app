@@ -64,6 +64,7 @@ func (s *service) callFinished(c callRow) {
 	s.mu.Lock()
 	delete(s.live, c.ID)
 	s.mu.Unlock()
+	s.app.EndMedia(c.Room)
 	s.callChanged(c)
 	s.presenceChanged(c.A, c.B)
 }

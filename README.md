@@ -53,7 +53,7 @@ These are deliberately behind interfaces with development stand-ins; each needs 
 | Store purchases | `backend/internal/money` (`StoreVerifier`) | App Store Server API + Google Play Developer API credentials, product IDs |
 | Photo moderation and CSAM matching | `core.App.CheckImage` | A moderation provider; photos are held "in review" in prod until then |
 | Media storage | `backend/internal/account` uploads | Object storage + CDN in an Indian region |
-| Hosting | — | PostgreSQL, the API, and LiveKit in an Indian cloud region |
+| Hosting | — | PostgreSQL, the API, and LiveKit in an Indian cloud region. The database and its backups must be encrypted at rest (this is how birth dates are encrypted) |
 | Moderator console (web) | API exists under `/v1/admin/*` | A React web front end |
 | Legal | PRD §10, §12 | Grievance Officer, trademark search, lawyer review of the India table, helpline numbers re-checked |
 
