@@ -67,7 +67,8 @@ export function Button({ label, onPress, kind = 'primary', icon, height = 52, lo
           gap: 8,
           alignSelf: stretch ? 'stretch' : 'flex-start',
           opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
-          transform: sticker && pressed ? [{ translateY: 2 }] : undefined,
+          // Always an array: clearing a transform back to undefined crashes the native style diff.
+          transform: [{ translateY: sticker && pressed ? 2 : 0 }],
         },
         style,
       ]}>

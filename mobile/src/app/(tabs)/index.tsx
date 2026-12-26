@@ -194,7 +194,7 @@ export default function H1Feed() {
           onPress={newTopic}
           accessibilityRole="button"
           accessibilityLabel={t('feed.newTopic')}
-          style={({ pressed }) => ({ minHeight: 56, paddingHorizontal: 18, borderRadius: 28, backgroundColor: c.primary, borderWidth: 1.5, borderColor: c.shadow, boxShadow: `0px 4px 0px ${c.shadow}`, flexDirection: 'row', alignItems: 'center', gap: 8, transform: pressed ? [{ translateY: 2 }] : undefined })}>
+          style={({ pressed }) => ({ minHeight: 56, paddingHorizontal: 18, borderRadius: 28, backgroundColor: c.primary, borderWidth: 1.5, borderColor: c.shadow, boxShadow: `0px 4px 0px ${c.shadow}`, flexDirection: 'row', alignItems: 'center', gap: 8, transform: [{ translateY: pressed ? 2 : 0 }] })}>
           <Icon name="plus" size={24} color={c.primaryInk} strokeWidth={2.6} />
           <Text weight="bold" style={{ color: c.primaryInk }}>
             {t('feed.newTopic')}
