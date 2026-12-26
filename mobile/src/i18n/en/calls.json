@@ -226,7 +226,10 @@
     "phrase2": "Same here!",
     "phrase3": "I can help",
     "send": "Let's talk",
-    "title": "Ask to talk"
+    "title": "Ask to talk",
+    "wakeCall": "Call now",
+    "wakeHint": "{{name}} asked for a wake-up call. The call starts as soon as you tap.",
+    "wakeTaken": "Someone already made that wake-up call. You can still ask {{name}} to talk."
   },
   "ring": {
     "calling": "is calling you",

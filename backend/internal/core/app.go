@@ -43,6 +43,9 @@ type App struct {
 	// LiveKit server; tests may replace it. Use EndMedia to call it.
 	CloseRoom func(ctx context.Context, room string) error
 
+	// Request limits (httpx.Limiter): per signed-in user, and per IP address on public routes.
+	userLimit, publicLimit *httpx.Limiter
+
 	seenMu sync.Mutex
 	seen   map[string]time.Time
 	bg     sync.WaitGroup
@@ -54,6 +57,8 @@ func New(cfg config.Config, db *pgxpool.Pool) *App {
 		slog.Debug("push (not configured)", "user", userID, "title", title)
 	}
 	a.CloseRoom = a.closeLiveKitRoom
+	a.userLimit = httpx.NewLimiter(cfg.Limits.RateUserPerMin, func() time.Time { return a.Now() })
+	a.publicLimit = httpx.NewLimiter(cfg.Limits.RatePublicPerMin, func() time.Time { return a.Now() })
 	return a
 }
 
@@ -135,7 +140,15 @@ func PathID(r *http.Request, name string) (string, error) {
 // ---------- routing ----------
 
 // Public registers an unauthenticated route, e.g. a.Public("POST /v1/auth/otp/start", fn).
-func (a *App) Public(pattern string, fn httpx.HandlerFunc) { a.Mux.Handle(pattern, httpx.H(fn)) }
+// Requests are limited per IP address: there is no user to count against.
+func (a *App) Public(pattern string, fn httpx.HandlerFunc) {
+	a.Mux.Handle(pattern, httpx.H(func(w http.ResponseWriter, r *http.Request) error {
+		if err := a.publicLimit.Allow(httpx.ClientIP(r, a.Cfg.TrustProxy)); err != nil {
+			return err
+		}
+		return fn(w, r)
+	}))
+}
 
 // Route registers an authenticated route. The handler reads the user with httpx.UserID(r.Context()).
 func (a *App) Route(pattern string, fn httpx.HandlerFunc) {
@@ -143,6 +156,9 @@ func (a *App) Route(pattern string, fn httpx.HandlerFunc) {
 		claims, err := a.ParseAccess(httpx.BearerToken(r))
 		if err != nil {
 			return httpx.ErrUnauthorized
+		}
+		if err := a.userLimit.Allow(claims.Subject); err != nil {
+			return err
 		}
 		a.touch(claims.Subject)
 		return fn(w, r.WithContext(httpx.WithAuth(r.Context(), claims.Subject, claims.SessionID, claims.Role)))

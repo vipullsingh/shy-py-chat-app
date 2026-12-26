@@ -6,7 +6,7 @@ export type ToastTone = 'info' | 'success' | 'error';
 export type Toast = { id: number; message: string; tone: ToastTone; action?: { label: string; onPress: () => void } };
 
 /** Who a talk request goes to (C1). */
-export type TalkTarget = { userId: string; nickname: string; avatarUrl?: string | null; rating?: number | null; topicId?: string; topicText?: string; source?: 'feed' | 'topic' | 'carousel' | 'profile' | 'chat' | 'faves' };
+export type TalkTarget = { userId: string; nickname: string; avatarUrl?: string | null; rating?: number | null; topicId?: string; topicText?: string; source?: 'feed' | 'topic' | 'carousel' | 'profile' | 'chat' | 'faves' | 'wake' };
 /** Who receives a gift, and where it was sent from (S3). */
 export type GiftTarget = { userId: string; nickname: string; context: 'call' | 'room' | 'chat' | 'topic' | 'profile'; contextId?: string };
 /** What is being reported (R1). */

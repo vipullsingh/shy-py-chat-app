@@ -65,6 +65,9 @@ func Main(m *testing.M, register func(ctx context.Context, a *core.App)) int {
 	cfg := config.Load()
 	cfg.Env = "dev"
 	cfg.DevOTPCode = "123456"
+	// Every test shares one address and reuses users heavily: request limits are off here
+	// and tested on their own in internal/core.
+	cfg.Limits.RateUserPerMin, cfg.Limits.RatePublicPerMin = 0, 0
 	app = core.New(cfg, pool)
 	app.CloseRoom = func(_ context.Context, room string) error {
 		roomsMu.Lock()

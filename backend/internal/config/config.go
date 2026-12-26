@@ -22,6 +22,9 @@ type Config struct {
 	LiveKitKey  string
 	LiveKitSec  string
 	CORSOrigins []string
+	// TrustProxy: the API sits behind a load balancer, so the client address is
+	// taken from X-Forwarded-For. Leave off when clients connect directly.
+	TrustProxy bool
 
 	Limits   Limits
 	Promote  []PromoteOption
@@ -98,6 +101,10 @@ type Limits struct {
 	OTPMaxWrong            int     `json:"otpMaxWrong"`
 	OTPLockMin             int     `json:"otpLockMin"`
 	PushPerDay             int     `json:"pushPerDay"`
+	// Requests per minute: for one signed-in user, and for one IP address on
+	// routes that need no sign-in. Zero turns the limit off.
+	RateUserPerMin   int `json:"rateUserPerMin"`
+	RatePublicPerMin int `json:"ratePublicPerMin"`
 }
 
 type PromoteOption struct {
@@ -143,6 +150,7 @@ func DefaultLimits() Limits {
 		GiftNoteMax: 80, ConfirmSpendOver: 500, PlusMonthlyCoins: 100,
 		AppealMax: 1000, AppealDecisionDays: 3, AccountDeleteDays: 14, ReauthMinutes: 10,
 		OTPTTLSec: 600, OTPResendSec: 30, OTPMaxWrong: 5, OTPLockMin: 30, PushPerDay: 10,
+		RateUserPerMin: 600, RatePublicPerMin: 600,
 	}
 }
 
@@ -183,6 +191,7 @@ func Load() Config {
 		LiveKitKey:  env("LIVEKIT_API_KEY", devLiveKitKey),
 		LiveKitSec:  env("LIVEKIT_API_SECRET", devLiveKitSec),
 		CORSOrigins: strings.Split(env("CORS_ORIGINS", "*"), ","),
+		TrustProxy:  envBool("TRUST_PROXY", false),
 		Limits:      DefaultLimits(),
 		Promote:     []PromoteOption{{1, 50}, {3, 120}, {12, 300}},
 		Plus: []PlusPlan{
@@ -191,13 +200,16 @@ func Load() Config {
 		Coins: []CoinPack{
 			{"coins_100", 100, 89}, {"coins_300", 300, 229}, {"coins_1000", 1000, 649},
 		},
-		Features: Features{
-			Clubs:  envBool("FEATURE_CLUBS", true),
-			Money:  envBool("FEATURE_MONEY", true),
-			Video:  envBool("FEATURE_VIDEO", true),
-			Games:  envBool("FEATURE_GAMES", true),
-			Limits: envBool("FEATURE_LIMITS", true),
-		},
+	}
+	// Later releases (PRD §12) are built but stay hidden until they ship: outside
+	// dev each one is off unless its flag is set. Dev shows everything.
+	later := c.Env == "dev"
+	c.Features = Features{
+		Clubs:  envBool("FEATURE_CLUBS", later),
+		Money:  envBool("FEATURE_MONEY", later),
+		Video:  envBool("FEATURE_VIDEO", later),
+		Games:  envBool("FEATURE_GAMES", later),
+		Limits: envBool("FEATURE_LIMITS", true),
 	}
 	c.PublicURL = env("PUBLIC_URL", "http://localhost:"+c.Port)
 	if c.Env == "dev" {

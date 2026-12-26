@@ -55,7 +55,7 @@ type roomWithMedia struct {
 }
 
 func (s *svc) roomRoutes() {
-	a := s.app
+	a := clubsOnly{s.app}
 	a.Route("POST /v1/clubs/{id}/rooms", s.startRoom)
 	a.Route("GET /v1/rooms/{id}", s.getRoom)
 	a.Route("POST /v1/rooms/{id}/join", s.joinRoom)

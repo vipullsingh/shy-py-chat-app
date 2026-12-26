@@ -69,9 +69,17 @@ func run() error {
 	if err := app.LoadWordlist(ctx); err != nil {
 		return err
 	}
-	app.Public("GET /v1/health", func(w http.ResponseWriter, _ *http.Request) error {
+	// Health is registered on the mux directly so a load balancer's checks are
+	// never rate limited. It fails when the database cannot be reached.
+	app.Mux.Handle("GET /v1/health", httpx.H(func(w http.ResponseWriter, r *http.Request) error {
+		pctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := pool.Ping(pctx); err != nil {
+			slog.Error("health: database unreachable", "err", err)
+			return httpx.Err(http.StatusServiceUnavailable, "unavailable", "The service is starting or its database is down.")
+		}
 		return httpx.OK(w, map[string]any{"ok": true, "online": app.Hub.OnlineCount()})
-	})
+	}))
 	// One WebSocket per app session; the access token travels in ?token=.
 	app.Mux.HandleFunc("GET /v1/ws", func(w http.ResponseWriter, r *http.Request) {
 		claims, err := app.ParseAccess(httpx.BearerToken(r))

@@ -49,6 +49,20 @@ func Register(ctx context.Context, a *core.App) {
 	s.startJobs(ctx)
 }
 
+// clubsOnly registers the club and room routes so that they answer
+// feature_off while FEATURE_CLUBS is off (PRD §12: later releases stay hidden).
+// The flag is enforced here, not only by the app hiding the tab.
+type clubsOnly struct{ *core.App }
+
+func (c clubsOnly) Route(pattern string, fn httpx.HandlerFunc) {
+	c.App.Route(pattern, func(w http.ResponseWriter, r *http.Request) error {
+		if !c.Cfg.Features.Clubs {
+			return httpx.Err(http.StatusForbidden, "feature_off", "This isn't available yet.")
+		}
+		return fn(w, r)
+	})
+}
+
 func me(r *http.Request) string { return httpx.UserID(r.Context()) }
 
 func forbidden(code, message string) *httpx.Error {

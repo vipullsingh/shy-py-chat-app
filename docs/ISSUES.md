@@ -14,7 +14,7 @@ Overall status is in [STATUS.md](STATUS.md); the sprint order is in [SPRINTS.md]
 | Priority | Meaning | Count |
 | --- | --- | --- |
 | P0 | Breaks a product rule (privacy, safety, 18+) or security. Fix before any outside user | 0 |
-| P1 | Release 1 (Talk) cannot go to a closed beta without it | 24 |
+| P1 | Release 1 (Talk) cannot go to a closed beta without it | 18 |
 | P2 | Works, but wrong or incomplete. Fix before public launch | 41 |
 | Clubs | Only matters when `FEATURE_CLUBS` is turned on (Release 2) | 13 |
 | Money | Only matters when `FEATURE_MONEY` is turned on (Release 3) | 9 |
@@ -34,6 +34,10 @@ date encryption, was settled by the owner the same day: encrypt at the host, not
 
 ## P1: blocks the Release 1 closed beta
 
+Six were fixed on 2026-12-26: Wake me up ringing the author, Carousel presence, the unconfigured code sender
+reporting failure, later releases off outside dev (Clubs enforced on the server), CI, and request limits with a
+database health check. What is left needs an outside account, a real device, or is a large build.
+
 ### Devices and voice
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
@@ -43,15 +47,12 @@ date encryption, was settled by the owner the same day: encrypt at the host, not
 | 013 | C4 | Android has no foreground service, so audio is likely to stop when the screen locks or the app is in the background | `mobile/app.json` | Add the foreground service and notification; test locked on both platforms | M | review |
 | 014 | C4 | No handling for a phone call arriving during a ShyPy call ("on hold" state) | `mobile/src/features/calls/callManager.ts` | Listen for audio interruptions; show "on hold"; resume after | M | review |
 | 015 | C4 | Call liveness is judged from the app WebSocket only. If the socket drops while media is fine, the server ends the call | `backend/internal/talk/jobs.go:168` | Take participant state from LiveKit webhooks as well | M | review |
-| 016 | H3 | Wake me up: the server handles `source: "wake"`, but the app never sends it, so the author is never rung | `mobile/src/features/home/TopicCard.tsx:107` | Send `wake` for a due wake topic | S | yes |
-| 017 | H7 | The app never sends `presence.focus`. A user waiting on the Carousel drops out of other decks after 5 minutes and is switched off after 30 | `mobile/src/realtime/socket.ts`, `backend/internal/talk/jobs.go:19` | Send the frame while the app is in the foreground | S | yes |
 
 ### Sign-in and notifications
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 018 | O2 | With SMS deferred there is no working sign-in outside dev. Google and Apple buttons throw `oauth_unavailable` in a release build | `mobile/src/features/onboarding/oauth.ts:30` | Wire the Google and Apple SDKs; set `GOOGLE_CLIENT_IDS` and `APPLE_CLIENT_IDS`; hide phone sign-in while SMS is deferred. Deleting an account now needs a fresh sign-in, so Google and Apple accounts cannot delete until this is done | M | review |
-| 019 | O3 | Outside dev the code sender logs a warning and reports success, so the user waits for a code that was never sent | `backend/internal/account/auth.go:28` | Return an error when no sender is configured; add an email sender if email codes are kept | S | review |
+| 018 | O2 | With SMS deferred there is no working sign-in outside dev. Google and Apple buttons throw `oauth_unavailable` in a release build | `mobile/src/features/onboarding/oauth.ts:30` | Wire the Google and Apple SDKs; set `GOOGLE_CLIENT_IDS` and `APPLE_CLIENT_IDS`; hide phone sign-in while SMS is deferred. Email codes also need a sender: without one the server now answers `send_failed`. Deleting an account now needs a fresh sign-in, so Google and Apple accounts cannot delete until this is done | M | review |
 | 020 | P8 | The app never registers a device or push token, so no push can be delivered and the active-devices list has blank rows | `mobile/src/api/settings.ts`, `backend/internal/account/account.go:46` | Fetch the token after the permission step; call `POST /devices` | M | yes |
 | 021 | all | No push provider: `core.App.Push` only logs | `backend/internal/core/app.go:39` | FCM and APNs sender | M | review |
 | 022 | C3 | Incoming calls ring only inside the open app. No CallKit or Android telecom screen for calls between Faves | `mobile/src/features/calls/IncomingCallOverlay.tsx:2` | Add the native call screen and VoIP push | L | review |
@@ -71,11 +72,8 @@ date encryption, was settled by the owner the same day: encrypt at the host, not
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 029 | all | All `FEATURE_*` flags default to on, so Clubs, Money, Video and Games ship in Release 1 unless set. `FEATURE_CLUBS` is not checked on the server and the Clubs tab stays | `backend/internal/config/config.go:179` | Default later releases to off; enforce Clubs on the server; hide the tab | S | yes |
-| 030 | all | No Dockerfile and no deployment | `backend/` | Dockerfile; deploy API, PostgreSQL and LiveKit in an Indian region. The database and its backups must be encrypted at rest: this is how birth dates and other personal data are encrypted (owner decision, 2026-12-26) | M | review |
+| 030 | all | `backend/Dockerfile` exists but the image has not been built or run (the Linux build of the binary was checked); nothing is deployed | `backend/` | Build and run the image; deploy API, PostgreSQL and LiveKit in an Indian region. The database and its backups must be encrypted at rest: this is how birth dates and other personal data are encrypted (owner decision, 2026-12-26) | M | review |
 | 031 | all | Uploads are written to local disk | `backend/internal/account/uploads.go` | Storage interface with an object-storage implementation and CDN URLs | M | review |
-| 032 | all | No CI | repo root | Workflow running `go vet`, `go test`, `tsc`, lint and `npm run e2e` | S | review |
-| 033 | all | No general rate limiter (only sign-in code limits and daily counters); health check does not test the database | `backend/internal/httpx`, `backend/cmd/api/main.go:69` | Per-IP and per-user limiter; ping the database in health | M | review |
 | 034 | all | No crash reporting and no analytics; none of the PRD events are emitted, so the 90-day goals cannot be measured | `mobile/src`, `backend/internal` | Crash reporter; event pipeline that honours the analytics consent and carries no message or topic text | M | yes |
 
 ## P2: fix before public launch
@@ -180,7 +178,7 @@ date encryption, was settled by the owner the same day: encrypt at the host, not
 
 ## Deferred by the owner (2026-12-26)
 
-Not to be worked on until the owner reopens them. Keep `FEATURE_VIDEO` off (issue 029) and phone sign-in hidden
+Not to be worked on until the owner reopens them. `FEATURE_VIDEO` is off outside dev unless set; keep phone sign-in hidden
 (issue 018) while these are parked.
 
 ### Video calls (C5)

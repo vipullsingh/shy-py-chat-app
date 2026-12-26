@@ -57,6 +57,17 @@ These are deliberately behind interfaces with development stand-ins; each needs 
 | Moderator console (web) | API exists under `/v1/admin/*` | A React web front end |
 | Legal | PRD §10, §12 | Grievance Officer, trademark search, lawyer review of the India table, helpline numbers re-checked |
 
+## Running outside dev
+
+`ENV=prod` (anything but `dev`) refuses to start unless these are set: `DATABASE_URL`, `JWT_SECRET` and
+`LIVEKIT_API_SECRET` (32+ characters each), `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `CORS_ORIGINS` (a list, not `*`).
+Also set `PUBLIC_URL`, and `TRUST_PROXY=true` behind a load balancer so request limits see the real client address.
+
+Later releases are off outside dev until switched on: `FEATURE_CLUBS`, `FEATURE_MONEY`, `FEATURE_VIDEO`,
+`FEATURE_GAMES`. Sign-in codes fail with `send_failed` until an SMS or email sender is wired in.
+
+`backend/Dockerfile` builds the API image (`docker build -t shypy-api backend`).
+
 ## Repository layout
 
 ```

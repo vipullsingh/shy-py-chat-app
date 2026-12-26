@@ -156,7 +156,7 @@ func (s *svc) withLeaders(ctx context.Context, c *clubRow) error {
 }
 
 func (s *svc) clubRoutes() {
-	a := s.app
+	a := clubsOnly{s.app}
 	a.Route("GET /v1/clubs", s.listClubs)
 	a.Route("POST /v1/clubs", s.createClub)
 	a.Route("GET /v1/clubs/{id}", s.getClub)

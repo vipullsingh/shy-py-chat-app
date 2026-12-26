@@ -1113,3 +1113,13 @@ func TestDeleteAccountCancelAndErase(t *testing.T) {
 		t.Fatalf("fresh = %+v", fresh)
 	}
 }
+
+// Outside dev there is no fixed code. Until a real SMS or email sender is wired
+// in, asking for a code must fail, not pretend it was sent (O3).
+func TestCodeIsNotPretendSentWithoutASender(t *testing.T) {
+	a := coretest.App()
+	saved := a.Cfg.DevOTPCode
+	a.Cfg.DevOTPCode = ""
+	defer func() { a.Cfg.DevOTPCode = saved }()
+	wantErr(t, do(t, "POST", "/auth/otp/start", "", map[string]string{"channel": "phone", "phone": newPhone()}), 502, "send_failed")
+}

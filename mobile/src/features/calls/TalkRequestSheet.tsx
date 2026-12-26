@@ -14,6 +14,7 @@ import { useRequests } from '@/state/requests';
 import { toast, useUI, type TalkTarget } from '@/state/ui';
 import { Avatar, Button, Card, Chip, Field, Icon, RatingText, Sheet, Text, type IconName } from '@/ui';
 
+import { goConnect } from './callManager';
 import { haptic, toStoreRequest } from './util';
 
 type Problem = { icon: IconName; title: string; message?: string; action?: 'plus' | 'restricted' };
@@ -52,6 +53,8 @@ function Body({ target, onClose }: { target: TalkTarget; onClose: () => void }) 
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  // A due "Wake me up" topic: answering starts the call at once, with no request to wait on.
+  const [wake, setWake] = useState(target.source === 'wake');
   const name = target.nickname;
 
   const explain = (e: ApiError): Problem | null => {
@@ -85,12 +88,19 @@ function Body({ target, onClose }: { target: TalkTarget; onClose: () => void }) 
     if (sending) return;
     setSending(true);
     try {
-      const source: TalkSource = target.source === 'faves' ? 'profile' : (target.source ?? 'profile');
-      const res = await callsApi.sendRequest({ toUserId: target.userId, topicId: target.topicId, note: note.trim() || undefined, source });
-      useRequests.getState().upsertOutgoing(toStoreRequest(res, 'outgoing'));
+      const source: TalkSource = wake ? 'wake' : target.source === 'faves' ? 'profile' : target.source === 'wake' ? 'topic' : (target.source ?? 'profile');
+      const res = await callsApi.sendRequest({ toUserId: target.userId, topicId: target.topicId, note: wake ? undefined : note.trim() || undefined, source });
       haptic('success');
       onClose();
+      if (res.status === 'accepted' && res.callId) goConnect(res.callId);
+      else useRequests.getState().upsertOutgoing(toStoreRequest(res, 'outgoing'));
     } catch (e) {
+      if (wake && e instanceof ApiError && e.code === 'request_closed') {
+        // Someone else answered first. An ordinary request is still possible.
+        setWake(false);
+        toast(t('request.wakeTaken', { name }));
+        return;
+      }
       const p = e instanceof ApiError ? explain(e) : null;
       if (p) setProblem(p);
       else toast(e instanceof ApiError && e.isNetwork ? t('common:error.network') : errorMessage(e, t('common:error.generic')), 'error');
@@ -153,6 +163,18 @@ function Body({ target, onClose }: { target: TalkTarget; onClose: () => void }) 
             />
           ) : null}
           <Button label={t('common:close')} kind="outline" onPress={onClose} />
+        </>
+      ) : wake ? (
+        <>
+          <Text color="ink2" align="center">
+            {t('request.wakeHint', { name })}
+          </Text>
+          <Button label={t('request.wakeCall')} icon="phone" onPress={send} loading={sending} disabled={!online} style={{ marginTop: 6 }} />
+          {!online ? (
+            <Text variant="caption" color="ink2" align="center">
+              {t('common:offline')}
+            </Text>
+          ) : null}
         </>
       ) : (
         <>

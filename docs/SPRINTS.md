@@ -58,9 +58,9 @@ Coins
 - [ ] S1: Restore purchases sends real receipts (finished in sprint 7)
 
 Behaviour bugs
-- [ ] H3: Wake me up, app sends `source: "wake"` so the author is rung
+- [x] H3: Wake me up, app sends `source: "wake"` so the author is rung
 - [ ] H3: a topic can be held for review (backend never sets `held`)
-- [ ] H7: app sends `presence.focus` so users waiting on the Carousel stay available
+- [x] H7: app sends `presence.focus` so users waiting on the Carousel stay available
 - [ ] H7: empty state offers "widen filters"
 - [ ] H1: new-topics count respects the active tab and filters; H2: count uses the current tab
 - [ ] O3: resend cooldown shows its own message, not "Too many wrong codes"
@@ -77,7 +77,7 @@ Rules
 - [ ] Server-written text in Hindi: activity, notifications, game cards, interests, states, consents, presets
 - [x] Production refuses to start with dev defaults for `JWT_SECRET`, LiveKit keys or CORS
 - [ ] One shared slow-loading hook in `mobile/src/ui`, used on every screen
-- [ ] CI workflow: `go vet`, `go test`, `tsc`, lint, `npm run e2e`
+- [x] CI workflow: `go vet`, `go test`, `tsc`, lint, `npm run e2e`
 
 ## Sprint 2: real calls on real phones
 
@@ -95,7 +95,7 @@ Rules
 
 ## Sprint 3: real sign-in (Google, Apple), push and ringing
 
-- [ ] O3: production must fail, not log, when no code sender is configured; email sender if email codes are kept
+- [x] O3: production must fail, not log, when no code sender is configured; email sender if email codes are kept
 - [ ] O2: hide phone sign-in while SMS is deferred
 - [ ] O2: Google and Apple sign-in SDKs; cancelled sign-in returns without an error
 - [ ] App registers the device and push token (`POST /devices`); FCM and APNs sender behind `core.App.Push`
@@ -129,19 +129,19 @@ The PRD puts the moderator console in Release 1.
 - [ ] Dockerfile; deploy API, PostgreSQL and LiveKit in an Indian region, with the database and its backups
       encrypted at rest (this covers birth dates; owner decision 2026-12-26)
 - [ ] Object storage and CDN behind an upload interface (replaces local disk)
-- [ ] Health check includes the database; general per-IP and per-user rate limiter
+- [x] Health check includes the database; general per-IP and per-user rate limiter
 - [ ] Remote config that changes limits and prices without a deploy
 - [ ] Analytics pipeline honouring the analytics consent; emit the PRD event list, no message or topic text
 - [ ] Crash reporting; measure the PRD performance targets; load test accept and call setup
 - [ ] Emulator and modified-app checks
 - [ ] e2e extended to search, carousel, reports, appeals, settings, deletion; first mobile component tests
-- [ ] Feature flags off for clubs, money, video and games, including on the server and the Clubs tab
+- [x] Feature flags off for clubs, money, video and games, including on the server and the Clubs tab
 - [ ] Store listings, screenshots, review notes and demo account
 - [ ] Closed beta with real users; fix what it finds
 
 ## Sprint 6: Release 2, Clubs
 
-- [ ] `FEATURE_CLUBS` enforced on the server
+- [x] `FEATURE_CLUBS` enforced on the server
 - [ ] K1: ranking uses the recent moderation record; "Full" shown before a join attempt
 - [ ] K2: gift button in the club composer, gift tied to the club
 - [ ] K5: inactive leader, leadership is offered and accepted, not transferred automatically

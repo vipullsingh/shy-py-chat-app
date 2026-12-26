@@ -10,7 +10,7 @@ Screen IDs (O1, H1, …) refer to `ref/ShyPy PRD.md`.
 - Errors: non-2xx with `{"error":{"code":"snake_case","message":"Human text","details":{}}}`.
   Common codes: `unauthorized` 401, `forbidden` 403, `not_found` 404, `validation` 422 (details: field → reason),
   `limit_reached` 429 (details: `{limit, resetsAt, plusRemoves}`), `restricted` 403 (details: restriction),
-  `blocked` 403, `conflict` 409, `content_rejected` 422 (details: `{reason}`), `plus_required` 402, `insufficient_coins` 402.
+  `blocked` 403, `conflict` 409, `rate_limited` 429 (details: `{retryInSec}`, also in `Retry-After`), `feature_off` 403 (a later release that is not switched on), `content_rejected` 422 (details: `{reason}`), `plus_required` 402, `insufficient_coins` 402.
 - Lists: `?cursor=&limit=` (default 20, max 50) → `{"items":[…],"nextCursor":"…"|null}`.
 - Idempotency: money-moving POSTs accept an `Idempotency-Key` header; a repeat returns the first result.
 - Limits, blocks and roles are enforced by the server; the app only reflects them.

@@ -47,3 +47,23 @@ func TestValidateRefusesDevDefaultsOutsideDev(t *testing.T) {
 		}
 	}
 }
+
+// PRD §12: later releases are built but hidden until they ship. Outside dev
+// each is off unless its flag is set; dev shows everything.
+func TestLaterReleasesAreOffOutsideDev(t *testing.T) {
+	for _, k := range []string{"FEATURE_CLUBS", "FEATURE_MONEY", "FEATURE_VIDEO", "FEATURE_GAMES", "FEATURE_LIMITS"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("ENV", "dev")
+	if f := Load().Features; !f.Clubs || !f.Money || !f.Video || !f.Games || !f.Limits {
+		t.Fatalf("dev features = %+v, want everything on", f)
+	}
+	t.Setenv("ENV", "prod")
+	if f := Load().Features; f.Clubs || f.Money || f.Video || f.Games || !f.Limits {
+		t.Fatalf("prod features = %+v, want only limits on", f)
+	}
+	t.Setenv("FEATURE_CLUBS", "true")
+	if f := Load().Features; !f.Clubs || f.Money {
+		t.Fatalf("prod features with clubs released = %+v", f)
+	}
+}

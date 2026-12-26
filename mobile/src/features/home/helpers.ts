@@ -48,7 +48,9 @@ export const useCoins = () => useAuth((s) => (typeof s.bootstrap?.me?.coins === 
 export const useMyId = () => useAuth((s) => s.bootstrap?.me?.id ?? null);
 
 /** Opens the talk request sheet (C1, owned by the calls area). */
-export function openTalk(user: UserBrief, topic: Pick<Topic, 'id' | 'text'> | null, source: NonNullable<TalkTarget['source']>) {
+export function openTalk(user: UserBrief, topic: (Pick<Topic, 'id' | 'text'> & { wakeAt?: string | null }) | null, source: NonNullable<TalkTarget['source']>) {
+  // A "Wake me up" topic whose time has come: the first person to answer calls the author at once (H3).
+  if (topic?.wakeAt && new Date(topic.wakeAt).getTime() <= Date.now()) source = 'wake';
   useUI.getState().openTalkRequest({ userId: user.id, nickname: user.nickname, avatarUrl: avatarPhoto(user), rating: user.rating, topicId: topic?.id, topicText: topic?.text, source });
 }
 

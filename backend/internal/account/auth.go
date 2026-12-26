@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math/big"
@@ -24,12 +25,18 @@ type Sender interface {
 	SendCode(ctx context.Context, channel, target, code string) error
 }
 
-// logSender is the default Sender. It never logs the code itself.
+// logSender is the default Sender, used until a real SMS or email provider is
+// wired in. It delivers nothing, so it reports a failure: the person is told
+// the code could not be sent instead of waiting for one that never comes.
+// (Dev mode never reaches a Sender; it uses the fixed dev code.) It never logs
+// the code itself.
 type logSender struct{}
 
+var errNoSender = errors.New("no SMS/email sender configured")
+
 func (logSender) SendCode(_ context.Context, channel, target, _ string) error {
-	slog.Warn("sign-in code not delivered: no SMS/email sender configured", "channel", channel, "target", maskTarget(channel, target))
-	return nil
+	slog.Warn("sign-in code not delivered", "channel", channel, "target", maskTarget(channel, target))
+	return errNoSender
 }
 
 // refreshIdle is how long an unused refresh token stays valid.

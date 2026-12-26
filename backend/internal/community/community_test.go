@@ -932,3 +932,22 @@ func TestActivity(t *testing.T) {
 		t.Fatal("activity older than 90 days is deleted")
 	}
 }
+
+// Clubs are a later release: while FEATURE_CLUBS is off the server itself
+// refuses every club and room route, whatever the app shows. Chats stay open.
+func TestClubRoutesAreOffWithTheFlag(t *testing.T) {
+	a := coretest.App()
+	u := coretest.NewUser(t, "Flagged")
+	club := newClub(t, u, nil)
+	a.Cfg.Features.Clubs = false
+	defer func() { a.Cfg.Features.Clubs = true }()
+	for _, c := range []struct{ method, path string }{
+		{"GET", "/v1/clubs"}, {"GET", "/v1/clubs/" + club}, {"POST", "/v1/clubs"},
+		{"GET", "/v1/clubs/" + club + "/messages"}, {"GET", "/v1/clubs/" + club + "/members"},
+		{"POST", "/v1/clubs/" + club + "/rooms"}, {"GET", "/v1/rooms/" + club},
+	} {
+		expect(t, do(t, c.method, c.path, u.Token, obj{}), 403, "feature_off")
+	}
+	must(t, do(t, "GET", "/v1/conversations", u.Token, nil), 200)
+	must(t, do(t, "GET", "/v1/activity", u.Token, nil), 200)
+}

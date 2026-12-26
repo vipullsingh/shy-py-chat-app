@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TAB_BAR_HEIGHT } from '@/lib/layout';
+import { useConfig } from '@/state/auth';
 import { useTabBadges, type TabBadge } from '@/state/badges';
 import { useTheme } from '@/theme';
 import { Icon, Text, type IconName } from '@/ui';
@@ -26,12 +27,14 @@ function TabBar({ state, navigation }: BarProps) {
   const { c } = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  // Clubs are a later release: the tab is hidden until the server turns the feature on.
+  const clubsOn = useConfig().features?.clubs !== false;
   const badges = useTabBadges();
   return (
     <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line, paddingBottom: insets.bottom, height: TAB_BAR_HEIGHT + insets.bottom }}>
       {state.routes.map((route, index) => {
         const tab = TABS.find((x) => x.route === route.name);
-        if (!tab) return null;
+        if (!tab || (tab.key === 'clubs' && !clubsOn)) return null;
         const on = state.index === index;
         const label = t(`common:tabs.${tab.key}`);
         const badge: TabBadge = badges[tab.key];

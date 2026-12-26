@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 
@@ -96,5 +97,46 @@ func TestCheckText(t *testing.T) {
 		if err := core.CheckText(good, rule); err != nil {
 			t.Errorf("should accept %q: %v", good, err)
 		}
+	}
+}
+
+// Signed-in routes are limited per user and public routes per IP address, so
+// one account or one address cannot flood the API.
+func TestRequestLimits(t *testing.T) {
+	cfg := coretest.App().Cfg
+	cfg.Limits.RateUserPerMin, cfg.Limits.RatePublicPerMin = 3, 2
+	a := core.New(cfg, coretest.App().DB)
+	ok := func(w http.ResponseWriter, _ *http.Request) error { return httpx.NoContent(w) }
+	a.Route("GET /v1/private", ok)
+	a.Public("GET /v1/public", ok)
+	get := func(path, token, addr string) int {
+		req := httptest.NewRequest("GET", path, nil)
+		req.RemoteAddr = addr
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		rec := httptest.NewRecorder()
+		a.Mux.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	one, two := coretest.NewUser(t, "Busy"), coretest.NewUser(t, "Calm")
+	for i := 1; i <= 3; i++ {
+		if code := get("/v1/private", one.Token, "198.51.100.1:1"); code != 204 {
+			t.Fatalf("request %d = %d", i, code)
+		}
+	}
+	if code := get("/v1/private", one.Token, "198.51.100.2:1"); code != 429 {
+		t.Fatalf("over the user limit = %d, want 429 from any address", code)
+	}
+	if code := get("/v1/private", two.Token, "198.51.100.1:1"); code != 204 {
+		t.Fatalf("another user on the same address = %d", code)
+	}
+	get("/v1/public", "", "198.51.100.3:1")
+	get("/v1/public", "", "198.51.100.3:2")
+	if code := get("/v1/public", "", "198.51.100.3:3"); code != 429 {
+		t.Fatalf("over the address limit = %d, want 429", code)
+	}
+	if code := get("/v1/public", "", "198.51.100.4:1"); code != 204 {
+		t.Fatalf("another address = %d", code)
 	}
 }

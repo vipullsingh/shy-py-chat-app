@@ -60,7 +60,9 @@ func Register(ctx context.Context, a *core.App) {
 
 	// Uploads
 	s.authed("POST /v1/uploads", s.upload)
-	a.Public("GET /v1/media/{key}", s.media)
+	// Straight on the mux: a screen of photos is many requests from one address,
+	// and must not count against the per-address limit of the public routes.
+	a.Mux.Handle("GET /v1/media/{key}", httpx.H(s.media))
 
 	// Me and profiles
 	s.authed("GET /v1/me", s.getMe)

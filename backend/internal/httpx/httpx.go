@@ -76,6 +76,7 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 		slog.Error("unhandled error", "method", r.Method, "path", r.URL.Path, "err", err)
 		e = Err(http.StatusInternalServerError, "internal", "Something went wrong. Try again.")
 	}
+	RetryAfter(w, e)
 	JSON(w, e.Status, map[string]any{"error": e})
 }
 
