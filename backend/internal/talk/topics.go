@@ -218,6 +218,11 @@ func (s *service) createTopic(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	calls := in.CallsAllowed == nil || *in.CallsAllowed
+	// Borderline text is posted "held": only the author sees it until a moderator releases it (H3).
+	status := "active"
+	if core.NeedsReview(in.Text) {
+		status = "held"
+	}
 
 	var id string
 	var closed []string
@@ -235,8 +240,14 @@ func (s *service) createTopic(w http.ResponseWriter, r *http.Request) error {
 		if err := s.app.Use(ctx, tx, me, usageTopics, lim.FreeTopicsPerDay, true, "You've posted your topics for today."); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `insert into topics(author_id, body, language, category, audience, club_id, calls_allowed, wake_at, expires_at)
-			values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id`, me, in.Text, in.Language, in.Category, in.Audience, in.ClubID, calls, in.WakeAt, expires).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `insert into topics(author_id, body, language, category, audience, club_id, calls_allowed, wake_at, expires_at, status)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`, me, in.Text, in.Language, in.Category, in.Audience, in.ClubID, calls, in.WakeAt, expires, status).Scan(&id); err != nil {
+			return err
+		}
+		if status == "held" {
+			// A system report puts the topic in the moderator queue. Dismissing it releases the topic.
+			_, err := tx.Exec(ctx, `insert into reports(reporter_id, target_type, target_id, target_user_id, reason, details, evidence, priority)
+				values(null, 'topic', $1::text, $2, 'other', 'Held by the automatic text check.', '{"kind":"held_topic"}', 2)`, id, me)
 			return err
 		}
 		if calls {
@@ -250,7 +261,9 @@ func (s *service) createTopic(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.requestsChanged(closed)
-	if in.WakeAt != nil {
+	if status == "held" {
+		// Nothing is announced or scheduled until a moderator releases it.
+	} else if in.WakeAt != nil {
 		s.scheduleWake(id, in.WakeAt.Sub(now))
 	} else if in.Audience == "everyone" {
 		s.announceNewTopic()

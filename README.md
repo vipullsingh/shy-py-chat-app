@@ -63,10 +63,11 @@ These are deliberately behind interfaces with development stand-ins; each needs 
 to the API at `VITE_API_URL` (default `http://localhost:8080`) and uses the colours in `design/tokens.json`.
 
 Staff sign in with the same one-time code as the app; access comes from the account's role, which the server checks
-on every call. There is no screen for granting roles, on purpose. Give an account the role in the database:
+on every call. A moderator works the queues; only an admin can change the word list, read the audit log or refund a
+purchase. There is no screen for granting roles, on purpose. Give an account the role in the database:
 
 ```sql
-update users set role = 'moderator' where id = '<user id>';   -- takes effect at their next sign-in
+update users set role = 'moderator' where id = '<user id>';   -- or 'admin'; takes effect at their next sign-in
 ```
 
 Outside dev, build it with `npm run build` in `console/`, host `console/dist` where only staff can reach it, and add

@@ -2,7 +2,9 @@
 // formatting, and a few small building blocks composed from '@/ui'.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
+
+import { useSlow } from '@/ui/useSlow';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
@@ -176,19 +178,7 @@ export const newIdempotencyKey = () => `${Date.now().toString(36)}-${Math.random
 
 // ---------- building blocks ----------
 
-/** true once `active` has stayed true for `ms` (skeletons turn into a retry after 10 seconds). */
-export function useSlow(active: boolean, ms = 10_000): boolean {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (!active) return;
-    const timer = setTimeout(() => setSlow(true), ms);
-    return () => {
-      clearTimeout(timer);
-      setSlow(false);
-    };
-  }, [active, ms]);
-  return active && slow;
-}
+export { useSlow };
 
 /** Loading (skeleton, retry after 10 s), offline and error states for one query. Renders children with the data. */
 export function QueryGate<T>({ query, skeleton, children }: { query: UseQueryResult<T>; skeleton?: ReactNode; children: (data: T) => ReactNode }) {

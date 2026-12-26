@@ -15,7 +15,7 @@ Overall status is in [STATUS.md](STATUS.md); the sprint order is in [SPRINTS.md]
 | --- | --- | --- |
 | P0 | Breaks a product rule (privacy, safety, 18+) or security. Fix before any outside user | 0 |
 | P1 | Release 1 (Talk) cannot go to a closed beta without it | 17 |
-| P2 | Works, but wrong or incomplete. Fix before public launch | 27 |
+| P2 | Works, but wrong or incomplete. Fix before public launch | 21 |
 | Clubs | Only matters when `FEATURE_CLUBS` is turned on (Release 2) | 13 |
 | Money | Only matters when `FEATURE_MONEY` is turned on (Release 3) | 9 |
 | Deferred | Parked by the owner on 2026-12-26: video calls and SMS verification | 8 |
@@ -84,12 +84,15 @@ call report window (052), voice note length (053), sticky moderation notices (05
 "and N others" (057, 058), notices without a target (059), consent text in Hindi (061) and the quiet-hours check for
 calls (062). None of the app-side changes has been checked on a device.
 
+Six more followed the same day: topics held for review with a release path (037), chat search on the server (054),
+overdue counts and an hourly alert for appeals, reports and grievances (065), separate moderator and admin
+permissions (066), the breach and incident plan in `docs/INCIDENT_PLAN.md` (072) and one slow-loading hook (075).
+
 ### Home and onboarding
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 037 | H3 | A topic can never be "held for review"; the server only passes or rejects, so the app's held state is unreachable | `backend/internal/core/moderation.go:65` | Add a held outcome for borderline text and a review path | M | yes |
-| 038 | H3 | The text safety check is a few patterns and a 7-word list | `backend/internal/core/moderation.go:25` | Fuller English and Hindi lists, or a provider | M | review |
+| 038 | H3 | The text safety check is a few patterns and two short word lists (blocked, and watch for held-for-review). Admins can extend both from the console | `backend/internal/core/moderation.go:25` | Fuller English and Hindi lists, or a provider | M | review |
 | 039 | H7 | The PRD asks for a "widen filters" option in the "nobody left" state, but the Carousel has no filters (the H2 filters apply to the feed only) | `mobile/src/app/(tabs)/carousel.tsx:309`, `docs/screens/H7.md` | Owner decision: give the Carousel filters, or drop the option from the PRD | S | yes |
 | 040 | H1, H4, P1, P2 | Share sends an app-scheme link or `shypy.in/u/<id>` with nothing behind it | `mobile/src/features/home/helpers.ts:55`, `mobile/src/features/profile/ProfileParts.tsx:289` | Universal and app links on the domain | M | review |
 | 044 | O7 | Interest, group and state names come from the server in English only | `backend/internal/account/meta.go:53` | Send keys and translate in the app, or send both languages | M | review |
@@ -109,7 +112,6 @@ calls (062). None of the app-side changes has been checked on a device.
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 054 | M2 | Search filters only the messages already loaded on the device | `mobile/src/app/chat/[id].tsx:218` | Server search endpoint | M | review |
 | 055 | M1 | No swipe for Pin, Mute and Delete (long-press sheet only) | `mobile/src/app/(tabs)/chats.tsx:155` | Add swipe actions | S | review |
 
 ### Profile, settings and safety
@@ -119,14 +121,11 @@ calls (062). None of the app-side changes has been checked on a device.
 | 060 | P6 | "Archived and cleared chats" opens an information dialog; there is no list | `mobile/src/app/settings/index.tsx:61` | Build the list | M | review |
 | 063 | P9 | Sign-in methods can be viewed but not changed | `mobile/src/app/settings/account.tsx:101` | Add link and unlink | M | review |
 | 064 | R1 | A photo or a gift note cannot be reported from any screen, though the server supports both | `mobile/src/state/ui.ts:13` | Add the entry points | S | review |
-| 065 | R3 | The 3-day appeal decision is text only; nothing enforces or alerts on it | `backend/internal/safety/admin.go` | Due time on appeals and an overdue alert | S | review |
-| 066 | console | `moderator` and `admin` roles have identical access | `backend/internal/core/app.go:149` | Split the permissions | S | review |
 | 067 | safety | Ban-evasion check matches on push token and model, which the app never sends (works after 020) | `backend/internal/safety/restrictions.go:151` | Verify after 020 | S | review |
 | 068 | safety | Behaviour signals (short calls, decline rate, copy-paste) and coordinated-report detection are absent | `backend/internal/safety` | Add the signals and a job | L | review |
-| 069 | safety | No court-order queue (3-hour deadline) and no overdue alerts for the report deadlines | `backend/internal/safety/reports.go` | Add both | M | review |
+| 069 | safety | No court-order queue (3-hour deadline). Overdue counts and an hourly log alert for reports, appeals and grievances are done | `backend/internal/safety/reports.go` | Add a legal-notice queue endpoint and console view | M | review |
 | 070 | India | No one-year retention rule in code; devices, sessions and most content are erased on deletion | `backend/internal/account/jobs.go` | Keep what the law requires for a year, then erase | M | review |
-| 071 | India | Two different helpline lists, both marked unverified | `backend/internal/account/meta.go`, `backend/internal/safety/reports.go` | One verified list | S | review |
-| 072 | India | No breach and incident plan | — | Write it (document) | S | review |
+| 071 | India | The helpline numbers are unverified. There is now one list, used by both the report flow and the help screens | `backend/internal/core/moderation.go` | Verify each number before every release | S | yes |
 
 ### Across the app
 
@@ -134,7 +133,6 @@ calls (062). None of the app-side changes has been checked on a device.
 | --- | --- | --- | --- | --- | --- | --- |
 | 073 | all | Limits that are literals instead of config: search (2 characters, 300 ms, recents, trending), first-message length 500, languages max 5, wish list 20 | `mobile/src/app/search.tsx:21`, `backend/internal/talk/register.go:29`, `backend/internal/account/me.go:24` | Move to `backend/internal/config`; read from bootstrap | M | review |
 | 074 | all | Limits and prices are compiled into the server, so a change needs a deploy | `backend/internal/config/config.go` | Remote config store | M | review |
-| 075 | all | The 10-second slow-loading retry is copied in four places and missing on several screens | `mobile/src/features/*`, `mobile/src/app/call/history.tsx` | One hook in `mobile/src/ui`, used everywhere | S | review |
 
 ## Clubs (Release 2): fix before `FEATURE_CLUBS` is turned on
 

@@ -167,7 +167,7 @@ export type CaseView = {
 };
 export type Action = 'dismiss' | 'warn' | 'limit' | 'suspend' | 'ban' | 'remove_content';
 export type ActionBody = { action: Action; templateKey?: string; note?: string; features?: string[]; days?: number; removeContent?: boolean };
-export type Appeal = { id: string; user: StaffUser; text: string; createdAt: string; dueAt: string; canDecide: boolean; restriction: Restriction };
+export type Appeal = { id: string; user: StaffUser; text: string; createdAt: string; dueAt: string; overdue: boolean; canDecide: boolean; restriction: Restriction };
 export type Ticket = {
   id: string;
   ticket: string;
@@ -202,10 +202,10 @@ export const api = {
   },
 
   queue: (priority: number, cursor?: string | null) =>
-    call<List<QueueItem>>('GET', `/admin/queue?limit=30${priority ? `&priority=${priority}` : ''}${page(cursor)}`),
+    call<List<QueueItem> & { overdue: number }>('GET', `/admin/queue?limit=30${priority ? `&priority=${priority}` : ''}${page(cursor)}`),
   caseView: (id: string) => call<CaseView>('GET', `/admin/cases/${id}`),
   act: (id: string, body: ActionBody) => call<{ report: { status: string } }>('POST', `/admin/cases/${id}/action`, body),
-  appeals: (cursor?: string | null) => call<List<Appeal>>('GET', `/admin/appeals?limit=30${page(cursor)}`),
+  appeals: (cursor?: string | null) => call<List<Appeal> & { overdue: number }>('GET', `/admin/appeals?limit=30${page(cursor)}`),
   decideAppeal: (id: string, decision: 'upheld' | 'overturned', reply: string) =>
     call<{ status: string }>('POST', `/admin/appeals/${id}`, { decision, reply }),
   tickets: (kind: string, status: string, cursor?: string | null) =>
@@ -214,8 +214,8 @@ export const api = {
       `/admin/tickets?limit=30${kind ? `&kind=${kind}` : ''}${status ? `&status=${status}` : ''}${page(cursor)}`,
     ),
   replyTicket: (id: string, text: string) => call<{ status: string }>('POST', `/admin/tickets/${id}/reply`, { text }),
-  wordlist: () => call<{ words: string[] }>('GET', '/admin/wordlist'),
-  saveWordlist: (words: string[]) => call<{ words: string[] }>('PUT', '/admin/wordlist', { words }),
+  wordlist: () => call<{ words: string[]; watch: string[] }>('GET', '/admin/wordlist'),
+  saveWordlist: (words: string[], watch: string[]) => call<{ words: string[]; watch: string[] }>('PUT', '/admin/wordlist', { words, watch }),
   audit: (action: string, actor: string, cursor?: string | null) =>
     call<List<AuditEntry>>(
       'GET',
@@ -229,4 +229,7 @@ function fetchStart(to: string): Promise<Response> {
 }
 
 /** Evidence files are served by the API; relative paths get its origin. */
+/** Only admins may change the word list or read the audit log; the server enforces it. */
+export const isAdmin = () => currentStaff()?.role === 'admin';
+
 export const mediaUrl = (url: string) => (url.startsWith('/') ? API_URL + url : url);

@@ -1,5 +1,5 @@
 // The five tabs with the ShyPy tab bar (design: any tabbed screen, e.g. H1).
-import { Tabs } from 'expo-router/js-tabs';
+import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,12 +18,7 @@ const TABS: { route: string; key: 'home' | 'carousel' | 'clubs' | 'chats' | 'pro
   { route: 'profile', key: 'profile', icon: 'user' },
 ];
 
-
-
-
-type BarProps = { state: { index: number; routes: { key: string; name: string }[] }; navigation: { emit: (e: { type: 'tabPress'; target: string; canPreventDefault: true }) => { defaultPrevented: boolean }; navigate: (name: string) => void } };
-
-function TabBar({ state, navigation }: BarProps) {
+function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const { c } = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -45,8 +40,8 @@ function TabBar({ state, navigation }: BarProps) {
             accessibilityState={{ selected: on }}
             accessibilityLabel={badge ? `${label}, ${typeof badge === 'number' ? `${badge} new` : 'new activity'}` : label}
             onPress={() => {
-              const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-              if (!on && !event.defaultPrevented) navigation.navigate(route.name);
+              const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+              if (!on && !event.defaultPrevented) navigateToTab(route.key);
             }}
             style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
             <View>
@@ -72,7 +67,7 @@ function TabBar({ state, navigation }: BarProps) {
 
 export default function TabsLayout() {
   return (
-    <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...(props as unknown as BarProps)} />}>
+    <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
       {TABS.map((tab) => (
         <Tabs.Screen key={tab.route} name={tab.route} />
       ))}

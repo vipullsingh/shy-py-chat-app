@@ -5,13 +5,24 @@ import { Chips, Due, label, ListFoot, useList, when } from '../ui';
 
 export function Queue() {
   const [priority, setPriority] = useState(0);
-  const list = useList((cursor) => api.queue(priority, cursor), [priority]);
+  const [overdue, setOverdue] = useState(0);
+  const list = useList(
+    async (cursor) => {
+      const res = await api.queue(priority, cursor);
+      setOverdue(res.overdue);
+      return res;
+    },
+    [priority],
+  );
   return (
     <>
       <div className="head">
         <div>
           <h1>Report queue</h1>
-          <p className="muted">Open reports, most urgent first. Open a case to see the evidence and decide.</p>
+          <p className="muted">
+            Open reports, most urgent first. Open a case to see the evidence and decide.{' '}
+            {overdue > 0 ? <span className="tag danger">{overdue} overdue</span> : <span className="tag good">None overdue</span>}
+          </p>
         </div>
         <Chips
           value={priority}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/vipullsingh/shy-py-chat-app/backend/internal/core"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/httpx"
 )
 
@@ -25,11 +26,6 @@ type language struct {
 type interestGroup struct {
 	Name  string   `json:"name"`
 	Items []string `json:"items"`
-}
-
-type supportService struct {
-	Name  string `json:"name"`
-	Phone string `json:"phone"`
 }
 
 // The 13 launch languages (docs/api.md Lang.code).
@@ -114,18 +110,6 @@ var presetClubRules = []string{
 	"Listen when others are speaking.",
 }
 
-// Indian self-harm support services shown after a self-harm report (R1).
-// VERIFY BEFORE RELEASE: the PRD requires these numbers to be checked before
-// every release. They were not verified when this list was written.
-var supportServices = []supportService{
-	{"Tele-MANAS (Government of India, 24x7)", "14416"},      // verify before release
-	{"KIRAN Mental Health Helpline (24x7)", "1800-599-0019"}, // verify before release
-	{"iCall (TISS)", "9152987821"},                           // verify before release
-	{"Vandrevala Foundation (24x7)", "9999666555"},           // verify before release
-	{"AASRA (24x7)", "9820466726"},                           // verify before release
-	{"Emergency", "112"},                                     // verify before release
-}
-
 // Avatar shapes Plus members can pick (P3).
 var avatarShapes = []string{"circle", "squircle", "hexagon", "flower", "heart", "star"}
 
@@ -150,7 +134,7 @@ func (s *svc) meta(w http.ResponseWriter, _ *http.Request) error {
 		"complimentTags":  complimentTags,
 		"clubCategories":  clubCategories,
 		"presetClubRules": presetClubRules,
-		"supportServices": supportServices,
+		"supportServices": core.SupportServices,
 		// Placeholder: the named Grievance Officer (IT Rules) must be published before release.
 		"grievanceOfficer": map[string]string{
 			"name":    envOr("GRIEVANCE_OFFICER_NAME", "Grievance Officer, ShyPy"),

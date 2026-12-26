@@ -172,10 +172,22 @@ func (a *App) Route(pattern string, fn httpx.HandlerFunc) {
 	}))
 }
 
-// Admin registers a route for moderators and admins only.
+// Admin registers a staff route: moderators and admins. Moderators work the
+// queues (reports, appeals, tickets); see AdminOnly for what they cannot do.
 func (a *App) Admin(pattern string, fn httpx.HandlerFunc) {
 	a.Route(pattern, func(w http.ResponseWriter, r *http.Request) error {
 		if role := httpx.Role(r.Context()); role != "moderator" && role != "admin" {
+			return httpx.ErrForbidden
+		}
+		return fn(w, r)
+	})
+}
+
+// AdminOnly registers a route for the admin role alone: changing the word
+// list, reading the audit log and refunding purchases.
+func (a *App) AdminOnly(pattern string, fn httpx.HandlerFunc) {
+	a.Route(pattern, func(w http.ResponseWriter, r *http.Request) error {
+		if httpx.Role(r.Context()) != "admin" {
 			return httpx.ErrForbidden
 		}
 		return fn(w, r)

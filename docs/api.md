@@ -250,7 +250,7 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | POST | `/conversations` | `{userId, text}` → `Conversation` (opens the chat, or creates a message request: text only, 5/day free) |
 | POST | `/conversations/{id}/accept` · `/decline` | request actions |
 | PATCH | `/conversations/{id}` | `{pinned?, muted?}` (max 5 pinned) · DELETE = delete for me · POST `/conversations/{id}/clear` |
-| GET | `/conversations/{id}/messages?before=` | list of `Message`, newest first |
+| GET | `/conversations/{id}/messages?before=&q=` | list of `Message`, newest first. `q` (2 to 64 characters) returns only text messages containing it, across the whole conversation |
 | POST | `/conversations/{id}/messages` | `{kind, text?, uploadId?, replyTo?, stickerId?, clientId}` → `Message`. A photo still being checked → 409 `in_review` (also on club messages) |
 | DELETE | `/messages/{id}?for=me\|everyone` | everyone within 1 hour |
 | PUT | `/messages/{id}/reaction` | `{emoji\|null}` |
@@ -283,8 +283,9 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 
 ## Moderator console API (role `moderator` or `admin`; the web console is `console/`)
 
-`GET /admin/queue?priority=`, `GET /admin/cases/{id}`, `POST /admin/cases/{id}/action` `{action:"dismiss"|"warn"|"limit"|"suspend"|"ban"|"remove_content", features?, days?, templateKey, note}`,
-`GET /admin/appeals`, `POST /admin/appeals/{id}` `{decision:"upheld"|"overturned", reply}`, `GET/PUT /admin/wordlist`, `GET /admin/audit`.
+`GET /admin/queue?priority=` → `{items, nextCursor, overdue}` (`overdue` = open reports past their deadline), `GET /admin/cases/{id}`, `POST /admin/cases/{id}/action` `{action:"dismiss"|"warn"|"limit"|"suspend"|"ban"|"remove_content", features?, days?, templateKey, note}`,
+`GET /admin/appeals` → `{items:[{…, dueAt, overdue, canDecide}], nextCursor, overdue}`, `POST /admin/appeals/{id}` `{decision:"upheld"|"overturned", reply}`, `GET /admin/wordlist` → `{words, watch}` · `PUT /admin/wordlist` `{words, watch?}` → same (`words` are refused outright; a topic containing a `watch` word is posted `held` and enters the queue as a system report: dismissing it puts the topic live and tells the author, `remove_content` rejects it), `GET /admin/audit`.
+Roles: a `moderator` works the queues, appeals and tickets and can read the word list. Only an `admin` can change the word list (`PUT /admin/wordlist`), read the audit log and refund a purchase; a moderator gets 403 `forbidden` there. Every hour the server logs a warning with the number of overdue reports, appeals and grievances.
 `GET /admin/tickets?kind=grievance|contact&status=open|closed` → `{items:[{id, ticket, kind, userId, subject, text, email, status, createdAt, dueAt, overdue, reply, repliedAt}], nextCursor, overdue}` (soonest deadline first) · `POST /admin/tickets/{id}/reply` `{text}` → closes the ticket and sends the person an `account` notice (target `ticket`); 409 `ticket_closed` if already answered.
 
 ## Realtime: `GET /v1/ws?token=<accessToken>`

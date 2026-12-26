@@ -1,7 +1,7 @@
 // C8 Call history. Spec: docs/screens/C8.md. Design: design/screens/dark/C8-call-history.svg
 import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 
@@ -14,7 +14,7 @@ import { useLimit } from '@/state/auth';
 import { queryClient } from '@/state/query';
 import { toast, useUI } from '@/state/ui';
 import { useTheme } from '@/theme';
-import { Avatar, EmptyState, ErrorRetry, Icon, IconButton, ListGroup, ListRow, Screen, Sheet, SkeletonList, Text, TopBar } from '@/ui';
+import { Avatar, EmptyState, ErrorRetry, Icon, IconButton, ListGroup, ListRow, Screen, Sheet, SkeletonList, Text, TopBar, useSlow } from '@/ui';
 
 type Pages = InfiniteData<Page<Call>, string | null>;
 
@@ -47,19 +47,11 @@ export default function C8CallHistory() {
   });
   const [menu, setMenu] = useState<Call | null>(null);
   const [messageTo, setMessageTo] = useState<{ id: string; nickname: string } | null>(null);
-  const [slow, setSlow] = useState(false);
   const [opened] = useState(() => Date.now());
   const calls = (query.data?.pages.flatMap((p) => p?.items ?? []) ?? []).filter((x) => x.status === 'ended');
 
   // Skeletons give way to a retry state after 10 seconds (PRD section 2).
-  useEffect(() => {
-    if (!query.isPending) return;
-    const timer = setTimeout(() => setSlow(true), 10_000);
-    return () => {
-      clearTimeout(timer);
-      setSlow(false);
-    };
-  }, [query.isPending]);
+  const slow = useSlow(query.isPending);
 
   const length = (sec: number) => (sec < 60 ? t('history.seconds', { count: Math.max(1, Math.round(sec)) }) : t('history.minutes', { count: Math.round(sec / 60) }));
 

@@ -50,7 +50,7 @@ func Register(ctx context.Context, a *core.App) {
 	a.Route("POST /v1/gifts/send", s.on(s.sendGift))
 	a.Route("DELETE /v1/me/gifts/{giftId}", s.on(s.hideGift))
 
-	a.Admin("POST /v1/admin/refunds", s.refund)
+	a.AdminOnly("POST /v1/admin/refunds", s.refund)
 
 	a.Every(ctx, "plus-plans", planJobEvery, s.runPlanJob)
 }

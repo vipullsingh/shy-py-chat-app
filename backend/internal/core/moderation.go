@@ -24,32 +24,56 @@ var (
 // builtinBanned seeds the word list; moderators extend it at runtime (wordlist table).
 var builtinBanned = []string{"nudes", "sext", "porn", "escort", "rape", "kill yourself", "kys"}
 
+// builtinWatch seeds the watch list: words that are not always a violation but
+// that a person should look at before the text goes public (PRD H3 "held for
+// review"). Admins extend it at runtime (wordlist table, kind 'watch').
+var builtinWatch = []string{"hookup", "hook up", "sugar daddy", "sugar mommy", "send money", "paytm me", "upi id", "weed", "drugs", "suicide", "self harm"}
+
 type wordCache struct {
 	mu    sync.RWMutex
 	words []string
+	watch []string
 }
 
-var words = &wordCache{words: builtinBanned}
+var words = &wordCache{words: builtinBanned, watch: builtinWatch}
 
 // LoadWordlist refreshes the banned-word cache from the database.
 func (a *App) LoadWordlist(ctx context.Context) error {
-	rows, err := a.DB.Query(ctx, `select word from wordlist where kind='banned'`)
+	rows, err := a.DB.Query(ctx, `select word, kind from wordlist where kind in ('banned','watch')`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	list := append([]string{}, builtinBanned...)
+	list, watch := append([]string{}, builtinBanned...), append([]string{}, builtinWatch...)
 	for rows.Next() {
-		var w string
-		if err := rows.Scan(&w); err != nil {
+		var w, kind string
+		if err := rows.Scan(&w, &kind); err != nil {
 			return err
 		}
-		list = append(list, strings.ToLower(w))
+		if kind == "watch" {
+			watch = append(watch, strings.ToLower(w))
+		} else {
+			list = append(list, strings.ToLower(w))
+		}
 	}
 	words.mu.Lock()
-	words.words = list
+	words.words, words.watch = list, watch
 	words.mu.Unlock()
 	return rows.Err()
+}
+
+// NeedsReview reports whether text that passed CheckText should still be held
+// until a moderator has looked at it: it contains a word from the watch list.
+func NeedsReview(text string) bool {
+	lower := strings.ToLower(text)
+	words.mu.RLock()
+	defer words.mu.RUnlock()
+	for _, w := range words.watch {
+		if strings.Contains(lower, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // TextRule selects which checks apply to a piece of text.
@@ -111,4 +135,22 @@ func (a *App) CheckImage(_ context.Context, _ []byte, _ string) (status, reason 
 		return "ok", ""
 	}
 	return "in_review", ""
+}
+
+// SupportService is a helpline shown after a self-harm report (R1) and in the help screens.
+type SupportService struct {
+	Name  string `json:"name"`
+	Phone string `json:"phone"`
+}
+
+// SupportServices is the one list of Indian support services.
+// VERIFY BEFORE EACH RELEASE (PRD R1: "numbers checked before each release").
+// They were not verified when this list was written.
+var SupportServices = []SupportService{
+	{"Tele-MANAS (Government of India, 24x7)", "14416"},
+	{"KIRAN Mental Health Helpline (24x7)", "1800-599-0019"},
+	{"iCall (TISS)", "9152987821"},
+	{"Vandrevala Foundation (24x7)", "9999666555"},
+	{"AASRA (24x7)", "9820466726"},
+	{"Emergency", "112"},
 }

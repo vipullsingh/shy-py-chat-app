@@ -40,10 +40,15 @@ func strOf(t *testing.T, sql string, args ...any) string {
 	return s
 }
 
-func moderator(t *testing.T, name string) coretest.User {
+func moderator(t *testing.T, name string) coretest.User { return staff(t, name, "moderator") }
+
+// admin can also change the word list and read the audit log.
+func admin(t *testing.T, name string) coretest.User { return staff(t, name, "admin") }
+
+func staff(t *testing.T, name, role string) coretest.User {
 	t.Helper()
-	u := coretest.NewUser(t, name, "role='moderator'")
-	tok, err := coretest.App().IssueAccess(u.ID, "", "moderator")
+	u := coretest.NewUser(t, name, "role='"+role+"'")
+	tok, err := coretest.App().IssueAccess(u.ID, "", role)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -470,7 +475,7 @@ func TestCaseActionRestrictionAndAppeal(t *testing.T) {
 	if ap := old["appeal"].(map[string]any); ap["status"] != "overturned" || ap["reply"] == nil || ap["decidedAt"] == nil {
 		t.Fatalf("decided appeal = %v", old)
 	}
-	audit := coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/audit?action=appeal.overturned&actor="+mod2.ID, mod.Token, nil), 200).Map(t)
+	audit := coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/audit?action=appeal.overturned&actor="+mod2.ID, admin(t, "Auditor").Token, nil), 200).Map(t)
 	if len(audit["items"].([]any)) != 1 {
 		t.Fatalf("audit = %v", audit)
 	}
@@ -529,7 +534,12 @@ func TestBanEndsCallsAndDismissTellsReporter(t *testing.T) {
 }
 
 func TestWordlist(t *testing.T) {
-	mod := moderator(t, "ModWords")
+	mod := admin(t, "AdminWords")
+	// Moderators can read the list but only an admin can change it or read the audit log.
+	plain := moderator(t, "ModWords")
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/wordlist", plain.Token, nil), 200)
+	coretest.Must(t, coretest.Do(t, "PUT", "/v1/admin/wordlist", plain.Token, map[string]any{"words": []string{"zzbadword"}}), 403)
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/audit", plain.Token, nil), 403)
 	rule := core.TextRule{Min: 1, Max: 100}
 	if err := core.CheckText("that is so zzbadword", rule); err != nil {
 		t.Fatalf("not banned yet: %v", err)
@@ -646,4 +656,72 @@ func TestTicketQueueAndReply(t *testing.T) {
 	if closed, _ := numbers("/v1/admin/tickets?status=closed&limit=50"); fmt.Sprint(closed) != "[GRV-T-1]" {
 		t.Fatalf("closed = %v", closed)
 	}
+}
+
+// R3 and the report deadlines: work past its deadline is counted for staff.
+func TestOverdueCounts(t *testing.T) {
+	mod := moderator(t, "ModLate")
+	by, target := coretest.NewUser(t, "Reporter"), coretest.NewUser(t, "Reported")
+	overdue := func(path string) float64 {
+		return coretest.Must(t, coretest.Do(t, "GET", path, mod.Token, nil), 200).Map(t)["overdue"].(float64)
+	}
+	before, beforeAppeals := overdue("/v1/admin/queue"), overdue("/v1/admin/appeals")
+	id := reportID(t, report(t, by, "profile", target.ID, "scam")) // priority 3: due in 48 hours
+	if overdue("/v1/admin/queue") != before {
+		t.Fatal("a fresh report is not overdue")
+	}
+	exec(t, `update reports set created_at = now() - interval '49 hours' where id=$1`, id)
+	if overdue("/v1/admin/queue") != before+1 {
+		t.Fatal("a report past 48 hours must count as overdue")
+	}
+	rid := strOf(t, `insert into restrictions(user_id, level, rule, reason) values($1,'warning','Rule','Reason') returning id::text`, target.ID)
+	exec(t, `insert into appeals(restriction_id, user_id, body, created_at) values($1,$2,'Please look again', now() - interval '4 days')`, rid, target.ID)
+	if overdue("/v1/admin/appeals") != beforeAppeals+1 {
+		t.Fatal("an appeal past 3 days must count as overdue")
+	}
+}
+
+// H3 review path: dismissing the system report on a held topic puts it live and
+// tells the author; removing the content rejects it. Admins manage the watch list.
+func TestHeldTopicReleaseAndWatchList(t *testing.T) {
+	a := coretest.App()
+	mod, boss := moderator(t, "ModHeld"), admin(t, "AdminHeld")
+	author := coretest.NewUser(t, "HeldAuthor")
+	held := func() (topic, report string) {
+		topic = strOf(t, `insert into topics(author_id, body, language, category, expires_at, status) values($1,'Borderline words here','en','chat', now() + interval '1 day','held') returning id::text`, author.ID)
+		report = strOf(t, `insert into reports(reporter_id, target_type, target_id, target_user_id, reason, details, evidence, priority)
+			values(null,'topic',$1,$2,'other','Held by the automatic text check.','{"kind":"held_topic"}',2) returning id::text`, topic, author.ID)
+		return
+	}
+	topic, rep := held()
+	coretest.Must(t, act(t, mod, rep, map[string]any{"action": "dismiss"}), 200)
+	a.Wait()
+	if st := strOf(t, `select status from topics where id=$1`, topic); st != "active" {
+		t.Fatalf("released topic status = %s", st)
+	}
+	if n := intOf(t, `select count(*) from activity where user_id=$1 and kind='moderation' and target_type='topic' and target_id=$2`, author.ID, topic); n != 1 {
+		t.Fatalf("%d release notices", n)
+	}
+	topic, rep = held()
+	coretest.Must(t, act(t, mod, rep, map[string]any{"action": "remove_content", "templateKey": "other"}), 200)
+	if st := strOf(t, `select status from topics where id=$1`, topic); st != "rejected" {
+		t.Fatalf("rejected topic status = %s", st)
+	}
+
+	// The watch list is separate from the banned list and survives a save that does not send it.
+	if core.NeedsReview("a zzwatchword appears") {
+		t.Fatal("not on the watch list yet")
+	}
+	got := coretest.Must(t, coretest.Do(t, "PUT", "/v1/admin/wordlist", boss.Token, map[string]any{"words": []string{}, "watch": []string{" ZZwatchword "}}), 200).Map(t)
+	if w := got["watch"].([]any); len(w) != 1 || w[0] != "zzwatchword" {
+		t.Fatalf("watch = %v", got)
+	}
+	if !core.NeedsReview("a zzwatchword appears") || core.CheckText("a zzwatchword appears", core.TextRule{Min: 1, Max: 100}) != nil {
+		t.Fatal("a watch word holds text for review but does not reject it")
+	}
+	got = coretest.Must(t, coretest.Do(t, "PUT", "/v1/admin/wordlist", boss.Token, map[string]any{"words": []string{}}), 200).Map(t)
+	if w := got["watch"].([]any); len(w) != 1 {
+		t.Fatalf("watch list lost on a save without it: %v", got)
+	}
+	coretest.Must(t, coretest.Do(t, "PUT", "/v1/admin/wordlist", boss.Token, map[string]any{"words": []string{}, "watch": []string{}}), 200)
 }

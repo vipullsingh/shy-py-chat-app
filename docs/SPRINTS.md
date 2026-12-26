@@ -125,7 +125,7 @@ The PRD puts the moderator console in Release 1.
 - [ ] One-year retention rule; one verified helpline list
 - [ ] Behaviour signals: short calls, decline rate, copy-paste; coordinated reports and ratings (C7)
 - [ ] R3: appeal decision deadline enforced; K6: ban reason shown to the member with an appeal route
-- [ ] Breach and incident plan (document)
+- [x] Breach and incident plan (document): `docs/INCIDENT_PLAN.md`; names and lawyer review still open
 
 ## Sprint 5: production and Release 1 closed beta
 

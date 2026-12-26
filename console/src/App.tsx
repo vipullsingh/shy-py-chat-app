@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
-import { api, currentStaff, onSessionChange } from './api';
+import { api, currentStaff, isAdmin, onSessionChange } from './api';
 import { ErrorBox } from './ui';
 import { Appeals } from './views/Appeals';
 import { Audit } from './views/Audit';
@@ -38,7 +38,7 @@ export function App() {
         <div className="brand">
           Shy<span>Py</span> console
         </div>
-        {pages.map(([key, text]) => (
+        {pages.filter(([key]) => key !== 'audit' || isAdmin()).map(([key, text]) => (
           <a key={key} href={`#/${key}`} className={page === key || (key === 'queue' && page === 'case') ? 'nav on' : 'nav'}>
             {text}
           </a>
@@ -58,7 +58,7 @@ export function App() {
           <Tickets />
         ) : page === 'wordlist' ? (
           <Wordlist />
-        ) : page === 'audit' ? (
+        ) : page === 'audit' && isAdmin() ? (
           <Audit />
         ) : (
           <Queue />

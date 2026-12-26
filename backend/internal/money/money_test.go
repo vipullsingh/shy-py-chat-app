@@ -35,8 +35,8 @@ func balanceOf(t *testing.T, u coretest.User) int {
 
 func moderator(t *testing.T) coretest.User {
 	t.Helper()
-	u := coretest.NewUser(t, "Mod", "role='moderator'")
-	tok, err := coretest.App().IssueAccess(u.ID, "", "moderator")
+	u := coretest.NewUser(t, "Admin", "role='admin'")
+	tok, err := coretest.App().IssueAccess(u.ID, "", "admin")
 	if err != nil {
 		t.Fatal(err)
 	}

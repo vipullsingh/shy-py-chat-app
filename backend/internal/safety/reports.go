@@ -37,20 +37,6 @@ func dueAt(created time.Time, priority int) time.Time {
 	return created.Add(time.Duration(h) * time.Hour).UTC()
 }
 
-type supportService struct {
-	Name  string `json:"name"`
-	Phone string `json:"phone"`
-}
-
-// supportServices are shown after a self-harm report (R1).
-// IMPORTANT: these numbers must be verified before each release (PRD R1:
-// "Indian support services, with numbers checked before each release").
-var supportServices = []supportService{
-	{"Tele-MANAS (Govt. of India, 24x7)", "14416"},
-	{"KIRAN Mental Health Helpline (24x7)", "1800-599-0019"},
-	{"iCall (TISS)", "9152987821"},
-}
-
 type reportReq struct {
 	Target struct {
 		Type string `json:"type"`
@@ -87,7 +73,7 @@ func (s *service) postReport(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := map[string]any{"id": id}
 	if in.Reason == "self_harm" {
-		out["supportServices"] = supportServices
+		out["supportServices"] = core.SupportServices
 	}
 	return httpx.OK(w, out)
 }

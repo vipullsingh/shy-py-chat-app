@@ -3,6 +3,7 @@ package safety
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"math"
 	"net/http"
 	"sort"
@@ -103,7 +104,11 @@ func (s *service) adminQueue(w http.ResponseWriter, r *http.Request) error {
 	if len(items) > limit {
 		items, next = items[:limit], httpx.NextOffset(offset, limit, limit)
 	}
-	return httpx.OK(w, httpx.NewList(items, next))
+	late, err := s.overdue(ctx)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"items": items, "nextCursor": nullable(next), "overdue": late.Reports})
 }
 
 type caseReport struct {
@@ -273,6 +278,7 @@ type actionResult struct {
 	removed     *removedContent
 	reporters   []string
 	kick        bool
+	released    string // a held topic that this decision put live
 }
 
 // adminAction closes a case. Every restriction is a moderator's decision with
@@ -357,6 +363,17 @@ func (s *service) adminAction(w http.ResponseWriter, r *http.Request) error {
 			}
 			if reporter != nil {
 				res.reporters = append(res.reporters, *reporter)
+			}
+			// Dismissing the report on a held topic is the review passing: the topic goes live.
+			if targetType == "topic" {
+				var author string
+				err := tx.QueryRow(ctx, `update topics set status='active' where id::text=$1 and status='held' returning author_id::text`, targetID).Scan(&author)
+				if err == nil {
+					res.released, res.userID = targetID, author
+					res.lang = s.app.UserLanguage(ctx, author)
+				} else if !core.IsNoRows(err) {
+					return err
+				}
 			}
 			return s.audit(ctx, tx, mod, "case.dismiss", "report", id, auditData)
 		}
@@ -491,6 +508,13 @@ func (s *service) afterAction(ctx context.Context, res actionResult) {
 		s.app.Hub.Publish(res.removed.channel, res.removed.event, map[string]string{"id": res.removed.id, res.removed.parentKey: res.removed.parentID})
 	}
 	s.announceClosed(ctx, res.calls, res.reqs)
+	if res.released != "" {
+		topicID, author, lang := res.released, res.userID, res.lang
+		s.app.Go(func(ctx context.Context) {
+			s.app.Notify(ctx, core.Notice{UserID: author, Kind: "moderation", Target: &core.Target{Type: "topic", ID: topicID},
+				Text: pick(lang, [2]string{"Your topic passed our check and is now in the feed.", "आपका टॉपिक हमारी जाँच में पास हो गया है और अब फ़ीड में है।"})})
+		})
+	}
 	if res.restriction != nil {
 		s.app.Hub.Send(res.userID, "restriction.applied", res.restriction)
 		s.app.Track(res.userID, core.EventRestriction, nil)
@@ -522,6 +546,7 @@ type appealItem struct {
 	Text        string      `json:"text"`
 	CreatedAt   time.Time   `json:"createdAt"`
 	DueAt       time.Time   `json:"dueAt"`
+	Overdue     bool        `json:"overdue"`
 	CanDecide   bool        `json:"canDecide"` // false for the moderator who took the action
 	Restriction Restriction `json:"restriction"`
 }
@@ -543,6 +568,7 @@ func (s *service) adminAppeals(w http.ResponseWriter, r *http.Request) error {
 		a.Text = a.Restriction.Appeal.Text
 		a.CreatedAt = a.CreatedAt.UTC()
 		a.DueAt = a.CreatedAt.AddDate(0, 0, s.app.Cfg.Limits.AppealDecisionDays)
+		a.Overdue = s.app.Now().After(a.DueAt)
 		return a, err
 	})
 	if err != nil {
@@ -552,7 +578,40 @@ func (s *service) adminAppeals(w http.ResponseWriter, r *http.Request) error {
 	if len(items) > limit {
 		items, next = items[:limit], httpx.NextOffset(offset, limit, limit)
 	}
-	return httpx.OK(w, httpx.NewList(items, next))
+	late, err := s.overdue(ctx)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"items": items, "nextCursor": nullable(next), "overdue": late.Appeals})
+}
+
+// overdueCounts is how much open work has passed its deadline.
+type overdueCounts struct{ Reports, Appeals, Tickets int }
+
+// overdue counts open reports past their priority deadline (1, 12 or 48 hours),
+// pending appeals past the decision window and open grievances past their due date.
+func (s *service) overdue(ctx context.Context) (overdueCounts, error) {
+	var c overdueCounts
+	err := s.app.DB.QueryRow(ctx, `select
+		(select count(*) from reports r where r.status='open'
+			and r.created_at + make_interval(hours => case r.priority when 1 then $1::int when 2 then $2::int else $3::int end) < now()),
+		(select count(*) from appeals ap where ap.status='pending' and ap.created_at + make_interval(days => $4::int) < now()),
+		(select count(*) from tickets t where t.status='open' and t.due_at < now())`,
+		priorityHours[1], priorityHours[2], priorityHours[3], s.app.Cfg.Limits.AppealDecisionDays).Scan(&c.Reports, &c.Appeals, &c.Tickets)
+	return c, err
+}
+
+// alertOverdue is the hourly alert: it logs the counts (never any content) at
+// warning level so the on-call owner's log alert fires when a deadline is missed.
+func (s *service) alertOverdue(ctx context.Context) error {
+	c, err := s.overdue(ctx)
+	if err != nil {
+		return err
+	}
+	if c.Reports+c.Appeals+c.Tickets > 0 {
+		slog.Warn("moderation deadlines missed", "reports", c.Reports, "appeals", c.Appeals, "tickets", c.Tickets)
+	}
+	return nil
 }
 
 // adminDecideAppeal records the decision on an appeal. It must come from a
@@ -636,8 +695,8 @@ func (s *service) adminDecideAppeal(w http.ResponseWriter, r *http.Request) erro
 	return httpx.OK(w, map[string]any{"id": id, "status": in.Decision, "restriction": x})
 }
 
-func (s *service) wordlist(ctx context.Context, q core.Querier) ([]string, error) {
-	rows, err := q.Query(ctx, `select word from wordlist where kind='banned' order by word`)
+func (s *service) wordlist(ctx context.Context, q core.Querier, kind string) ([]string, error) {
+	rows, err := q.Query(ctx, `select word from wordlist where kind=$1 order by word`, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -648,29 +707,28 @@ func (s *service) wordlist(ctx context.Context, q core.Querier) ([]string, error
 	return words, err
 }
 
+// adminGetWordlist returns both lists: "words" are refused outright, "watch"
+// words hold a topic for review before it goes public.
 func (s *service) adminGetWordlist(w http.ResponseWriter, r *http.Request) error {
-	words, err := s.wordlist(r.Context(), s.app.DB)
+	words, err := s.wordlist(r.Context(), s.app.DB, "banned")
 	if err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]any{"words": words})
-}
-
-// adminPutWordlist replaces the moderators' banned-word list and reloads the cache.
-func (s *service) adminPutWordlist(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
-	var in struct {
-		Words []string `json:"words"`
-	}
-	if err := httpx.Decode(r, &in); err != nil {
+	watch, err := s.wordlist(r.Context(), s.app.DB, "watch")
+	if err != nil {
 		return err
 	}
+	return httpx.OK(w, map[string]any{"words": words, "watch": watch})
+}
+
+// cleanWords trims, lower-cases and de-duplicates a word list.
+func cleanWords(field string, in []string) ([]string, error) {
 	seen := map[string]bool{}
 	words := []string{}
-	for _, word := range in.Words {
+	for _, word := range in {
 		word = strings.ToLower(strings.TrimSpace(word))
 		if n := utf8.RuneCountInString(word); n < 2 || n > wordMaxLen {
-			return httpx.Validation("words", "Each word needs 2 to 64 characters.")
+			return nil, httpx.Validation(field, "Each word needs 2 to 64 characters.")
 		}
 		if !seen[word] {
 			seen[word] = true
@@ -678,16 +736,58 @@ func (s *service) adminPutWordlist(w http.ResponseWriter, r *http.Request) error
 		}
 	}
 	if len(words) > wordlistMax {
-		return httpx.Validation("words", "Too many words.")
+		return nil, httpx.Validation(field, "Too many words.")
 	}
-	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
+	sort.Strings(words)
+	return words, nil
+}
+
+// adminPutWordlist replaces the banned-word list, and the watch list when
+// "watch" is sent, then reloads the cache. A word in both lists is banned.
+func (s *service) adminPutWordlist(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	var in struct {
+		Words []string  `json:"words"`
+		Watch *[]string `json:"watch"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	words, err := cleanWords("words", in.Words)
+	if err != nil {
+		return err
+	}
+	var watch []string
+	if in.Watch != nil {
+		if watch, err = cleanWords("watch", *in.Watch); err != nil {
+			return err
+		}
+	}
+	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
+		data := map[string]any{"count": len(words)}
+		if in.Watch != nil {
+			data["watch"] = len(watch)
+			if _, err := tx.Exec(ctx, `delete from wordlist where kind='watch'`); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `insert into wordlist(word, kind) select w, 'watch' from unnest($1::text[]) w on conflict (word) do update set kind='watch'`, watch); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, `delete from wordlist where kind='banned'`); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `insert into wordlist(word, kind) select w, 'banned' from unnest($1::text[]) w on conflict (word) do update set kind='banned'`, words); err != nil {
 			return err
 		}
-		return s.audit(ctx, tx, httpx.UserID(ctx), "wordlist.update", "wordlist", "banned", map[string]any{"count": len(words)})
+		if in.Watch == nil {
+			var err error
+			watch, err = s.wordlist(ctx, tx, "watch")
+			if err != nil {
+				return err
+			}
+		}
+		return s.audit(ctx, tx, httpx.UserID(ctx), "wordlist.update", "wordlist", "banned", data)
 	})
 	if err != nil {
 		return err
@@ -695,8 +795,7 @@ func (s *service) adminPutWordlist(w http.ResponseWriter, r *http.Request) error
 	if err := s.app.LoadWordlist(ctx); err != nil {
 		return err
 	}
-	sort.Strings(words)
-	return httpx.OK(w, map[string]any{"words": words})
+	return httpx.OK(w, map[string]any{"words": words, "watch": watch})
 }
 
 type auditEntry struct {

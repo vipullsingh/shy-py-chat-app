@@ -1131,3 +1131,29 @@ func TestGroupedLikesNameTheOthersInTheReadersLanguage(t *testing.T) {
 		t.Fatalf("three likes in Hindi = %q", got)
 	}
 }
+
+// H3: borderline text is posted "held": the author sees it, nobody else does,
+// and it waits in the moderator queue as a system report.
+func TestBorderlineTopicIsHeldForReview(t *testing.T) {
+	cat := category()
+	author, other := coretest.NewUser(t, "Ishaan"), coretest.NewUser(t, "Tara")
+	r := coretest.Must(t, coretest.Do(t, "POST", "/v1/topics", author.Token, map[string]any{"text": "Anyone here for a casual hookup chat tonight?", "language": "en", "category": cat}), 200).Map(t)
+	id := r["id"].(string)
+	if r["status"] != "held" {
+		t.Fatalf("status = %v, want held", r["status"])
+	}
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/topics/"+id, author.Token, nil), 200)
+	wantErr(t, coretest.Do(t, "GET", "/v1/topics/"+id, other.Token, nil), 404, "not_found")
+	for _, it := range feed(t, other, "tab=new&category="+cat).Items {
+		if it.ID == id {
+			t.Fatal("a held topic must not be in the feed")
+		}
+	}
+	if n := scalar[int](t, `select count(*) from reports where target_type='topic' and target_id=$1 and reporter_id is null and status='open'`, id); n != 1 {
+		t.Fatalf("%d system reports for the held topic", n)
+	}
+	// Ordinary text is not held.
+	if tp := postTopic(t, author, "Which monsoon snack is the best one?", cat); tp.Status != "active" {
+		t.Fatalf("ordinary topic status = %s", tp.Status)
+	}
+}

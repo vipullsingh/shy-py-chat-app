@@ -14,3 +14,4 @@ export { Sheet, Dialog, type SheetProps, type DialogProps } from './overlays';
 export { Stars, RatingText } from './rating';
 export { Skeleton, SkeletonList, EmptyState, ErrorRetry, OfflineBanner, ToastHost, type EmptyStateProps } from './feedback';
 export { StubScreen } from './StubScreen';
+export { useSlow } from './useSlow';

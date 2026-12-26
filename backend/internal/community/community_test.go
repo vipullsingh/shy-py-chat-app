@@ -3,6 +3,7 @@ package community
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -763,6 +764,17 @@ func TestMessagesIdempotencyReceiptsAndDelete(t *testing.T) {
 	}
 	expect(t, send(a, obj{"kind": "text", "text": ""}), 422, "validation")
 	expect(t, send(a, obj{"kind": "photo", "uploadId": "nope"}), 422, "validation")
+	// M2 search runs on the server over the whole conversation, ignores case and matches literally.
+	found := func(q string) int {
+		return len(must(t, do(t, "GET", p+"/messages?q="+url.QueryEscape(q), a.Token, nil), 200).Map(t)["items"].([]any))
+	}
+	if found("HELL") != 1 || found("no such words") != 0 {
+		t.Fatalf("search: %d %d", found("HELL"), found("no such words"))
+	}
+	if found("hell_") != 0 || found("h%o") != 0 {
+		t.Fatal("search must match the term literally, not as a pattern")
+	}
+	expect(t, do(t, "GET", p+"/messages?q=x", a.Token, nil), 422, "validation")
 	// A voice message must say how long it is, or the length limit could be skipped by leaving it out.
 	expect(t, send(a, obj{"kind": "voice", "uploadId": "nope"}), 422, "validation")
 	expect(t, send(a, obj{"kind": "voice", "uploadId": "nope", "durationSec": 100000}), 422, "validation")

@@ -24,6 +24,8 @@ const (
 	leaderInactiveDays  = 60  // K5: offer leadership to the longest-serving admin
 	clubRuleMaxLen      = 140 // one club rule
 	roomTitleMax        = 80
+	searchMinLen        = 2  // M2: chat search term length
+	searchMaxLen        = 64 //
 	inviteMaxPerCall    = 50
 	visitorMessageCount = 20 // K2: visitors of a public club read the last 20 messages
 	previewMax          = 140

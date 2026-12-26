@@ -4,13 +4,21 @@ import { api, type Appeal } from '../api';
 import { Due, ErrorBox, label, ListFoot, useList, when } from '../ui';
 
 export function Appeals() {
-  const list = useList((cursor) => api.appeals(cursor), []);
+  const [overdue, setOverdue] = useState(0);
+  const list = useList(async (cursor) => {
+    const res = await api.appeals(cursor);
+    setOverdue(res.overdue);
+    return res;
+  }, []);
   return (
     <>
       <div className="head">
         <div>
           <h1>Appeals</h1>
-          <p className="muted">Each appeal is decided by someone other than the moderator who took the action.</p>
+          <p className="muted">
+            Each appeal is decided by someone other than the moderator who took the action.{' '}
+            {overdue > 0 ? <span className="tag danger">{overdue} overdue</span> : <span className="tag good">None overdue</span>}
+          </p>
         </div>
       </div>
       {list.items.map((a) => (
