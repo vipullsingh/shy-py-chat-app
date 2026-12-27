@@ -1,9 +1,0 @@
-expo.modules.callservice.call-service-pngs-0 D:\shypy-chat-ap\mobile\modules\call-service\android\build\generated\res\pngs\debug
-expo.modules.callservice.call-service-updated_navigation_xml-1 D:\shypy-chat-ap\mobile\modules\call-service\android\build\generated\updated_navigation_xml\debug
-expo.modules.callservice.call-service-mergeDebugResources-2 D:\shypy-chat-ap\mobile\modules\call-service\android\build\intermediates\incremental\debug\mergeDebugResources\merged.dir
-expo.modules.callservice.call-service-mergeDebugResources-3 D:\shypy-chat-ap\mobile\modules\call-service\android\build\intermediates\incremental\debug\mergeDebugResources\stripped.dir
-expo.modules.callservice.call-service-debug-4 D:\shypy-chat-ap\mobile\modules\call-service\android\build\intermediates\merged_res\debug\mergeDebugResources
-expo.modules.callservice.call-service-debug-5 D:\shypy-chat-ap\mobile\modules\call-service\android\build\intermediates\packaged_res\debug\packageDebugResources
-expo.modules.callservice.call-service-debug-6 D:\shypy-chat-ap\mobile\modules\call-service\android\src\debug\res
-expo.modules.callservice.call-service-main-7 D:\shypy-chat-ap\mobile\modules\call-service\android\src\main\res
-gradleHome-0 C:\Users\vipul\.gradle
