@@ -725,3 +725,202 @@ func TestHeldTopicReleaseAndWatchList(t *testing.T) {
 	}
 	coretest.Must(t, coretest.Do(t, "PUT", "/v1/admin/wordlist", boss.Token, map[string]any{"words": []string{}, "watch": []string{}}), 200)
 }
+
+func TestPhotoReviewQueue(t *testing.T) {
+	mod := moderator(t, "ModPhotos")
+	owner := coretest.NewUser(t, "PhotoOwner")
+	upload := func(purpose, url string) string {
+		return strOf(t, `insert into uploads(user_id, purpose, key, url, status) values($1,$2,$3,$3,'in_review') returning id::text`, owner.ID, purpose, url)
+	}
+	good, bad := upload("photo", "/media/review-good.jpg"), upload("avatar", "/media/review-bad.jpg")
+	exec(t, `insert into photos(user_id, url, status) values($1,'/media/review-good.jpg','in_review')`, owner.ID)
+	exec(t, `update users set avatar_url='/media/review-bad.jpg', avatar_status='in_review' where id=$1`, owner.ID)
+
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/photos", owner.Token, nil), 403)
+	m := coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/photos?limit=50", mod.Token, nil), 200).Map(t)
+	if m["waiting"].(float64) < 2 {
+		t.Fatalf("waiting = %v", m["waiting"])
+	}
+
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/photos/"+bad, mod.Token, map[string]any{"decision": "reject"}), 422)
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/photos/"+bad, mod.Token, map[string]any{"decision": "reject", "reason": "nudity"}), 200)
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/photos/"+bad, mod.Token, map[string]any{"decision": "approve"}), 409)
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/photos/"+good, mod.Token, map[string]any{"decision": "approve"}), 200)
+
+	if s := strOf(t, `select avatar_status from users where id=$1`, owner.ID); s != "rejected" {
+		t.Fatalf("avatar status = %s", s)
+	}
+	if s := strOf(t, `select status from photos where user_id=$1 and url='/media/review-good.jpg'`, owner.ID); s != "ok" {
+		t.Fatalf("photo status = %s", s)
+	}
+	if n := intOf(t, `select count(*) from audit_log where actor_id=$1 and action like 'photo.%'`, mod.ID); n != 2 {
+		t.Fatalf("audit rows = %d", n)
+	}
+	coretest.App().Wait()
+	if n := intOf(t, `select count(*) from activity where user_id=$1 and kind='moderation'`, owner.ID); n != 2 {
+		t.Fatalf("owner notices = %d", n)
+	}
+}
+
+func TestLegalNoticeDeadlineAndClose(t *testing.T) {
+	mod := moderator(t, "ModLegal")
+	author := coretest.NewUser(t, "LegalAuthor")
+	topic := newTopic(t, author, "A topic a court order names")
+	body := map[string]any{"reference": "ORD/2026/17", "authority": "District Court", "summary": "Remove the named post.",
+		"targetType": "topic", "targetId": topic}
+
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/legal", author.Token, body), 403)
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/legal", mod.Token, map[string]any{"reference": "x", "authority": "y"}), 422)
+	n := coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/legal", mod.Token, body), 200).Map(t)
+	id := n["id"].(string)
+	hours := coretest.App().Cfg.Limits.LegalNoticeHours
+	if got := intOf(t, `select round(extract(epoch from due_at - received_at) / 3600)::int from legal_notices where id=$1`, id); got != hours {
+		t.Fatalf("deadline = %d hours, want %d", got, hours)
+	}
+
+	// Past its deadline it counts as overdue, in the list and in the hourly alert.
+	exec(t, `update legal_notices set received_at = now() - interval '5 hours', due_at = now() - interval '2 hours' where id=$1`, id)
+	list := coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/legal", mod.Token, nil), 200).Map(t)
+	if list["overdue"].(float64) < 1 {
+		t.Fatalf("overdue = %v", list["overdue"])
+	}
+
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/legal/"+id+"/close", mod.Token, map[string]any{"actionTaken": ""}), 422)
+	done := coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/legal/"+id+"/close", mod.Token,
+		map[string]any{"actionTaken": "Post removed and the court informed.", "removeContent": true}), 200).Map(t)
+	if done["status"] != "done" {
+		t.Fatalf("status = %v", done["status"])
+	}
+	if s := strOf(t, `select status from topics where id=$1`, topic); s != "rejected" {
+		t.Fatalf("topic status = %s", s)
+	}
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/legal/"+id+"/close", mod.Token, map[string]any{"actionTaken": "Again."}), 409)
+	// The audit log names the reference, never the notice text.
+	if n := intOf(t, `select count(*) from audit_log where target_id=$1 and data::text like '%Remove the named%'`, id); n != 0 {
+		t.Fatal("notice text reached the audit log")
+	}
+}
+
+func TestClubOversight(t *testing.T) {
+	mod, adm := moderator(t, "ModClubs"), admin(t, "AdminClubs")
+	leader, reporter := coretest.NewUser(t, "ClubLeaderX"), coretest.NewUser(t, "ClubReporterX")
+	club := strOf(t, `insert into clubs(name, leader_id, member_count) values('Oversight Club', $1, 1) returning id::text`, leader.ID)
+	exec(t, `insert into club_members(club_id, user_id, role) values($1,$2,'leader')`, club, leader.ID)
+	room := strOf(t, `insert into rooms(club_id, title, started_by) values($1,'Live',$2) returning id::text`, club, leader.ID)
+	exec(t, `insert into room_people(room_id, user_id, role) values($1,$2,'speaker')`, room, leader.ID)
+	exec(t, `insert into reports(reporter_id, target_type, target_id, club_id, reason) values($1,'club',$2::text,$3::uuid,'hate')`, reporter.ID, club, club)
+
+	m := coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/clubs?q=Oversight", mod.Token, nil), 200).Map(t)
+	items := m["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["openReports"].(float64) != 1 || items[0].(map[string]any)["liveRoom"] != true {
+		t.Fatalf("clubs = %v", items)
+	}
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/clubs", leader.Token, nil), 403)
+
+	// Removing a club is for admins.
+	reason := map[string]any{"reason": "Repeated hate speech."}
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/clubs/"+club+"/remove", mod.Token, reason), 403)
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/clubs/"+club+"/remove", adm.Token, map[string]any{}), 422)
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/clubs/"+club+"/remove", adm.Token, reason), 200)
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/clubs/"+club+"/remove", adm.Token, reason), 404)
+
+	if s := strOf(t, `select status from clubs where id=$1`, club); s != "deleting" {
+		t.Fatalf("club status = %s", s)
+	}
+	if s := strOf(t, `select status from rooms where id=$1`, room); s != "ended" {
+		t.Fatalf("room status = %s", s)
+	}
+	if n := intOf(t, `select count(*) from reports where club_id=$1 and status='open'`, club); n != 0 {
+		t.Fatalf("open reports = %d", n)
+	}
+	coretest.App().Wait()
+	if n := intOf(t, `select count(*) from activity where user_id=$1 and kind='moderation'`, leader.ID); n != 1 {
+		t.Fatalf("leader notices = %d", n)
+	}
+}
+
+// Behaviour signals put a person in the queue once, with counts only (PRD §10).
+func TestBehaviourSignalsFileOneReport(t *testing.T) {
+	a := coretest.App()
+	lim := a.Cfg.Limits
+	s := &service{app: a}
+	run := func() {
+		t.Helper()
+		if err := s.detectBehaviour(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := func(u coretest.User) int {
+		return intOf(t, `select count(*) from reports where reporter_id is null and target_user_id=$1 and evidence->>'kind'='behaviour'`, u.ID)
+	}
+	peer := coretest.NewUser(t, "SignalPeer")
+
+	// Many very short calls.
+	hopper, steady := coretest.NewUser(t, "CallHopper"), coretest.NewUser(t, "SteadyCaller")
+	for range lim.SignalCallsMin {
+		exec(t, `insert into calls(user_a, user_b, room, status, connected_at, ended_at, end_reason)
+			values($1,$2,'sig','ended', now() - interval '1 hour', now() - interval '1 hour' + interval '5 seconds','hangup')`, hopper.ID, coretest.NewUser(t, "HopPeer").ID)
+		exec(t, `insert into calls(user_a, user_b, room, status, connected_at, ended_at, end_reason)
+			values($1,$2,'sig','ended', now() - interval '1 hour', now() - interval '50 minutes','hangup')`, steady.ID, peer.ID)
+	}
+	// The same message pasted into many chats.
+	paster := coretest.NewUser(t, "CopyPaster")
+	for range lim.SignalPastedChats {
+		conv := strOf(t, `insert into conversations(user_a, user_b, requested_by, status) values(least($1::uuid,$2::uuid), greatest($1::uuid,$2::uuid), $1::uuid, 'active') returning id::text`,
+			paster.ID, coretest.NewUser(t, "PasteTarget").ID)
+		exec(t, `insert into messages(conversation_id, sender_id, body) values($1,$2,'Join my channel for daily tips and offers')`, conv, paster.ID)
+	}
+
+	run()
+	run() // a second run does not file again
+	if open(hopper) != 1 || open(paster) != 1 {
+		t.Fatalf("reports: hopper %d, paster %d", open(hopper), open(paster))
+	}
+	if open(steady) != 0 || open(peer) != 0 {
+		t.Fatalf("ordinary callers were flagged: %d %d", open(steady), open(peer))
+	}
+	// Counts only: the pasted text is not in the report.
+	if n := intOf(t, `select count(*) from reports where target_user_id=$1 and (details like '%channel%' or evidence::text like '%channel%')`, paster.ID); n != 0 {
+		t.Fatal("message text reached the report")
+	}
+	// Nobody is restricted by the job.
+	if n := intOf(t, `select count(*) from restrictions where user_id = any($1::uuid[])`, []string{hopper.ID, paster.ID}); n != 0 {
+		t.Fatalf("restrictions = %d", n)
+	}
+}
+
+// An admin can store a different limit; it waits for a restart and is audited.
+func TestAdminStoresLimits(t *testing.T) {
+	mod, adm := moderator(t, "ModLimits"), admin(t, "AdminLimits")
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/limits", mod.Token, nil), 403)
+	find := func(m map[string]any, key string) map[string]any {
+		for _, it := range m["items"].([]any) {
+			if it.(map[string]any)["key"] == key {
+				return it.(map[string]any)
+			}
+		}
+		t.Fatalf("limit %s not listed", key)
+		return nil
+	}
+	before := find(coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/limits", adm.Token, nil), 200).Map(t), "favesMax")
+	if before["stored"] != nil || before["pending"] != false {
+		t.Fatalf("before = %v", before)
+	}
+	put := func(body map[string]any, status int) map[string]any {
+		return coretest.Must(t, coretest.Do(t, "PUT", "/v1/admin/limits", adm.Token, map[string]any{"limits": body}), status).Map(t)
+	}
+	put(map[string]any{"noSuchLimit": 3}, 422)
+	put(map[string]any{"favesMax": -1}, 422)
+	put(map[string]any{"favesMax": 2.5}, 422)
+	after := find(put(map[string]any{"favesMax": before["value"].(float64) + 1}, 200), "favesMax")
+	if after["pending"] != true || after["value"] != before["value"] || after["stored"] != before["value"].(float64)+1 {
+		t.Fatalf("after = %v", after)
+	}
+	if n := intOf(t, `select count(*) from audit_log where actor_id=$1 and action='limits.set'`, adm.ID); n != 1 {
+		t.Fatalf("audit rows = %d", n)
+	}
+	// Clearing it removes the pending change.
+	if cleared := find(put(map[string]any{"favesMax": nil}, 200), "favesMax"); cleared["stored"] != nil || cleared["pending"] != false {
+		t.Fatalf("cleared = %v", cleared)
+	}
+}

@@ -65,6 +65,10 @@ func run() error {
 	}
 	defer pool.Close()
 
+	// Limits an admin changed from the console apply from this start on.
+	if err := core.ApplyStoredLimits(ctx, pool, &cfg); err != nil {
+		return err
+	}
 	app := core.New(cfg, pool)
 	if err := app.LoadWordlist(ctx); err != nil {
 		return err

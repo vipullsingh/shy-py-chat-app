@@ -44,39 +44,40 @@ No outside dependency. Every task needs a test.
 Privacy and safety
 - [x] P2: enforce private profiles on the server (profile, user topics, user clubs endpoints)
 - [x] M2/K2: do not deliver photos that are "in review"
-- [ ] K4: a moderator mute cannot be undone by the muted speaker
+- [x] K4: a moderator mute cannot be undone by the muted speaker
 - [x] R1: reason key `spam` to `scam` in the app fallback and both string files
 - [x] R1: chat-list report sends a valid target; add Block to the chat request card (M1)
-- [ ] R1: add report entry points for photo and gift note
+- [x] R1: add report entry points for photo and gift note
 - [x] O4: after an under-18 result, sign-in shows "ShyPy is for adults", not "Couldn't send the code"
-- [ ] M3: all moderation notices stay until opened
+- [x] M3: all moderation notices stay until opened
 - [x] P9: account deletion requires a fresh sign-in on the server
 
 Coins
-- [ ] Idempotency key required on gift and promote
-- [ ] H5: automatic refund when a promotion is not delivered
+- [x] Idempotency key required on gift and promote
+- [x] H5: automatic refund when a promotion is not delivered
 - [ ] S1: Restore purchases sends real receipts (finished in sprint 7)
 
 Behaviour bugs
 - [x] H3: Wake me up, app sends `source: "wake"` so the author is rung
-- [ ] H3: a topic can be held for review (backend never sets `held`)
+- [x] H3: a topic can be held for review (backend never sets `held`)
 - [x] H7: app sends `presence.focus` so users waiting on the Carousel stay available
-- [ ] H7: empty state offers "widen filters"
-- [ ] H1: new-topics count respects the active tab and filters; H2: count uses the current tab
-- [ ] O3: resend cooldown shows its own message, not "Too many wrong codes"
-- [ ] C2: requester is told "busy" when another request is accepted
-- [ ] C4: in-call chat carries over when both become contacts
-- [ ] M2, K2: server enforces voice note length even when the app omits the duration
-- [ ] M3: grouped likes show the count; every notice has a target
-- [ ] P6: archived and cleared chats list
-- [ ] C8, M1: swipe actions
+- [ ] H7: empty state offers "widen filters" (issue 039: needs an owner decision, the Carousel has no filters)
+- [x] H1: new-topics count respects the active tab and filters; H2: count uses the current tab
+- [x] O3: resend cooldown shows its own message, not "Too many wrong codes"
+- [x] C2: requester is told "busy" when another request is accepted
+- [x] C4: in-call chat carries over when both become contacts
+- [x] M2, K2: server enforces voice note length even when the app omits the duration
+- [x] M3: grouped likes show the count; every notice has a target
+- [x] P6: archived and cleared chats list
+- [x] C8, M1: swipe actions
 
 Rules
-- [ ] Move literals into `backend/internal/config` (clubs, search, gifts, wish list, report window) and read them
+- [x] Move literals into `backend/internal/config` (clubs, search, gifts, wish list, report window) and read them
       in the app; fix the 80 / 60 room title mismatch
-- [ ] Server-written text in Hindi: activity, notifications, game cards, interests, states, consents, presets
+- [x] Server-written text in Hindi: activity, notifications, game cards, interests, states, consents, presets; the app
+      has its own Hindi text for server error codes
 - [x] Production refuses to start with dev defaults for `JWT_SECRET`, LiveKit keys or CORS
-- [ ] One shared slow-loading hook in `mobile/src/ui`, used on every screen
+- [x] One shared slow-loading hook in `mobile/src/ui`, used on every screen
 - [x] CI workflow: `go vet`, `go test`, `tsc`, lint, `npm run e2e`
 
 ## Sprint 2: real calls on real phones
@@ -84,11 +85,13 @@ Rules
 - [ ] `eas.json`; Android and iOS development builds installed on test phones
 - [ ] LiveKit server running; first real two-phone voice call (C3, C4)
 - [x] Backend closes the LiveKit room when a call ends: hang-up, block, moderation (C4)
-- [ ] Backend revokes publish on mute or demotion and ejects on removal in live rooms (K4)
-- [ ] LiveKit webhooks as the source of call liveness, alongside the app WebSocket
+- [x] Backend revokes publish on mute or demotion and ejects on removal in live rooms (K4); written, not yet run
+      against a LiveKit server (issue 012)
+- [x] LiveKit webhooks as the source of call liveness, alongside the app WebSocket; written, LiveKit must be set to
+      send them (issue 015)
 - [ ] Android foreground service; audio continues with the screen locked on both platforms
 - [ ] C4: on hold during a phone call; Wi-Fi to mobile data handover without a drop
-- [ ] K4: minimised live room bar, like the mini call bar
+- [x] K4: minimised live room bar, like the mini call bar; not yet tried on a device
 - [ ] Device pass over all 47 screens: gestures, permission prompts, keyboard, back button
 - [ ] Hindi and 200% text pass; screen-reader pass; fix hard-coded English labels
 - [ ] Record results per screen in STATUS.md
@@ -98,11 +101,12 @@ Rules
 - [x] O3: production must fail, not log, when no code sender is configured; email sender if email codes are kept
 - [ ] O2: hide phone sign-in while SMS is deferred
 - [ ] O2: Google and Apple sign-in SDKs; cancelled sign-in returns without an error
-- [ ] App registers the device and push token (`POST /devices`); FCM and APNs sender behind `core.App.Push`
+- [x] App registers the device and push token (`POST /devices`)
+- [ ] FCM and APNs sender behind `core.App.Push` (issue 021)
 - [ ] C3: CallKit and Android telecom incoming-call screen for calls between Faves
-- [ ] C2: first request pushed, the rest grouped
+- [x] C2: first request pushed, the rest grouped
 - [ ] P8: Wake me up rings during quiet hours; other pushes do not
-- [ ] P9: active devices show model and platform; change sign-in methods
+- [x] P9: active devices show model and platform; add and remove sign-in methods (phone and email by code)
 - [ ] Ban evasion check works once push tokens arrive
 - [ ] Universal and app links for shared topics and profiles (H1, H4, P1, P2)
 - [ ] O1, O2, O5: real store, Terms, Privacy and guidelines URLs
@@ -112,18 +116,23 @@ Rules
 The PRD puts the moderator console in Release 1.
 
 - [x] Moderator web console: queue, case view with blurred evidence, actions, appeals, word list, audit log
-- [ ] Host the console behind staff-only access; add a court-order (legal notice) queue
-- [ ] Separate moderator and admin permissions
-- [ ] Image moderation provider behind `CheckImage`; photo review queue with approve and reject plus reason (O6, P3)
-- [ ] Text safety beyond the 7-word list; Hindi coverage
+- [ ] Host the console behind staff-only access (issue 024)
+- [x] Court-order (legal notice) queue in the API and the console
+- [x] Separate moderator and admin permissions
+- [ ] Image moderation provider behind `CheckImage` (issue 025)
+- [x] Photo review queue with approve and reject plus reason (O6, P3)
+- [x] Text safety beyond the 7-word list; Hindi coverage (whole-word lists in English, Hindi and Hindi in Latin
+      letters; a native speaker should review them)
 - [x] Grievance tickets: staff queue (API), 7-day timer, reply to the user
 - [x] Ticket view in the console
 - [ ] Grievance Officer: real details
-- [ ] Court-order queue with the 3-hour deadline; overdue alerts for all deadlines
+- [x] Court-order queue with the 3-hour deadline; overdue alerts for all deadlines
 - [ ] O4: platform age signal; extra verification when signals disagree or a user is reported as underage
 - [x] P9: data export produces a downloadable archive
-- [ ] One-year retention rule; one verified helpline list
-- [ ] Behaviour signals: short calls, decline rate, copy-paste; coordinated reports and ratings (C7)
+- [x] One-year retention rule (registration details kept apart for `retentionDays`, then purged; a lawyer should
+      confirm what must be kept)
+- [ ] Verify the helpline list (issue 071)
+- [x] Behaviour signals: short calls, decline rate, copy-paste; coordinated reports and ratings (C7)
 - [ ] R3: appeal decision deadline enforced; K6: ban reason shown to the member with an appeal route
 - [x] Breach and incident plan (document): `docs/INCIDENT_PLAN.md`; names and lawyer review still open
 
@@ -131,9 +140,11 @@ The PRD puts the moderator console in Release 1.
 
 - [ ] Dockerfile; deploy API, PostgreSQL and LiveKit in an Indian region, with the database and its backups
       encrypted at rest (this covers birth dates; owner decision 2026-12-26)
-- [ ] Object storage and CDN behind an upload interface (replaces local disk)
+- [ ] Object storage and CDN behind an upload interface: the interface and an S3-compatible store are built
+      (`STORAGE=s3`); a real bucket and CDN are not set up (issue 031)
 - [x] Health check includes the database; general per-IP and per-user rate limiter
-- [ ] Remote config that changes limits and prices without a deploy
+- [ ] Remote config that changes limits and prices without a deploy: limits can be stored from the console or set
+      with `LIMITS_JSON` and apply at the next restart; live reload and prices are open (issue 074)
 - [x] Analytics pipeline honouring the analytics consent; emit the PRD event list, no message or topic text
 - [ ] Crash reporting; measure the PRD performance targets; load test accept and call setup
 - [ ] Emulator and modified-app checks
@@ -145,20 +156,23 @@ The PRD puts the moderator console in Release 1.
 ## Sprint 6: Release 2, Clubs
 
 - [x] `FEATURE_CLUBS` enforced on the server
-- [ ] K1: ranking uses the recent moderation record; "Full" shown before a join attempt
-- [ ] K2: gift button in the club composer, gift tied to the club
-- [ ] K5: inactive leader, leadership is offered and accepted, not transferred automatically
-- [ ] Club oversight in the moderator console
-- [ ] e2e for clubs, club chat and rooms; device test of a room with several speakers
+- [x] K1: ranking uses the recent moderation record; "Full" shown before a join attempt
+- [x] K2: gift button in the club composer, gift tied to the club
+- [x] K5: inactive leader, leadership is offered and accepted, not transferred automatically
+- [x] Club oversight in the moderator console
+- [x] e2e for clubs, club chat and rooms
+- [ ] Device test of a room with several speakers (issue 088)
 
 ## Sprint 7: Release 3, Plus, coins and gifts
 
 - [ ] Store billing SDK in the app; App Store and Google Play verifiers behind `StoreVerifier`
 - [ ] S1: prices from the store in local currency; working Restore purchases
 - [ ] S1, S2: pending and cancelled purchase states
-- [ ] S2: store refund notifications reverse the ledger entry (append-only)
-- [ ] S3: scam threshold and grace days from config
-- [ ] e2e for Plus, purchase, refund and promote; sandbox purchases on both stores
+- [ ] S2: store refund notifications reverse the ledger entry (append-only): the webhook and the reversal are built;
+      reading real store notices waits for the store verifiers (issue 094)
+- [x] S3: scam threshold and grace days from config
+- [x] e2e for Plus, purchase and promote (refund is covered by the Go tests)
+- [ ] Sandbox purchases on both stores
 
 ## Sprint 8: Release 4, Video (deferred)
 

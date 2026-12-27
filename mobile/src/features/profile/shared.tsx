@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
 import { ApiError } from '@/api/client';
+import { serverMessage } from '@/api/serverMessage';
 import { metaApi, type Meta } from '@/api/meta';
 import type { Lang, Me } from '@/api/models';
 import { profileApi } from '@/api/profile';
@@ -114,7 +115,7 @@ export function explain(e: unknown): string {
     case 'unauthorized':
       return i18n.t('common:error.sessionExpired');
     default:
-      return e.message || i18n.t('common:error.generic');
+      return serverMessage(e);
   }
 }
 

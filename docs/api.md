@@ -88,9 +88,9 @@ type CallJoin = { call: Call; media: { url: string; token: string; room: string 
 
 type ClubBrief = { id: string; name: string; description: string; coverUrl: string | null; language: string; category: string;
   access: "public" | "request" | "private"; memberCount: number; live: { roomId: string; title: string; listeners: number } | null;
-  myRole: "leader" | "admin" | "member" | null; myStatus: "member" | "requested" | "banned" | null; muted: boolean };
+  myRole: "leader" | "admin" | "member" | null; myStatus: "member" | "requested" | "banned" | null; muted: boolean; full: boolean };
 type Club = ClubBrief & { rules: string[]; leaders: UserBrief[]; roomStarters: "members" | "admins" | "leader";
-  slowModeSec: number; roomsPaused: boolean; full: boolean };
+  slowModeSec: number; roomsPaused: boolean; banReason?: string; leadershipOffered?: boolean };   // banReason: only for a viewer banned from this club. leadershipOffered: this viewer is asked to lead (K5)
 type ClubMessage = { id: string; clubId: string; author: UserBrief | null; kind: "text" | "photo" | "voice" | "sticker" | "gift" | "system";
   text: string | null; mediaUrl: string | null; durationSec: number | null; replyTo: string | null;
   reactions: { emoji: string; count: number; mine: boolean }[]; hidden: boolean; createdAt: string };
@@ -98,7 +98,7 @@ type Member = { user: UserBrief; role: "leader" | "admin" | "member"; joinedAt: 
 
 type Room = { id: string; clubId: string; clubName: string; title: string; status: "live" | "ending" | "ended"; endsAt: string | null;
   speakers: RoomPerson[]; listeners: RoomPerson[]; listenerCount: number; me: RoomPerson | null };
-type RoomPerson = { user: UserBrief; role: "speaker" | "listener"; moderator: boolean; muted: boolean; handRaised: boolean; invited: boolean };
+type RoomPerson = { user: UserBrief; role: "speaker" | "listener"; moderator: boolean; muted: boolean; mutedByModerator: boolean; handRaised: boolean; invited: boolean };
 
 type Conversation = { id: string; peer: UserBrief | null; lastMessage: Message | null; unread: number; pinned: boolean; muted: boolean;
   status: "active" | "request" | "blocked" | "unavailable"; requestFromMe: boolean; canRing: boolean; updatedAt: string };
@@ -107,7 +107,7 @@ type Message = { id: string; conversationId: string; fromMe: boolean; kind: "tex
   reactions: { emoji: string; mine: boolean }[]; status: "sent" | "delivered" | "read" | "deleted"; createdAt: string };
 
 type Activity = { id: string; kind: "comment" | "reply" | "like" | "fave" | "gift" | "club_invite" | "club_role" | "room_live" | "moderation" | "report_update" | "account";
-  actors: UserBrief[]; actorCount: number; text: string; target: { type: "topic" | "user" | "club" | "room" | "restriction" | "coins" | "export" | "ticket" | "rules" | "clubs"; id: string } | null;
+  actors: UserBrief[]; actorCount: number; text: string; target: { type: "topic" | "user" | "club" | "room" | "restriction" | "coins" | "export" | "ticket" | "rules" | "clubs" | "gift" | "account"; id: string } | null;   // "gift": a received gift that has a note; "account": the Account screen
   read: boolean; sticky: boolean; createdAt: string };
 
 type Gift = { id: string; name: string; category: string; coins: number; art: string; color: string };   // art = icon name
@@ -123,7 +123,7 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | Method | Path | Body → Result |
 | --- | --- | --- |
 | GET | `/health` | → `{ok:true}` |
-| GET | `/meta` | → `{minVersion:{ios,android}, languages:[{code,name,nativeName}], states:[string], categories:[{key,name}], interestGroups:[{name,items:[string]}], starterPrompts:[{key,name}], illustrations:[string], reportReasons:[{key,name}], complimentTags:[{key,name}], clubCategories:[{key,name}], presetClubRules:[string], supportServices:[{name,phone}], grievanceOfficer:{name,email,address}}` |
+| GET | `/meta` | → `{minVersion:{ios,android}, languages:[{code,name,nativeName}], states:[string], categories:[{key,name}], interestGroups:[{name,items:[string]}], starterPrompts:[{key,name}], illustrations:[string], reportReasons:[{key,name}], complimentTags:[{key,name}], clubCategories:[{key,name}], presetClubRules:[string], supportServices:[{name,phone}], grievanceOfficer:{name,email,address}, hi:{states, interests, interestGroups, categories, starterPrompts, clubCategories, complimentTags, presetClubRules}}`. Each `hi` entry maps the English name (or the key, for `{key,name}` lists) to its Hindi name; the stored value stays the English name or key |
 | POST | `/auth/otp/start` | `{channel:"phone"\|"email", phone?, email?}` → `{requestId, resendAfter:30, expiresIn:600, devCode?}`. Errors: `unsupported_country`, `resend_too_soon` (details.retryAt), `too_many_attempts` (locked after wrong codes, details.retryAt) |
 | POST | `/auth/otp/verify` | `{requestId, code}` → `{accessToken, refreshToken, isNew, onboardingStep}`. Errors: `wrong_code` (details.attemptsLeft), `expired_code`, `too_many_attempts` |
 | POST | `/auth/oauth` | `{provider:"google"\|"apple", idToken}` → same as verify |
@@ -131,7 +131,7 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | POST | `/auth/logout` | → 204 |
 | GET | `/bootstrap` | → `{me: Me\|null, onboardingStep:"age"\|"rules"\|"profile"\|"interests"\|"permissions"\|"done", config: Config, restriction: Restriction\|null, rulesVersion: string, badges:{home:boolean, clubs:boolean, chats:number, profile:boolean}}` |
 
-`Config` = `{limits:{…numbers}, promote:[{hours,coins}], plusPlans:[{productId,months,inr}], coinPacks:[{productId,coins,inr}], features:{clubs,money,video,games,limits}}`.
+`Config` = `{limits:{…numbers}, promote:[{hours,coins}], plusPlans:[{productId,months,inr}], coinPacks:[{productId,coins,inr}], spendLimits:[number], features:{clubs,money,video,games,limits}}`.
 
 ## Onboarding (O4–O8)
 
@@ -166,8 +166,10 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | GET / PATCH | `/settings/privacy` | `{whoCanTalk:"everyone"\|"faves"\|"none", whoCanMessage:"everyone"\|"called"\|"none", whoCanRing:"faves"\|"none", topicStates:{mode:"all"\|"include"\|"exclude", states:[string]}, showOnline, showAge, showGender, showCallCount, readReceipts, appearInSearch, privateBrowsing}` |
 | GET / PATCH | `/settings/notifications` | `{talkRequests, messages, messageRequests, comments, favesTopic, favesAvailable, clubRooms, clubMentions, gifts, offers, quietHours:{enabled, start:"23:00", end:"07:00", tz}}` |
 | GET / PATCH | `/settings/app` | `{language:"en"\|"hi", theme:"system"\|"light"\|"dark", noiseSuppression, useLessData}` |
-| POST | `/devices` | `{platform, pushToken, model, appVersion}` → `{deviceId}` |
+| POST | `/devices` | `{platform, pushToken, model, appVersion}` → `{deviceId}`. Push data carries `kind`; talk-request pushes also carry `collapseKey:"talk_requests"` and either `requestId` (the first waiting request) or `count` (grouped follow-ups that replace it) |
 | GET | `/account` | → `{methods:[{kind:"phone"\|"email"\|"google"\|"apple", label, verified}], devices:[{id, model, platform, lastSeenAt, current}], deletion:{scheduledFor}\|null}` |
+| POST | `/account/methods` | `{requestId, code}` (a code from `/auth/otp/start` sent to the new phone or email) or `{provider:"google"\|"apple", idToken}` → same as `GET /account`. Adds the method, or replaces the one of the same kind. Needs a session signed in within `limits.reauthMinutes`, else 403 `reauth_required`. Errors: `wrong_code`, `expired_code`, `too_many_attempts`, `invalid_token`, 409 `method_in_use` (belongs to another account). Sends an `account` notice (target `account`) |
+| DELETE | `/account/methods/{kind}` | → same as `GET /account`. 409 `last_method` when it is the only one; 404 when not set; 403 `reauth_required` as above. Sends an `account` notice |
 | DELETE | `/account/devices/{id}` | log a device out → 204 |
 | POST | `/account/export` | → `{status:"queued"\|"ready", ticket, downloadUrl?, expiresAt?}`. Builds a zip of the person's own data in the background and sends an `account` Activity notice (target `export`) when ready; asking again returns the same archive. `downloadUrl` (`GET /exports/{key}`, no sign-in, unguessable) works for `limits.exportDays` days |
 | POST | `/account/break` | take a break (hide + mute until next sign-in) → 204 |
@@ -191,7 +193,7 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | POST | `/topics/{id}/hide` | → 204 |
 | GET | `/topics/{id}/comments` | list of top-level `Comment` with `replies` |
 | POST | `/topics/{id}/comments` | `{text, parentId?}` → `Comment` · DELETE `/comments/{id}` (author of comment or topic) · PUT/DELETE `/comments/{id}/like` |
-| POST | `/topics/{id}/promote` | `{hours, design}` + Idempotency-Key → `{topic, balance}` |
+| POST | `/topics/{id}/promote` | `{hours, design}` + Idempotency-Key (required, else 422 `validation`) → `{topic, balance}`. When a promotion ends without the topic having been served in a promoted feed slot, and the topic was not taken down, the coins come back as `promo_refund` ledger entries with an `account` notice (target `coins`) |
 | GET | `/search?q=&type=topics\|people\|clubs` | list of `Topic` \| `UserBrief` \| `ClubBrief` · GET `/search/suggest` → `{recent:[string], trending:[string]}` |
 | GET | `/carousel` | → `{cards:[UserProfile & {topic: {id,text}\|null}], remainingCards:number\|null, remainingRequests:number\|null, resetsAt}`. Needs `availableToTalk` → 409 `switch_off` |
 | POST | `/carousel/skip` | `{userId}` → 204 · POST `/carousel/undo` → `{card}` (Plus) |
@@ -210,11 +212,11 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | POST | `/calls/{id}/end` | `{reason?:"hangup"\|"failed"\|"report"}` → `Call` |
 | POST | `/calls/{id}/video` | `{action:"request"\|"accept"\|"decline"\|"off"}` → 204 (needs ≥ 2 min voice or existing contact) |
 | POST | `/calls/{id}/game` | `{action:"invite"\|"accept"\|"decline"\|"next"\|"skip"\|"end", game?}` → `{game: GameState\|null}` |
-| POST | `/calls/{id}/chat` | `{text}` → 204 (in-call text, not stored after the call) |
+| POST | `/calls/{id}/chat` | `{text}` → 204 (in-call text; dropped when the call ends unless the two are chat contacts by then, see `call.chat.kept`) |
 | POST | `/calls/{id}/rate` | `{stars:1..5, tags:[string]}` → 204 (only calls > 60 s) |
 | GET | `/calls` | history, last 100 · DELETE `/calls/{id}` removes from my history |
 
-`GameState = {game:"questions"|"truths"|"rather"|"guess", status:"invited"|"active", invitedBy, card:{index, text, options?}, turnUserId}`.
+`GameState = {game:"questions"|"truths"|"rather"|"guess", status:"invited"|"active", invitedBy, card:{index, text, textHi, options?, optionsHi?}, turnUserId}`. Each phone shows the card in its own language.
 
 ## Clubs and rooms (K1–K6)
 
@@ -233,23 +235,24 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | PATCH | `/clubs/{id}/members/{userId}` | `{role?:"admin"\|"member", muteFor?:"1h"\|"1d"\|"7d"\|null}` · DELETE = ban `{reason}` |
 | GET | `/clubs/{id}/bans` · DELETE `/clubs/{id}/bans/{userId}` | |
 | POST | `/clubs/{id}/transfer` | `{toUserId}` |
+| POST | `/clubs/{id}/leadership-offer` | `{accept: boolean}` → `Club`. Only for the admin with `leadershipOffered` (the leader has been inactive for `limits.leaderInactiveDays`). Accepting makes them leader; declining, or no answer in `limits.leaderOfferDays` days, passes the offer to the next longest-serving admin. 409 `no_offer` when there is none or the leader is active again |
 | POST | `/clubs/{id}/invite` | `{userIds:[…]}` |
 | GET | `/clubs/{id}/reports` | list of `{id, target:{type,id,preview}, reason, count, lastAt}` |
-| POST | `/clubs/{id}/reports/{rid}` | `{action:"dismiss"\|"delete"\|"mute_1h"\|"mute_1d"\|"mute_7d"\|"ban"}` |
+| POST | `/clubs/{id}/reports/{rid}` | `{action:"dismiss"\|"delete"\|"mute_1h"\|"mute_1d"\|"mute_7d"\|"ban", reason?}`. `reason` is what a banned member is told; without it the reason names what the report was about |
 | POST | `/clubs/{id}/rooms` | `{title}` → `{room: Room, media}` |
 | GET | `/rooms/{id}` | → `Room` · POST `/rooms/{id}/join` → `{room, media}` (listeners join muted; removed people get `removed`) |
 | POST | `/rooms/{id}/leave` | → 204 (last moderator leaving starts the 2-minute countdown) |
-| POST | `/rooms/{id}/action` | `{action, userId?}` → `Room`. Self: `raise_hand`, `lower_hand`, `mute`, `unmute`, `to_listener`, `accept_invite`. Moderator: `accept_hand`, `reject_hand`, `invite`, `mute_user`, `move_to_listeners`, `remove`, `make_moderator`, `remove_moderator`, `end` |
+| POST | `/rooms/{id}/action` | `{action, userId?}` → `Room`. Self: `raise_hand`, `lower_hand`, `mute`, `unmute`, `to_listener`, `accept_invite`. Moderator: `accept_hand`, `reject_hand`, `invite`, `mute_user`, `unmute_user`, `move_to_listeners`, `remove`, `make_moderator`, `remove_moderator`, `end`. After `mute_user` the speaker's own `unmute` is 409 `muted_by_moderator` until a moderator sends `unmute_user` (which lifts the mute but does not turn the microphone on). `mute_user`, `move_to_listeners`, `to_listener` and `remove` also revoke publishing or disconnect the person on the media server |
 | POST | `/rooms/{id}/chat` `{text}` · `/rooms/{id}/react` `{emoji}` | → 204 |
 
 ## Chats and activity (M1–M3)
 
 | Method | Path | Body → Result |
 | --- | --- | --- |
-| GET | `/conversations?tab=chats\|requests&q=` | list of `Conversation` |
+| GET | `/conversations?tab=chats\|requests\|removed&q=` | list of `Conversation`. `removed` = chats the caller deleted for themselves, newest removal first |
 | POST | `/conversations` | `{userId, text}` → `Conversation` (opens the chat, or creates a message request: text only, 5/day free) |
 | POST | `/conversations/{id}/accept` · `/decline` | request actions |
-| PATCH | `/conversations/{id}` | `{pinned?, muted?}` (max 5 pinned) · DELETE = delete for me · POST `/conversations/{id}/clear` |
+| PATCH | `/conversations/{id}` | `{pinned?, muted?}` (max 5 pinned) · DELETE = delete for me · POST `/conversations/{id}/clear` · POST `/conversations/{id}/restore` → `Conversation` (back in the chats list; cleared messages stay cleared) |
 | GET | `/conversations/{id}/messages?before=&q=` | list of `Message`, newest first. `q` (2 to 64 characters) returns only text messages containing it, across the whole conversation |
 | POST | `/conversations/{id}/messages` | `{kind, text?, uploadId?, replyTo?, stickerId?, clientId}` → `Message`. A photo still being checked → 409 `in_review` (also on club messages) |
 | DELETE | `/messages/{id}?for=me\|everyone` | everyone within 1 hour |
@@ -268,7 +271,8 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | POST | `/coins/verify` | `{platform, productId, receipt}` + Idempotency-Key → `{balance}` |
 | GET | `/coins/history` | list of `CoinEntry` · PUT `/coins/limit` `{monthlyLimit: number\|null}` |
 | GET | `/gifts?for=userId` | → `{gifts: Gift[], wishlist:[giftId], balance, receiverAccepts:boolean}` |
-| POST | `/gifts/send` | `{toUserId, giftId, note?, context:{type:"call"\|"room"\|"chat"\|"topic"\|"profile", id}, confirmLarge?}` + Idempotency-Key → `{balance}`. Errors: `insufficient_coins`, `gifts_off`, `confirm_required` (> 500 coins), `spending_paused`, `limit_reached` |
+| POST | `/gifts/send` | `{toUserId, giftId, note?, context:{type:"call"\|"room"\|"chat"\|"topic"\|"profile"\|"club", id}, confirmLarge?}` + Idempotency-Key → `{balance}`. The Idempotency-Key header is required (422 `validation` without it). A `club` gift needs both people to be members of that club, and adds a `gift` message to the club chat (text `<gift> → <receiver>`, author = sender; the note is not shown to the club). Errors: `insufficient_coins`, `gifts_off`, `confirm_required` (> 500 coins), `spending_paused`, `limit_reached` |
+| GET | `/gifts/received/{id}` | → `{id, giftId, from: UserBrief\|null, note, createdAt}`: one gift the caller received (404 for anyone else). `id` is the id to report as `gift_note` |
 | DELETE | `/me/gifts/{giftId}` | hide a received gift |
 
 `platform:"dev"` is accepted only when the server runs with `ENV=dev` and grants the product without a store receipt.
@@ -287,6 +291,10 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 `GET /admin/appeals` → `{items:[{…, dueAt, overdue, canDecide}], nextCursor, overdue}`, `POST /admin/appeals/{id}` `{decision:"upheld"|"overturned", reply}`, `GET /admin/wordlist` → `{words, watch}` · `PUT /admin/wordlist` `{words, watch?}` → same (`words` are refused outright; a topic containing a `watch` word is posted `held` and enters the queue as a system report: dismissing it puts the topic live and tells the author, `remove_content` rejects it), `GET /admin/audit`.
 Roles: a `moderator` works the queues, appeals and tickets and can read the word list. Only an `admin` can change the word list (`PUT /admin/wordlist`), read the audit log and refund a purchase; a moderator gets 403 `forbidden` there. Every hour the server logs a warning with the number of overdue reports, appeals and grievances.
 `GET /admin/tickets?kind=grievance|contact&status=open|closed` → `{items:[{id, ticket, kind, userId, subject, text, email, status, createdAt, dueAt, overdue, reply, repliedAt}], nextCursor, overdue}` (soonest deadline first) · `POST /admin/tickets/{id}/reply` `{text}` → closes the ticket and sends the person an `account` notice (target `ticket`); 409 `ticket_closed` if already answered.
+`GET /admin/photos` → `{items:[{id, userId, nickname, purpose, url, createdAt}], nextCursor, waiting}` (photos the automated check held, oldest first) · `POST /admin/photos/{id}` `{decision:"approve"|"reject", reason?:"nudity"|"minor"|"violence"|"other"}` → `{id, status}`; `reason` is required to reject; the decision reaches the profile photo, profile picture or club cover that uses the upload and the owner gets a `moderation` notice; 409 `already_decided`.
+`GET /admin/legal?status=open|done` → `{items:[LegalNotice], nextCursor, overdue}` (soonest deadline first) · `POST /admin/legal` `{reference, authority, summary, targetType?, targetId?, receivedAt?}` → `LegalNotice` (`dueAt` = `receivedAt` + `limits.legalNoticeHours`) · `POST /admin/legal/{id}/close` `{actionTaken, removeContent?}` → `LegalNotice`; `removeContent` takes down the content the notice points at (`topic`, `comment`, `message`, `club_message`, `photo`, `gift_note`), else 409 `nothing_to_remove`; 409 `already_closed`. `LegalNotice = {id, reference, authority, summary, targetType, targetId, receivedAt, dueAt, overdue, status:"open"|"done", actionTaken, closedAt}`. A notice never acts by itself; overdue notices are in the hourly warning. The audit log holds the reference, not the notice text.
+`GET /admin/limits` (admin only) → `{items:[{key, value, default, stored, pending}], pending}`: every limit with the value this server runs with, its compiled default and the value an admin stored (`null` when none); `pending` = stored differs from running · `PUT /admin/limits` `{limits:{key: number|null}}` (admin only) → same; `null` clears a stored value. The server reads limits at start-up (compiled defaults, then the `LIMITS_JSON` environment variable, then stored values), so a stored change applies from the next restart. 422 `validation` for an unknown key, a negative value or a fraction where a whole number is needed.
+`GET /admin/clubs?status=active|deleting|removed&q=` → `{items:[{id, name, category, access, status, memberCount, leaderId, leaderNickname, openReports, upheldReports, liveRoom, createdAt, leaderActiveAt}], nextCursor}` (most open reports first) · `POST /admin/clubs/{id}/remove` `{reason}` (admin only) → `{id, status:"deleting"}`: the club leaves every list, its live room ends (`room.ended` reason `club_removed`), its open reports close and the leader gets a `moderation` notice with the reason.
 
 ## Realtime: `GET /v1/ws?token=<accessToken>`
 
@@ -306,7 +314,8 @@ Server → client:
 | `call.video` | `{callId, action:"request"\|"accept"\|"decline"\|"off", fromUserId}` |
 | `call.game` | `{callId, game: GameState\|null}` |
 | `call.chat` | `{callId, fromUserId, text, at}` |
-| `call.gift` / `room.gift` | `{giftId, from: UserBrief, toUserId, note}` |
+| `call.chat.kept` | `{callId, conversationId}` (sent when a call ends and its in-call chat was saved into the two people's chat, which happens only if they are chat contacts by then; otherwise the lines are dropped) |
+| `call.gift` / `room.gift` | `{id, giftId, from: UserBrief, toUserId, note}` (`id` is the received gift, for `/gifts/received/{id}` and `gift_note` reports) |
 | `message.new` | `{conversation: Conversation, message: Message}` |
 | `message.updated` | `Message` (status, reaction, deleted) |
 | `conversation.updated` | `Conversation` |
@@ -355,5 +364,5 @@ Codes: `not_eligible` 403 (`details.reason`: `account_age`, `rating`, `restricte
 
 **Money and safety.** `receipt_used`, `gifts_off`, `gifts_paused`, `confirm_required` (`details.coins`), `already_appealed`, `case_closed`, `appeal_closed` 409 ·
 `store_not_configured` 503 · `feature_off` 403 · `same_moderator` 403. `GET /plus` benefits use display strings (`{"key":"carouselCards","free":"50","plus":"Unlimited"}`).
-`POST /plus/restore` → `{plan, restored}`. `PUT /coins/limit` returns the `GET /coins` object. `POST /admin/refunds {purchaseId}` → `{purchaseId, status, balance, paused}`.
+`POST /plus/restore` → `{plan, restored}`. `PUT /coins/limit` returns the `GET /coins` object. `POST /livekit/webhook` (called by the LiveKit server, signed with the LiveKit API secret; 401 otherwise) → 204: `participant_joined`, `participant_left`, `participant_connection_aborted` and `room_finished` keep track of who has media, so a call whose app connection dropped is kept for up to `limits.mediaHoldSec` while LiveKit still has the person. `POST /admin/refunds {purchaseId}` → `{purchaseId, status, balance, paused}`. `POST /store/notifications/{platform}` (`ios`, `android`; no token: the store verifier checks the notice's own signature, 401 when it fails, 503 `store_not_configured` without a verifier) → 204. A refund notice reverses the purchase once, exactly like the admin refund; any other notice, or one about an unknown purchase, is acknowledged and ignored. Dev servers also accept platform `dev` with `{receipt}`.
 `GET /restriction/{id}` (owner) backs the sticky moderation notice. A ban keeps sessions alive so the person can still delete the account, export data and manage a subscription.

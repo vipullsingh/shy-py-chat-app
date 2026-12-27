@@ -5,6 +5,10 @@ import { ErrorBox } from './ui';
 import { Appeals } from './views/Appeals';
 import { Audit } from './views/Audit';
 import { CasePage } from './views/Case';
+import { Clubs } from './views/Clubs';
+import { Legal } from './views/Legal';
+import { Limits } from './views/Limits';
+import { Photos } from './views/Photos';
 import { Queue } from './views/Queue';
 import { Tickets } from './views/Tickets';
 import { Wordlist } from './views/Wordlist';
@@ -13,7 +17,11 @@ const pages: [string, string][] = [
   ['queue', 'Report queue'],
   ['appeals', 'Appeals'],
   ['tickets', 'Tickets'],
+  ['legal', 'Legal notices'],
+  ['photos', 'Photo review'],
+  ['clubs', 'Clubs'],
   ['wordlist', 'Word list'],
+  ['limits', 'Limits'],
   ['audit', 'Audit log'],
 ];
 
@@ -38,7 +46,7 @@ export function App() {
         <div className="brand">
           Shy<span>Py</span> console
         </div>
-        {pages.filter(([key]) => key !== 'audit' || isAdmin()).map(([key, text]) => (
+        {pages.filter(([key]) => (key !== 'audit' && key !== 'limits') || isAdmin()).map(([key, text]) => (
           <a key={key} href={`#/${key}`} className={page === key || (key === 'queue' && page === 'case') ? 'nav on' : 'nav'}>
             {text}
           </a>
@@ -56,8 +64,16 @@ export function App() {
           <Appeals />
         ) : page === 'tickets' ? (
           <Tickets />
+        ) : page === 'legal' ? (
+          <Legal />
+        ) : page === 'photos' ? (
+          <Photos />
+        ) : page === 'clubs' ? (
+          <Clubs />
         ) : page === 'wordlist' ? (
           <Wordlist />
+        ) : page === 'limits' && isAdmin() ? (
+          <Limits />
         ) : page === 'audit' && isAdmin() ? (
           <Audit />
         ) : (

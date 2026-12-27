@@ -586,7 +586,7 @@ func (s *service) adminAppeals(w http.ResponseWriter, r *http.Request) error {
 }
 
 // overdueCounts is how much open work has passed its deadline.
-type overdueCounts struct{ Reports, Appeals, Tickets int }
+type overdueCounts struct{ Reports, Appeals, Tickets, Legal int }
 
 // overdue counts open reports past their priority deadline (1, 12 or 48 hours),
 // pending appeals past the decision window and open grievances past their due date.
@@ -596,8 +596,9 @@ func (s *service) overdue(ctx context.Context) (overdueCounts, error) {
 		(select count(*) from reports r where r.status='open'
 			and r.created_at + make_interval(hours => case r.priority when 1 then $1::int when 2 then $2::int else $3::int end) < now()),
 		(select count(*) from appeals ap where ap.status='pending' and ap.created_at + make_interval(days => $4::int) < now()),
-		(select count(*) from tickets t where t.status='open' and t.due_at < now())`,
-		priorityHours[1], priorityHours[2], priorityHours[3], s.app.Cfg.Limits.AppealDecisionDays).Scan(&c.Reports, &c.Appeals, &c.Tickets)
+		(select count(*) from tickets t where t.status='open' and t.due_at < now()),
+		(select count(*) from legal_notices ln where ln.status='open' and ln.due_at < now())`,
+		priorityHours[1], priorityHours[2], priorityHours[3], s.app.Cfg.Limits.AppealDecisionDays).Scan(&c.Reports, &c.Appeals, &c.Tickets, &c.Legal)
 	return c, err
 }
 
@@ -608,8 +609,8 @@ func (s *service) alertOverdue(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if c.Reports+c.Appeals+c.Tickets > 0 {
-		slog.Warn("moderation deadlines missed", "reports", c.Reports, "appeals", c.Appeals, "tickets", c.Tickets)
+	if c.Reports+c.Appeals+c.Tickets+c.Legal > 0 {
+		slog.Warn("moderation deadlines missed", "reports", c.Reports, "appeals", c.Appeals, "tickets", c.Tickets, "legal", c.Legal)
 	}
 	return nil
 }

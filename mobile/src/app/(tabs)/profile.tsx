@@ -8,6 +8,7 @@ import { ChipSection, GiftsReceived, LanguageChips, ProfileHero, Stats, TopicsAn
 import { QueryGate, fmtNum, go, openPlus, qk, useMeQuery, useMoneyEnabled } from '@/features/profile/shared';
 import { useCall } from '@/state/call';
 import { Button, Card, Icon, ListGroup, ListRow, Screen, Skeleton, Text, TopBar } from '@/ui';
+import { useNames } from '@/features/onboarding/useMeta';
 
 const CHECKLIST_ICON = { avatar: 'user', bio: 'edit', interests: 'sparkle', state: 'globe', photos: 'image' } as const;
 
@@ -56,6 +57,7 @@ function Checklist({ items }: { items: Me['profileChecklist'] }) {
 
 function MyProfile({ me }: { me: Me }) {
   const { t } = useTranslation('profile');
+  const names = useNames();
   const money = useMoneyEnabled();
   const inCall = useCall((s) => !!s.current);
   const rating = useRatingStat(me.rating);
@@ -81,7 +83,7 @@ function MyProfile({ me }: { me: Me }) {
       <View style={{ paddingHorizontal: 20, gap: 14 }}>
         {me.bio ? <Text>{me.bio}</Text> : <Text color="ink3">{t('p1.noBio')}</Text>}
         <LanguageChips languages={me.languages} />
-        <ChipSection items={me.interests} />
+        <ChipSection items={me.interests.map(names.interest)} />
       </View>
 
       <ListGroup style={{ marginHorizontal: 20 }}>

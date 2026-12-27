@@ -35,6 +35,7 @@ var Export Exporter
 type svc struct {
 	app       *core.App
 	mediaDir  string
+	store     Storage // nil = local disk under mediaDir
 	exportDir string
 }
 
@@ -42,6 +43,9 @@ type svc struct {
 // ctx is cancelled on shutdown.
 func Register(ctx context.Context, a *core.App) {
 	s := &svc{app: a, mediaDir: filepath.Join(a.Cfg.DataDir, "media"), exportDir: filepath.Join(a.Cfg.DataDir, "exports")}
+	if a.Cfg.Storage.Kind == "s3" {
+		s.store = newS3Storage(a.Cfg.Storage)
+	}
 	if Export == nil {
 		Export = archiveExporter{s}
 	}
@@ -101,6 +105,8 @@ func Register(ctx context.Context, a *core.App) {
 	s.authed("POST /v1/devices", s.registerDevice)
 	s.authed("GET /v1/account", s.getAccount)
 	s.authed("DELETE /v1/account/devices/{id}", s.removeDevice)
+	s.authed("POST /v1/account/methods", s.linkMethod)
+	s.authed("DELETE /v1/account/methods/{kind}", s.unlinkMethod)
 	s.authed("POST /v1/account/export", s.exportData)
 	s.authed("POST /v1/account/break", s.takeBreak)
 	s.authed("POST /v1/account/delete", s.deleteAccount)

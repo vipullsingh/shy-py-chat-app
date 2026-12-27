@@ -497,7 +497,7 @@ export function onGiftEvent(e: CallGiftEvent) {
   if (!s.call || s.phase !== 'active') return;
   const fromMe = e.from.id === myId();
   const text = fromMe ? t('chat.giftSent') : t('chat.giftReceived', { name: e.from.nickname });
-  set({ chat: [...s.chat, { id: chatId++, fromMe, text: e.note ? `${text} “${e.note}”` : text, kind: 'gift' }], unread: s.chatOpen || fromMe ? s.unread : s.unread + 1 });
+  set({ chat: [...s.chat, { id: chatId++, fromMe, text: e.note ? `${text} “${e.note}”` : text, kind: 'gift', giftNoteId: !fromMe && e.note && e.id ? e.id : undefined }], unread: s.chatOpen || fromMe ? s.unread : s.unread + 1 });
   if (!fromMe) {
     haptic('success');
     toast(text, 'success');

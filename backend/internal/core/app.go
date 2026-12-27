@@ -38,13 +38,26 @@ type App struct {
 	// Now is the clock; tests may replace it.
 	Now func() time.Time
 	// Push delivers a push notification. The default logs; wire APNs/FCM here.
+	// data["collapseKey"], when set, must become the provider's collapse id so
+	// a later push with the same key replaces the earlier one on the device.
 	Push func(ctx context.Context, userID, title, body string, data map[string]string)
 	// CloseRoom disconnects everyone from a media room. The default calls the
 	// LiveKit server; tests may replace it. Use EndMedia to call it.
 	CloseRoom func(ctx context.Context, room string) error
+	// ControlMedia changes one person's right to publish in a media room, or
+	// ejects them. The default calls the LiveKit server; tests may replace it.
+	// Use SetPublish and Eject to call it.
+	ControlMedia func(ctx context.Context, room, userID string, canPublish, eject bool) error
+
+	// ClubGift shows a gift sent inside a club in that club's chat. The community
+	// package sets it; it is nil when clubs are not registered (money tests).
+	ClubGift func(ctx context.Context, clubID, fromID, body string)
 
 	// Request limits (httpx.Limiter): per signed-in user, and per IP address on public routes.
 	userLimit, publicLimit *httpx.Limiter
+
+	// media is who LiveKit says is connected to each media room (mediahook.go).
+	media mediaPresence
 
 	seenMu sync.Mutex
 	seen   map[string]time.Time
@@ -57,6 +70,9 @@ func New(cfg config.Config, db *pgxpool.Pool) *App {
 		slog.Debug("push (not configured)", "user", userID, "title", title)
 	}
 	a.CloseRoom = a.closeLiveKitRoom
+	// Signed by LiveKit and sent from one address, so it is not behind the per-address limit.
+	a.Mux.Handle("POST /v1/livekit/webhook", httpx.H(a.liveKitWebhook))
+	a.ControlMedia = a.controlLiveKit
 	a.userLimit = httpx.NewLimiter(cfg.Limits.RateUserPerMin, func() time.Time { return a.Now() })
 	a.publicLimit = httpx.NewLimiter(cfg.Limits.RatePublicPerMin, func() time.Time { return a.Now() })
 	return a

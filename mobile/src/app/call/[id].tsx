@@ -22,6 +22,7 @@ import { useCall } from '@/state/call';
 import { toast, useUI } from '@/state/ui';
 import { useTheme } from '@/theme';
 import { Avatar, Button, Dialog, Icon, IconButton, RatingText, Screen, Sheet, Text } from '@/ui';
+import { useNames } from '@/features/onboarding/useMeta';
 
 function leave() {
   if (router.canGoBack()) router.back();
@@ -30,6 +31,7 @@ function leave() {
 
 export default function C4VoiceCall() {
   const { t } = useTranslation('calls');
+  const names = useNames();
   const { c, night } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const online = useOnline();
@@ -299,7 +301,7 @@ export default function C4VoiceCall() {
         <RatingText value={peer?.rating} size={13} color={night.ink2} />
         {peer?.state ? (
           <Text variant="label" weight="regular" style={{ color: night.ink2 }}>
-            · {peer.state}
+            · {names.state(peer.state)}
           </Text>
         ) : null}
         {peerSpeaking && !ended && !reconnecting ? (

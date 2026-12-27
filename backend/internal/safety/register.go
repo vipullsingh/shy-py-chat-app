@@ -52,10 +52,20 @@ func Register(ctx context.Context, a *core.App) {
 	a.AdminOnly("GET /v1/admin/audit", s.adminAudit)
 	a.Admin("GET /v1/admin/tickets", s.adminTickets)
 	a.Admin("POST /v1/admin/tickets/{id}/reply", s.adminReplyTicket)
+	a.Admin("GET /v1/admin/photos", s.adminPhotos)
+	a.Admin("POST /v1/admin/photos/{id}", s.adminDecidePhoto)
+	a.Admin("GET /v1/admin/legal", s.adminLegal)
+	a.Admin("POST /v1/admin/legal", s.adminAddLegal)
+	a.Admin("POST /v1/admin/legal/{id}/close", s.adminCloseLegal)
+	a.AdminOnly("GET /v1/admin/limits", s.adminLimits)
+	a.AdminOnly("PUT /v1/admin/limits", s.adminSetLimits)
+	a.Admin("GET /v1/admin/clubs", s.adminClubs)
+	a.AdminOnly("POST /v1/admin/clubs/{id}/remove", s.adminRemoveClub)
 
 	a.Every(ctx, "restrictions-expire", jobEvery, s.expireRestrictions)
 	a.Every(ctx, "ban-evasion", jobEvery, s.detectBanEvasion)
 	a.Every(ctx, "overdue-alert", time.Hour, s.alertOverdue)
+	a.Every(ctx, "behaviour-signals", time.Hour, s.detectBehaviour)
 }
 
 // audit appends to the audit log (inside or outside a transaction).

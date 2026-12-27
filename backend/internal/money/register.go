@@ -12,19 +12,11 @@ import (
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/httpx"
 )
 
-// Numbers that have no remote-config field yet (config is owned by another package).
+// Implementation numbers; product limits come from app.Cfg.Limits.
 const (
-	// planGraceDays is how long a lapsed Plus plan stays usable as plan_status 'grace'
-	// (S1 "payment problem with a grace period") before it drops to free.
-	planGraceDays = 3
-	// scamCoinsPerDay pauses gifts from one sender to one receiver above this many
-	// coins in 24 hours and alerts moderators (S3 "looks like a scam").
-	scamCoinsPerDay = 2000
-	// maxMonthlyLimit bounds the user's own monthly spending limit.
-	maxMonthlyLimit = 1_000_000
-	maxIdemKeyLen   = 200
-	maxRestore      = 20
-	planJobEvery    = 10 * time.Minute
+	maxIdemKeyLen = 200
+	maxRestore    = 20
+	planJobEvery  = 10 * time.Minute
 )
 
 type service struct {
@@ -48,9 +40,11 @@ func Register(ctx context.Context, a *core.App) {
 
 	a.Route("GET /v1/gifts", s.on(s.getGifts))
 	a.Route("POST /v1/gifts/send", s.on(s.sendGift))
+	a.Route("GET /v1/gifts/received/{id}", s.on(s.receivedGift))
 	a.Route("DELETE /v1/me/gifts/{giftId}", s.on(s.hideGift))
 
 	a.AdminOnly("POST /v1/admin/refunds", s.refund)
+	a.Public("POST /v1/store/notifications/{platform}", s.storeNotice)
 
 	a.Every(ctx, "plus-plans", planJobEvery, s.runPlanJob)
 }
@@ -72,4 +66,14 @@ func idemKey(r *http.Request) (string, error) {
 		return "", httpx.Validation("idempotencyKey", "Too long.")
 	}
 	return k, nil
+}
+
+// spendKey is idemKey for requests that spend coins: the key is required, so
+// a retry can never charge twice.
+func spendKey(r *http.Request) (string, error) {
+	k, err := idemKey(r)
+	if err == nil && k == "" {
+		err = httpx.Validation("idempotencyKey", "Send an Idempotency-Key header with this request.")
+	}
+	return k, err
 }

@@ -38,6 +38,7 @@ func (s *svc) chatRoutes() {
 	a.Route("PATCH /v1/conversations/{id}", s.patchConversation)
 	a.Route("DELETE /v1/conversations/{id}", s.deleteConversation)
 	a.Route("POST /v1/conversations/{id}/clear", s.clearConversation)
+	a.Route("POST /v1/conversations/{id}/restore", s.restoreConversation)
 	a.Route("GET /v1/conversations/{id}/messages", s.listMessages)
 	a.Route("POST /v1/conversations/{id}/messages", s.sendMessage)
 	a.Route("POST /v1/conversations/{id}/read", s.readConversation)
@@ -175,6 +176,10 @@ func (s *svc) listConversations(w http.ResponseWriter, r *http.Request) error {
 		// Incoming pending requests only; requests from blocked or unavailable people are not shown.
 		cond = `c.status = 'request' and c.requested_by <> $1 and pu.status = 'active' and ` + core.NotBlockedSQL("c.peer", "$1")
 		order = `c.updated_at desc, c.id`
+	case "removed":
+		// Chats the person deleted for themselves (P6). They can be put back; the messages cleared with them cannot.
+		cond = `c.status = 'active' and st.deleted_at is not null and ` + core.NotBlockedSQL("c.peer", "$1")
+		order = `st.deleted_at desc, c.id`
 	default:
 		return httpx.Validation("tab", "Unknown tab.")
 	}
@@ -182,7 +187,7 @@ func (s *svc) listConversations(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if tab != "requests" && offset == 0 {
+	if (tab == "" || tab == "chats") && offset == 0 {
 		s.app.Go(func(ctx context.Context) { s.markDelivered(ctx, uid) })
 	}
 	return httpx.OK(w, httpx.NewList(list, httpx.NextOffset(offset, limit, len(list))))
@@ -312,7 +317,7 @@ func (s *svc) openConversation(w http.ResponseWriter, r *http.Request) error {
 		} else {
 			// A message request: one text message, no links or contact details, 5 a day on the free plan.
 			newStatus, isRequest = "request", true
-			if err := core.CheckText(text, core.TextRule{Min: 1, Max: l.MessageMax}); err != nil {
+			if err := core.CheckText(text, core.TextRule{Min: 1, Max: l.FirstMessageMax}); err != nil {
 				return err
 			}
 			if err := s.app.Use(ctx, tx, uid, "message_requests", l.FreeMessageRequestsDay, true,
@@ -489,6 +494,27 @@ func (s *svc) hideConversation(w http.ResponseWriter, r *http.Request, remove bo
 	}
 	s.app.SendBadges(ctx, uid)
 	return httpx.NoContent(w)
+}
+
+// restoreConversation puts a chat the person deleted for themselves back in
+// their list. Messages cleared by the delete stay cleared.
+func (s *svc) restoreConversation(w http.ResponseWriter, r *http.Request) error {
+	ctx, uid := r.Context(), me(r)
+	id, err := core.PathID(r, "id")
+	if err != nil {
+		return err
+	}
+	if _, err := s.convRow(ctx, s.app.DB, id, uid, false); err != nil {
+		return err
+	}
+	if _, err := s.app.DB.Exec(ctx, `update conversation_state set deleted_at = null where conversation_id = $1 and user_id = $2`, id, uid); err != nil {
+		return err
+	}
+	c, err := s.conversationFor(ctx, uid, id)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, c)
 }
 
 func (s *svc) deleteConversation(w http.ResponseWriter, r *http.Request) error {

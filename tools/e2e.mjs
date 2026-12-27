@@ -1,7 +1,9 @@
 // End-to-end smoke test against a running dev API (npm run api):
 //   node tools/e2e.mjs [http://localhost:8080]
 // Two people sign up, one posts a topic, the other asks to talk, the first accepts,
-// they connect, hang up, chat, send a gift, and finally one blocks the other.
+// they connect, hang up, chat, send a gift, promote a topic, subscribe to Plus, run a club with a live
+// room, and finally one blocks the other. Clubs need accounts a week old: to cover them, start the API
+// with LIMITS_JSON={"clubMinAccountDays":0}.
 // Exits non-zero on the first failed expectation.
 const BASE = (process.argv[2] ?? 'http://localhost:8080') + '/v1';
 const WS = BASE.replace(/^http/, 'ws');
@@ -144,6 +146,84 @@ r = await call('POST', '/gifts/send', arjun.token, { toUserId: meera.id, giftId:
 ok(r.status === 200 && r.json.balance === 100 - gift.coins, `Arjun sends "${gift.name}" (${gift.coins} coins)`, r.json);
 const retry = await call('POST', '/gifts/send', arjun.token, { toUserId: meera.id, giftId: gift.id, note: 'For the song tip', context: { type: 'profile', id: meera.id } }, { 'Idempotency-Key': key });
 ok(retry.status === 200 && retry.json.balance === 100 - gift.coins, 'a retry with the same key does not charge twice', retry.json);
+
+// Promotion and Plus (Release 3)
+const features = (await call('GET', '/bootstrap', arjun.token)).json.config.features;
+if (features.money) {
+  r = await call('POST', '/topics', arjun.token, { text: 'Night owls who like long walks and longer playlists, say hi.', language: 'hi', category: 'music', audience: 'everyone', callsAllowed: true });
+  ok(r.status === 200, 'Arjun posts a topic to promote', r.json);
+  const mine = r.json;
+  r = await call('POST', '/coins/verify', arjun.token, { platform: 'dev', productId: 'coins_100', receipt: 'e2e-' + rnd() }, { 'Idempotency-Key': 'buy2-' + arjun.id });
+  const before = r.json?.balance;
+  ok(r.status === 200 && before >= 100, 'Arjun buys 100 more coins', r.json);
+  const boot = await call('GET', '/bootstrap', arjun.token);
+  const option = boot.json.config.promote.slice().sort((a, b) => a.coins - b.coins)[0];
+  r = await call('POST', `/topics/${mine.id}/promote`, arjun.token, { hours: option.hours, design: 'spark' });
+  ok(r.status === 422, 'promoting without an idempotency key is refused', r.json);
+  const promoKey = 'promo-' + rnd();
+  r = await call('POST', `/topics/${mine.id}/promote`, arjun.token, { hours: option.hours, design: 'spark' }, { 'Idempotency-Key': promoKey });
+  ok(r.status === 200 && r.json.balance === before - option.coins, `Arjun promotes his topic for ${option.hours}h (${option.coins} coins)`, r.json);
+  r = await call('POST', `/topics/${mine.id}/promote`, arjun.token, { hours: option.hours, design: 'spark' }, { 'Idempotency-Key': promoKey });
+  ok(r.status === 200 && r.json.balance === before - option.coins, 'a retry with the same key does not charge twice', r.json);
+  r = await call('GET', '/coins/history', arjun.token);
+  ok(r.json.items?.filter((e) => e.reason === 'promote').length === 1, 'the ledger has one promote entry', r.json);
+
+  r = await call('GET', '/plus', arjun.token);
+  const plan = r.json.plans?.[0];
+  ok(r.status === 200 && r.json.plan?.tier === 'free' && plan, 'Plus plans load and Arjun is on the free tier', r.json);
+  r = await call('POST', '/plus/verify', arjun.token, { platform: 'dev', productId: plan.productId, receipt: 'e2e-plus-' + rnd() }, { 'Idempotency-Key': 'plus-' + arjun.id });
+  ok(r.status === 200 && r.json.plan?.tier === 'plus' && r.json.plan.status === 'active', 'Arjun subscribes to Plus (dev store)', r.json);
+  r = await call('GET', '/bootstrap', arjun.token);
+  ok(r.json.me?.plan?.tier === 'plus', 'bootstrap shows the Plus plan', r.json.me?.plan);
+  r = await call('POST', '/admin/refunds', arjun.token, { purchaseId: '00000000-0000-0000-0000-000000000000' });
+  ok(r.status === 403, 'refunds are for staff only (the refund itself is covered by the Go tests)', r.json);
+}
+
+// Clubs, club chat and a live room (Release 2)
+if (features.clubs) {
+  const category = meta.json.clubCategories?.[0]?.key;
+  r = await call('POST', '/clubs', meera.token, { name: 'Chai Radio ' + rnd().slice(0, 5), description: 'Old songs, new friends.', language: 'hi', category, access: 'public', roomStarters: 'admins', rules: ['Be kind'] });
+  if (r.status === 403 && r.code === 'not_eligible' && r.json.error.details?.reason === 'account_age') {
+    ok(true, 'a brand-new account cannot create a club yet (start the API with LIMITS_JSON={"clubMinAccountDays":0} to cover clubs and rooms)');
+  } else {
+    ok(r.status === 200 && r.json.id && r.json.myRole === 'leader', 'Meera creates a club and leads it', r.json);
+    const club = r.json;
+    r = await call('POST', `/clubs/${club.id}/join`, arjun.token);
+    ok(r.status === 200, 'Arjun joins the club', r.json);
+    r = await call('POST', `/clubs/${club.id}/messages`, arjun.token, { kind: 'text', text: 'Which song is playing first?' });
+    ok(r.status === 200 && r.json.id, 'Arjun writes in the club chat', r.json);
+    const said = r.json;
+    r = await call('GET', `/clubs/${club.id}/messages`, meera.token);
+    ok(r.json.items?.some((m) => m.id === said.id), 'Meera sees his message', r.json);
+    r = await call('POST', `/clubs/${club.id}/rooms`, arjun.token, { title: 'Not allowed' });
+    ok(r.status === 403, 'a member cannot start a room when only admins may', r.json);
+
+    r = await call('POST', `/clubs/${club.id}/rooms`, meera.token, { title: 'Friday night requests' });
+    ok(r.status === 200 && r.json.room?.status === 'live' && r.json.media?.token, 'Meera starts a live room and gets a media token', r.json);
+    const room = r.json.room;
+    r = await call('POST', `/rooms/${room.id}/join`, arjun.token);
+    const asListener = r.json?.room?.listeners?.find((p) => p.user.id === arjun.id);
+    ok(r.status === 200 && asListener?.muted === true, 'Arjun joins as a muted listener', r.json);
+    r = await call('POST', `/rooms/${room.id}/action`, arjun.token, { action: 'raise_hand' });
+    ok(r.status === 200, 'Arjun raises his hand', r.json);
+    r = await call('POST', `/rooms/${room.id}/action`, meera.token, { action: 'accept_hand', userId: arjun.id });
+    ok(r.status === 200 && r.json.speakers?.some((p) => p.user.id === arjun.id), 'Meera lets him speak', r.json);
+    r = await call('POST', `/rooms/${room.id}/action`, arjun.token, { action: 'unmute' });
+    ok(r.status === 200, 'Arjun unmutes himself', r.json);
+    r = await call('POST', `/rooms/${room.id}/action`, meera.token, { action: 'mute_user', userId: arjun.id });
+    ok(r.status === 200, 'Meera mutes him as moderator', r.json);
+    r = await call('POST', `/rooms/${room.id}/action`, arjun.token, { action: 'unmute' });
+    ok(r.status === 409 && r.code === 'muted_by_moderator', 'he cannot lift a moderator mute himself', r.json);
+    r = await call('POST', `/rooms/${room.id}/chat`, arjun.token, { text: 'Play Lag Ja Gale next' });
+    ok(r.status === 204, 'Arjun writes in the room chat', r.json);
+    arjun.events.length = 0;
+    r = await call('POST', `/rooms/${room.id}/action`, meera.token, { action: 'end' });
+    ok(r.status === 200 && r.json.status === 'ended', 'Meera ends the room for everyone', r.json);
+    ok(await waitFor(arjun, 'room.ended', (d) => d.roomId === room.id), 'Arjun is told the room ended');
+    r = await call('POST', `/rooms/${room.id}/join`, arjun.token);
+    ok(r.status >= 400, 'an ended room cannot be joined', r.json);
+  }
+}
 
 // Privacy and blocking
 r = await call('GET', `/users/${meera.id}`, arjun.token);

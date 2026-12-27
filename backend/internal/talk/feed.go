@@ -194,6 +194,7 @@ func (s *service) feed(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	items := make([]Topic, 0, limit)
+	var shown []string // promoted topics served in this page (H5 delivery)
 	oi, pi := 0, 0
 	lastPromoted := -every
 	if before > 0 {
@@ -204,6 +205,7 @@ fill:
 		switch {
 		case i%every == promotedSlot && pi < len(promoted):
 			items = append(items, promoted[pi])
+			shown = append(shown, promoted[pi].ID)
 			pi, lastPromoted = pi+1, i
 		case oi < len(organic):
 			items = append(items, organic[oi])
@@ -212,11 +214,13 @@ fill:
 			// Nothing else left: one more promoted topic may close the list,
 			// still keeping to one in every block.
 			items = append(items, promoted[pi])
+			shown = append(shown, promoted[pi].ID)
 			break fill
 		default:
 			break fill
 		}
 	}
+	s.promoShown(shown)
 	next := ""
 	if oi < len(organic) {
 		next = feedCursor(pos + len(items))

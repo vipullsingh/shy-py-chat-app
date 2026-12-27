@@ -6,19 +6,19 @@ import { View } from 'react-native';
 
 import type { Club } from '@/api/models';
 import { avatarUri, compact } from '@/features/chats/format';
-import { languageName, useMeta } from '@/features/onboarding/useMeta';
+import { languageName, useMeta, useNames } from '@/features/onboarding/useMeta';
 import { useTheme } from '@/theme';
 import { Icon, ListGroup, ListRow, SectionLabel, Text } from '@/ui';
 
-import { clubCategoryName } from './data';
 
 export function ClubAbout({ club, onNavigate }: { club: Club; onNavigate?: () => void }) {
   const { c } = useTheme();
   const { t } = useTranslation('clubs');
   const meta = useMeta().data;
+  const names = useNames();
   const facts: { icon: 'globe' | 'users' | 'lock' | 'sparkle'; text: string }[] = [
     { icon: 'globe', text: languageName(meta, club.language) },
-    { icon: 'sparkle', text: clubCategoryName(meta, club.category) },
+    { icon: 'sparkle', text: names.clubCategory(club.category) },
     { icon: 'users', text: t('about.members', { count: club.memberCount, members: compact(club.memberCount) }) },
     { icon: 'lock', text: t(`access.${club.access}.title`) },
   ];
@@ -46,7 +46,7 @@ export function ClubAbout({ club, onNavigate }: { club: Club; onNavigate?: () =>
                 <Text weight="black" color="primaryText" style={{ minWidth: 18 }}>
                   {i + 1}
                 </Text>
-                <Text style={{ flex: 1 }}>{rule}</Text>
+                <Text style={{ flex: 1 }}>{names.clubRule(rule)}</Text>
               </View>
             ))}
           </View>

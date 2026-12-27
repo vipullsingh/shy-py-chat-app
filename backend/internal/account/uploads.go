@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,9 +18,9 @@ import (
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/httpx"
 )
 
-// Uploads are stored on local disk under DataDir/media and served from
-// /v1/media/{key} (dev storage). Production swaps this for object storage
-// behind a CDN; the uploads table and the URL in it stay the same.
+// Uploads go to a Storage (storage.go): local disk under DataDir/media, served
+// from /v1/media/{key}, or an S3-compatible bucket behind a CDN. The uploads
+// table and the URL in it are the same either way.
 
 const (
 	maxImageBytes = 10 << 20
@@ -109,19 +110,15 @@ func (s *svc) upload(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	key := hex.EncodeToString(raw) + ext
-	if err := os.MkdirAll(s.mediaDir, 0o755); err != nil {
+	url, err := s.storage().Put(ctx, key, data, contentType)
+	if err != nil {
 		return err
 	}
-	path := filepath.Join(s.mediaDir, key)
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		return err
-	}
-	url := strings.TrimRight(s.app.Cfg.PublicURL, "/") + "/v1/media/" + key
 	var id string
 	err = s.app.DB.QueryRow(ctx, `insert into uploads(user_id, purpose, key, url, content_type, size, status)
 		values($1,$2,$3,$4,$5,$6,$7) returning id`, uid(r), purpose, key, url, contentType, len(data), status).Scan(&id)
 	if err != nil {
-		_ = os.Remove(path)
+		_ = s.storage().Delete(ctx, key)
 		return err
 	}
 	return httpx.OK(w, map[string]string{"uploadId": id, "url": url, "status": status})
@@ -167,7 +164,17 @@ func (s *svc) ownUpload(ctx context.Context, userID, uploadID string, purposes .
 func (s *svc) removeMedia(keys []string) {
 	for _, k := range keys {
 		if reMediaKey.MatchString(k) {
-			_ = os.Remove(filepath.Join(s.mediaDir, k))
+			if err := s.storage().Delete(context.Background(), k); err != nil {
+				slog.Error("remove media", "err", err)
+			}
 		}
 	}
+}
+
+// storage is where uploads go: the configured store, or local disk.
+func (s *svc) storage() Storage {
+	if s.store != nil {
+		return s.store
+	}
+	return diskStorage{dir: s.mediaDir, publicURL: s.app.Cfg.PublicURL}
 }

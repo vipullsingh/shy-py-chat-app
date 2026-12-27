@@ -135,6 +135,7 @@ func (s *svc) meta(w http.ResponseWriter, _ *http.Request) error {
 		"clubCategories":  clubCategories,
 		"presetClubRules": presetClubRules,
 		"supportServices": core.SupportServices,
+		"hi":              hindi,
 		// Placeholder: the named Grievance Officer (IT Rules) must be published before release.
 		"grievanceOfficer": map[string]string{
 			"name":    envOr("GRIEVANCE_OFFICER_NAME", "Grievance Officer, ShyPy"),

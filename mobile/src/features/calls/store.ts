@@ -6,7 +6,7 @@ import { create } from 'zustand';
 import type { Call, CallJoin, GameState } from '@/api/calls';
 
 export type VideoState = 'off' | 'preview' | 'asking' | 'incoming' | 'on';
-export type ChatLine = { id: number; fromMe: boolean; text: string; kind: 'text' | 'gift'; failed?: boolean };
+export type ChatLine = { id: number; fromMe: boolean; text: string; kind: 'text' | 'gift'; failed?: boolean; /** Received gift with a note: its id, so the note can be reported. */ giftNoteId?: string };
 /** Who or what ended the call. */
 export type EndedBy = 'me' | 'peer' | 'moderation' | 'dropped' | 'blocked';
 

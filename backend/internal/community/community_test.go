@@ -287,6 +287,13 @@ func TestJoinFlows(t *testing.T) {
 	// Banned people get a reason and cannot rejoin.
 	must(t, do(t, "DELETE", "/v1/clubs/"+priv+"/members/"+u.ID, plus.Token, obj{"reason": "Spamming the chat"}), 204)
 	expect(t, do(t, "POST", "/v1/clubs/"+priv+"/join", u.Token, nil), 403, "banned")
+	// The banned member sees the reason on the club page (K6, issue 080); nobody else does.
+	if got := must(t, do(t, "GET", "/v1/clubs/"+priv, u.Token, nil), 200).Map(t); got["myStatus"] != "banned" || got["banReason"] != "Spamming the chat" {
+		t.Fatalf("club as the banned member sees it = %v", got)
+	}
+	if got := must(t, do(t, "GET", "/v1/clubs/"+priv, plus.Token, nil), 200).Map(t); got["banReason"] != nil {
+		t.Fatalf("ban reason leaked to another member: %v", got["banReason"])
+	}
 	coretest.App().Wait()
 	var notice string
 	scan(t, &notice, `select body from activity where user_id = $1 and kind = 'moderation' order by created_at desc limit 1`, u.ID)
@@ -305,6 +312,16 @@ func TestJoinFlows(t *testing.T) {
 	old := a.Cfg.Limits.ClubMembersMax
 	a.Cfg.Limits.ClubMembersMax = 1
 	expect(t, do(t, "POST", "/v1/clubs/"+pub+"/join", u.Token, nil), 409, "club_full")
+	// "Full" is on the brief, so the list can say so before a join attempt (K1, issue 082).
+	sawFull := false
+	for _, c := range must(t, do(t, "GET", "/v1/clubs?section=discover&limit=50", u.Token, nil), 200).Map(t)["items"].([]any) {
+		if c.(obj)["id"] == pub {
+			sawFull = c.(obj)["full"] == true
+		}
+	}
+	if !sawFull {
+		t.Fatal("a full club must be marked full in the list")
+	}
 	a.Cfg.Limits.ClubMembersMax = old
 
 	// Lists.
@@ -472,23 +489,86 @@ func TestDeleteAndTransferClub(t *testing.T) {
 	}
 }
 
-func TestInactiveLeaderHandsOver(t *testing.T) {
-	leader, admin := coretest.NewUser(t, "Lead"), coretest.NewUser(t, "Adm")
+// K5: an inactive leader's club is offered to the longest-serving admin, who
+// accepts or declines. Nothing moves without an answer (issue 083).
+func TestInactiveLeaderLeadershipIsOffered(t *testing.T) {
+	a := coretest.App()
+	leader, first, second := coretest.NewUser(t, "Lead"), coretest.NewUser(t, "AdmOne"), coretest.NewUser(t, "AdmTwo")
 	club := newClub(t, leader, nil)
-	makeAdmin(t, leader, admin, club)
-	exec(t, `update clubs set leader_active_at = now() - interval '61 days' where id = $1`, club)
-	s := &svc{app: coretest.App()}
-	if err := s.offerLeadership(context.Background()); err != nil {
-		t.Fatal(err)
+	makeAdmin(t, leader, first, club)
+	makeAdmin(t, leader, second, club)
+	exec(t, `update club_members set joined_at = now() - interval '9 days' where club_id = $1 and user_id = $2`, club, first.ID)
+	s := &svc{app: a}
+	run := func() {
+		t.Helper()
+		if err := s.offerLeadership(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		a.Wait()
 	}
-	if c := must(t, do(t, "GET", "/v1/clubs/"+club, admin.Token, nil), 200).Map(t); c["myRole"] != "leader" {
-		t.Fatalf("admin should lead now: %v", c["myRole"])
+	view := func(u coretest.User) obj { return must(t, do(t, "GET", "/v1/clubs/"+club, u.Token, nil), 200).Map(t) }
+	answer := func(u coretest.User, accept bool) coretest.Resp {
+		return do(t, "POST", "/v1/clubs/"+club+"/leadership-offer", u.Token, obj{"accept": accept})
+	}
+
+	// An active leader: no offer.
+	run()
+	expect(t, answer(first, true), 409, "no_offer")
+
+	exec(t, `update clubs set leader_active_at = now() - interval '61 days' where id = $1`, club)
+	run()
+	// Offered to the longest-serving admin only, and nothing has moved.
+	if c := view(first); c["leadershipOffered"] != true || c["myRole"] != "admin" {
+		t.Fatalf("first admin = %v %v", c["leadershipOffered"], c["myRole"])
+	}
+	if c := view(second); c["leadershipOffered"] == true {
+		t.Fatal("only one admin is asked at a time")
+	}
+	// (Not read through the API as the leader: opening the club counts as the leader being active.)
+	var leads string
+	scan(t, &leads, `select leader_id::text from clubs where id = $1`, club)
+	if leads != leader.ID {
+		t.Fatal("leadership must not move without an answer")
+	}
+	expect(t, answer(second, true), 409, "no_offer")
+	run() // a second pass does not ask anyone else while the offer is open
+	if c := view(second); c["leadershipOffered"] == true {
+		t.Fatal("an open offer must not be passed on")
+	}
+
+	// Declining passes the offer to the next admin on the next pass.
+	must(t, answer(first, false), 200)
+	run()
+	if c := view(second); c["leadershipOffered"] != true {
+		t.Fatal("the next admin should be asked after a decline")
+	}
+	if c := view(first); c["leadershipOffered"] == true {
+		t.Fatal("someone who declined is not asked again")
+	}
+
+	// Accepting moves leadership and tells the old leader.
+	got := must(t, answer(second, true), 200).Map(t)
+	a.Wait()
+	if got["myRole"] != "leader" || got["leadershipOffered"] == true {
+		t.Fatalf("after accepting = %v", got)
+	}
+	if c := view(leader); c["myRole"] == "leader" {
+		t.Fatal("the old leader no longer leads")
 	}
 	var told int
-	scan(t, &told, `select count(*) from activity where user_id = any($1::uuid[]) and kind = 'club_role' and body ilike '%leader%'`, []string{leader.ID, admin.ID})
-	if told != 2 {
-		t.Fatalf("both are told: %d", told)
+	scan(t, &told, `select count(*) from activity where user_id = $1 and kind = 'club_role' and body ilike '%passed to an admin%'`, leader.ID)
+	if told != 1 {
+		t.Fatalf("the old leader is told: %d", told)
 	}
+
+	// A leader who comes back ends an open offer.
+	other := newClub(t, leader, obj{"name": "Second club"})
+	makeAdmin(t, leader, first, other)
+	exec(t, `update clubs set leader_active_at = now() - interval '61 days' where id = $1`, other)
+	run()
+	exec(t, `update clubs set leader_active_at = now() where id = $1`, other)
+	run()
+	expect(t, do(t, "POST", "/v1/clubs/"+other+"/leadership-offer", first.Token, obj{"accept": true}), 409, "no_offer")
 }
 
 // ---------- rooms ----------
@@ -554,11 +634,35 @@ func TestRoomLifecycle(t *testing.T) {
 	}
 	expect(t, act(leader, "accept_hand", l2.ID), 409, "speakers_full")
 	must(t, act(l1, "unmute", ""), 200)
-	must(t, act(leader, "mute_user", l1.ID), 200)
+	// A moderator's mute sticks: the speaker cannot undo it, and their audio is cut on the media server (issues 076, 077).
+	muted := must(t, act(leader, "mute_user", l1.ID), 200).Map(t)
+	a.Wait()
+	for _, sp := range muted["speakers"].([]any) {
+		if sp.(obj)["user"].(obj)["id"] == l1.ID && (sp.(obj)["muted"] != true || sp.(obj)["mutedByModerator"] != true) {
+			t.Fatalf("muted speaker = %v", sp)
+		}
+	}
+	if got := coretest.MediaState("room-"+id, l1.ID); got != "listen" {
+		t.Fatalf("media after moderator mute = %q", got)
+	}
+	expect(t, act(l1, "unmute", ""), 409, "muted_by_moderator")
+	expect(t, act(l2, "unmute_user", l1.ID), 403, "forbidden")
+	must(t, act(leader, "unmute_user", l1.ID), 200)
+	a.Wait()
+	if got := coretest.MediaState("room-"+id, l1.ID); got != "publish" {
+		t.Fatalf("media after the mute was lifted = %q", got)
+	}
+	must(t, act(l1, "unmute", ""), 200)
+	must(t, act(l1, "mute", ""), 200)
+	must(t, act(l1, "unmute", ""), 200) // a speaker's own mute stays theirs to undo
 	// Moving to listeners frees the seat and returns a fresh (subscribe-only) media token.
 	moved := must(t, act(l1, "to_listener", ""), 200).Map(t)
 	if moved["me"].(obj)["role"] != "listener" || moved["media"] == nil {
 		t.Fatalf("to_listener = %v", moved)
+	}
+	a.Wait()
+	if got := coretest.MediaState("room-"+id, l1.ID); got != "listen" {
+		t.Fatalf("media after moving to listeners = %q", got)
 	}
 	// Invite → accept invite.
 	expect(t, act(l2, "accept_invite", ""), 409, "not_invited")
@@ -570,6 +674,10 @@ func TestRoomLifecycle(t *testing.T) {
 	// Removed people cannot rejoin that room.
 	expect(t, act(l2, "remove", l3.ID), 403, "forbidden")
 	must(t, act(leader, "remove", l3.ID), 200)
+	a.Wait()
+	if got := coretest.MediaState("room-"+id, l3.ID); got != "ejected" {
+		t.Fatalf("media after removal = %q", got)
+	}
 	expect(t, do(t, "POST", p+"/join", l3.Token, nil), 403, "removed")
 	expect(t, do(t, "POST", p+"/chat", l3.Token, obj{"text": "still here?"}), 403, "forbidden")
 
@@ -647,6 +755,8 @@ func TestMessageRequestFlow(t *testing.T) {
 		return do(t, "POST", "/v1/conversations", from.Token, obj{"userId": to.ID, "text": text})
 	}
 	expect(t, open(a, b, ""), 422, "validation")
+	// A first message to a stranger is shorter than a chat message (FirstMessageMax, issue 073).
+	expect(t, open(a, b, strings.Repeat("a", coretest.App().Cfg.Limits.FirstMessageMax+1)), 422, "validation")
 	expect(t, open(a, b, "add me on insta id asha_99"), 422, "content_rejected")
 	c := must(t, open(a, b, "Hi! Loved your topic about old songs."), 200).Map(t)
 	id := c["id"].(string)
@@ -965,4 +1075,89 @@ func TestClubRoutesAreOffWithTheFlag(t *testing.T) {
 	}
 	must(t, do(t, "GET", "/v1/conversations", u.Token, nil), 200)
 	must(t, do(t, "GET", "/v1/activity", u.Token, nil), 200)
+}
+
+// A chat deleted "for me" is listed under tab=removed and can be put back;
+// the messages cleared with it stay cleared (P6, issue 060).
+func TestRemovedChatsCanBeRestored(t *testing.T) {
+	a, b, c := coretest.NewUser(t, "Asha"), coretest.NewUser(t, "Bala"), coretest.NewUser(t, "Chitra")
+	id := chat(t, a, b)
+	p := "/v1/conversations/" + id
+	must(t, do(t, "POST", p+"/messages", a.Token, obj{"kind": "text", "text": "before", "clientId": "r-1"}), 200)
+	ids := func(u coretest.User, tab string) []string {
+		var out []string
+		for _, x := range must(t, do(t, "GET", "/v1/conversations?tab="+tab, u.Token, nil), 200).Map(t)["items"].([]any) {
+			out = append(out, x.(obj)["id"].(string))
+		}
+		return out
+	}
+	if got := ids(a, "removed"); len(got) != 0 {
+		t.Fatalf("nothing removed yet: %v", got)
+	}
+	must(t, do(t, "DELETE", p, a.Token, nil), 204)
+	if chats, removed := ids(a, "chats"), ids(a, "removed"); len(chats) != 0 || len(removed) != 1 || removed[0] != id {
+		t.Fatalf("after delete: chats=%v removed=%v", chats, removed)
+	}
+	if got := ids(b, "removed"); len(got) != 0 {
+		t.Fatalf("the other person's list must not change: %v", got)
+	}
+	expect(t, do(t, "POST", p+"/restore", c.Token, nil), 404, "not_found")
+	back := must(t, do(t, "POST", p+"/restore", a.Token, nil), 200).Map(t)
+	if back["id"] != id || back["lastMessage"] != nil {
+		t.Fatalf("restored chat must come back empty: %v", back)
+	}
+	if chats, removed := ids(a, "chats"), ids(a, "removed"); len(chats) != 1 || len(removed) != 0 {
+		t.Fatalf("after restore: chats=%v removed=%v", chats, removed)
+	}
+}
+
+// K1: among otherwise equal clubs, one with a recent upheld report ranks lower (issue 081).
+func TestClubRankingUsesModerationRecord(t *testing.T) {
+	viewer := coretest.NewUser(t, "RankViewer")
+	clean := newClub(t, coretest.NewUser(t, "CleanLead", "plan_tier='plus', created_at=now()-interval '30 days'"), obj{"name": "Rank test tidy", "category": "tech", "language": "ta"})
+	flagged := newClub(t, coretest.NewUser(t, "FlagLead", "plan_tier='plus', created_at=now()-interval '30 days'"), obj{"name": "Rank test messy", "category": "tech", "language": "ta"})
+	// More members would normally put the flagged club first.
+	exec(t, `update clubs set member_count = 50 where id = $1`, flagged)
+	order := func() []string {
+		var out []string
+		for _, c := range must(t, do(t, "GET", "/v1/clubs?section=discover&q=Rank+test&limit=50", viewer.Token, nil), 200).Map(t)["items"].([]any) {
+			out = append(out, c.(obj)["id"].(string))
+		}
+		return out
+	}
+	if got := order(); len(got) != 2 || got[0] != flagged {
+		t.Fatalf("before any report the bigger club leads: %v", got)
+	}
+	exec(t, `insert into reports(target_type, target_id, club_id, reason, status, closed_at) values('club', $1::text, $2::uuid, 'harassment', 'actioned', now())`, flagged, flagged)
+	if got := order(); got[0] != clean {
+		t.Fatalf("an upheld report must lower the club: %v", got)
+	}
+	// An old upheld report no longer counts.
+	exec(t, `update reports set closed_at = now() - interval '90 days' where club_id = $1`, flagged)
+	if got := order(); got[0] != flagged {
+		t.Fatalf("an old report must not count: %v", got)
+	}
+}
+
+// A gift sent inside a club shows as a gift line in that club's chat (K2, issue 079).
+func TestClubGiftLineAppearsInChat(t *testing.T) {
+	a := coretest.App()
+	leader, mem, outsider := coretest.NewUser(t, "GiftLead"), coretest.NewUser(t, "GiftMem"), coretest.NewUser(t, "GiftOut")
+	club := newClub(t, leader, nil)
+	join(t, mem, club)
+	a.ClubGift(context.Background(), club, mem.ID, "Chai → GiftLead")
+	a.ClubGift(context.Background(), club, outsider.ID, "Chai → GiftLead") // not a member: nothing is posted
+	items := must(t, do(t, "GET", "/v1/clubs/"+club+"/messages", leader.Token, nil), 200).Map(t)["items"].([]any)
+	gifts := 0
+	for _, m := range items {
+		if m := m.(obj); m["kind"] == "gift" {
+			gifts++
+			if m["text"] != "Chai → GiftLead" || m["author"].(obj)["id"] != mem.ID {
+				t.Fatalf("gift line = %v", m)
+			}
+		}
+	}
+	if gifts != 1 {
+		t.Fatalf("gift lines = %d", gifts)
+	}
 }

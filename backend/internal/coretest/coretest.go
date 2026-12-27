@@ -29,10 +29,19 @@ var (
 
 	roomsMu sync.Mutex
 	rooms   = map[string]bool{}
+	control = map[string]string{} // "room/user" → last media control: publish | listen | ejected
 )
 
 // RoomClosed reports whether the server has closed this media room. Tests have
 // no LiveKit server, so App.CloseRoom only records the room name.
+// MediaState reports the last media control sent for a person in a room:
+// "publish", "listen" (publishing revoked), "ejected", or "" when none was sent.
+func MediaState(room, userID string) string {
+	roomsMu.Lock()
+	defer roomsMu.Unlock()
+	return control[room+"/"+userID]
+}
+
 func RoomClosed(room string) bool {
 	roomsMu.Lock()
 	defer roomsMu.Unlock()
@@ -73,6 +82,18 @@ func Main(m *testing.M, register func(ctx context.Context, a *core.App)) int {
 		roomsMu.Lock()
 		defer roomsMu.Unlock()
 		rooms[room] = true
+		return nil
+	}
+	app.ControlMedia = func(_ context.Context, room, userID string, canPublish, eject bool) error {
+		roomsMu.Lock()
+		defer roomsMu.Unlock()
+		state := "listen"
+		if eject {
+			state = "ejected"
+		} else if canPublish {
+			state = "publish"
+		}
+		control[room+"/"+userID] = state
 		return nil
 	}
 	register(ctx, app)

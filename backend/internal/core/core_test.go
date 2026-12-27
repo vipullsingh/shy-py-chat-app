@@ -2,11 +2,16 @@ package core_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/core"
@@ -102,6 +107,32 @@ func TestCheckText(t *testing.T) {
 	for _, good := range []string{"Anyone up for chai and old Hindi songs at 11?", "Please don't ignore me, I just want to talk", "Snap out of it and tell me a story"} {
 		if err := core.CheckText(good, rule); err != nil {
 			t.Errorf("should accept %q: %v", good, err)
+		}
+	}
+}
+
+// The word lists match whole words in English, Hindi and Hindi typed in Latin
+// letters, see through simple letter swaps, and leave look-alike words alone.
+func TestWordListsMatchWholeWords(t *testing.T) {
+	rule := core.TextRule{Min: 1, Max: 280}
+	for _, bad := range []string{"send nudes tonight", "looking for p0rn", "you are a chutiya", "tu ch00tiya hai", "वह चूतिया है", "sex chat karogi?", "KYS loser", "sluuuut"} {
+		if core.CheckText(bad, rule) == nil {
+			t.Errorf("should reject %q", bad)
+		}
+	}
+	for _, good := range []string{"Grapes or mangoes? Pick one", "The drapes in Scunthorpe are lovely", "I love skyscrapers", "Chutney recipes from my nani", "Randomly thinking about old songs", "Kaminey was a great film"} {
+		if err := core.CheckText(good, rule); err != nil {
+			t.Errorf("should accept %q: %v", good, err)
+		}
+	}
+	for _, held := range []string{"anyone up for a hookup", "paise bhejo yaar", "मुझे पैसे चाहिए", "selling weed here"} {
+		if core.CheckText(held, rule) != nil || !core.NeedsReview(held) {
+			t.Errorf("should be held for review: %q", held)
+		}
+	}
+	for _, fine := range []string{"I wore a tweed jacket", "Seaweed soup is underrated", "Minority report was a good movie"} {
+		if core.NeedsReview(fine) {
+			t.Errorf("should not be held: %q", fine)
 		}
 	}
 }
@@ -212,5 +243,46 @@ func TestQuietHoursNeverSilenceARingingCall(t *testing.T) {
 	a.PushIfAllowed(ctx, u.ID, "", "ShyPy", "x", map[string]string{"kind": "call"})
 	if len(got) != 1 || got[0] != "call" {
 		t.Fatalf("pushes during quiet hours = %v, want only the call", got)
+	}
+}
+
+// LiveKit's webhook is accepted only with LiveKit's signature over the exact
+// body, and it records who has media in a room.
+func TestLiveKitWebhookRecordsMediaPresence(t *testing.T) {
+	a := coretest.App()
+	send := func(body, secret string, tamper bool) int {
+		sum := sha256.Sum256([]byte(body))
+		tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+			"iss": a.Cfg.LiveKitKey, "exp": time.Now().Add(time.Minute).Unix(), "sha256": base64.StdEncoding.EncodeToString(sum[:]),
+		}).SignedString([]byte(secret))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tamper {
+			body += " "
+		}
+		req := httptest.NewRequest("POST", "/v1/livekit/webhook", strings.NewReader(body))
+		req.Header.Set("Authorization", tok)
+		req.Header.Set("Content-Type", "application/webhook+json")
+		rec := httptest.NewRecorder()
+		a.Mux.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	joined := `{"event":"participant_joined","room":{"name":"call_hook"},"participant":{"identity":"user-1"},"id":"x","createdAt":"1"}`
+	if code := send(joined, "the-wrong-secret-the-wrong-secret-12", false); code != 401 {
+		t.Fatalf("wrong secret = %d", code)
+	}
+	if code := send(joined, a.Cfg.LiveKitSec, true); code != 401 {
+		t.Fatalf("changed body = %d", code)
+	}
+	if a.MediaPresent("call_hook", "user-1") {
+		t.Fatal("a refused webhook changed presence")
+	}
+	if code := send(joined, a.Cfg.LiveKitSec, false); code != 204 || !a.MediaPresent("call_hook", "user-1") {
+		t.Fatalf("joined = %d, present %v", code, a.MediaPresent("call_hook", "user-1"))
+	}
+	left := `{"event":"participant_left","room":{"name":"call_hook"},"participant":{"identity":"user-1"}}`
+	if code := send(left, a.Cfg.LiveKitSec, false); code != 204 || a.MediaPresent("call_hook", "user-1") {
+		t.Fatalf("left = %d, present %v", code, a.MediaPresent("call_hook", "user-1"))
 	}
 }

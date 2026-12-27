@@ -10,11 +10,13 @@ import { useOnline } from '@/lib/online';
 import { useCall } from '@/state/call';
 import { toast } from '@/state/ui';
 import { Button, Checkbox, ListGroup, ListRow, Screen, Segments, Sheet, SkeletonList, Text, TopBar } from '@/ui';
+import { useNames } from '@/features/onboarding/useMeta';
 
 type Mode = PrivacySettings['topicStates']['mode'];
 
 function StatesSheet({ visible, onClose, value, onSave }: { visible: boolean; onClose: () => void; value: PrivacySettings['topicStates']; onSave: (next: PrivacySettings['topicStates']) => void }) {
   const { t } = useTranslation('profile');
+  const names = useNames();
   const meta = useMeta();
   const [mode, setMode] = useState<Mode>(value.mode);
   const [states, setStates] = useState<string[]>(value.states ?? []);
@@ -51,7 +53,7 @@ function StatesSheet({ visible, onClose, value, onSave }: { visible: boolean; on
         {mode !== 'all' ? (
           <View>
             {(meta.data?.states ?? states).map((s) => (
-              <Checkbox key={s} label={s} value={states.includes(s)} onChange={() => toggle(s)} />
+              <Checkbox key={s} label={names.state(s)} value={states.includes(s)} onChange={() => toggle(s)} />
             ))}
             {!meta.data && meta.isError ? <Button label={t('common:retry')} kind="outline" height={44} onPress={() => void meta.refetch()} /> : null}
           </View>

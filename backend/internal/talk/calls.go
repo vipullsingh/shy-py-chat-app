@@ -554,7 +554,8 @@ func (s *service) callVideo(w http.ResponseWriter, r *http.Request) error {
 	return httpx.NoContent(w)
 }
 
-// callChat relays in-call text. It is never stored (PRD C4).
+// callChat relays in-call text. It is held in memory for the length of the
+// call and disappears with it, unless the two are chat contacts by then (PRD C4).
 func (s *service) callChat(w http.ResponseWriter, r *http.Request) error {
 	ctx, me := r.Context(), uid(r)
 	var in struct {
@@ -574,7 +575,14 @@ func (s *service) callChat(w http.ResponseWriter, r *http.Request) error {
 	if c.Status == "ended" {
 		return errCallEnded
 	}
-	s.app.Hub.SendMany([]string{c.A, c.B}, "call.chat", map[string]any{"callId": c.ID, "fromUserId": me, "text": in.Text, "at": s.app.Now().UTC()})
+	at := s.app.Now().UTC()
+	lc := s.liveCall(c)
+	lc.mu.Lock()
+	if len(lc.chat) < callChatKeep {
+		lc.chat = append(lc.chat, chatLine{from: me, text: in.Text, at: at})
+	}
+	lc.mu.Unlock()
+	s.app.Hub.SendMany([]string{c.A, c.B}, "call.chat", map[string]any{"callId": c.ID, "fromUserId": me, "text": in.Text, "at": at})
 	return httpx.NoContent(w)
 }
 
@@ -623,6 +631,21 @@ func (s *service) rateCall(w http.ResponseWriter, r *http.Request) error {
 		}
 		weight := 1.0
 		if given >= raterMinSample && ones*10 >= given*9 {
+			weight = lowRaterWeight
+		}
+		// So do ratings that look arranged: the same person rating someone again
+		// and again, or a circle of people who follow each other all giving one
+		// person the same extreme rating.
+		var repeats, circle int
+		if err := tx.QueryRow(ctx, `select
+				(select count(*) from ratings where from_id = $1 and to_id = $2 and created_at > now() - make_interval(days => $3)),
+				(select count(*) from ratings g where g.to_id = $2 and g.from_id <> $1 and g.stars = $4
+					and g.created_at > now() - make_interval(days => $3)
+					and exists(select 1 from faves f where (f.user_id = $1 and f.fave_id = g.from_id) or (f.user_id = g.from_id and f.fave_id = $1)))`,
+			me, peer, groupRatingDays, in.Stars).Scan(&repeats, &circle); err != nil {
+			return err
+		}
+		if repeats >= repeatRatingFree || ((in.Stars == 1 || in.Stars == 5) && circle >= groupRatingLinks) {
 			weight = lowRaterWeight
 		}
 		tag, err := tx.Exec(ctx, `insert into ratings(call_id, from_id, to_id, stars, tags, weight) values($1,$2,$3,$4,$5,$6)

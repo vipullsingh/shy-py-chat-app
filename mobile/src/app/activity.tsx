@@ -9,6 +9,7 @@ import type { Activity } from '@/api/models';
 import { flat, markActivityRead, useActivity, useActivityRealtime } from '@/features/chats/data';
 import { showError } from '@/features/chats/errors';
 import { avatarUri, daysAgo, shortAgo, useSlow } from '@/features/chats/format';
+import { ReceivedGiftSheet } from '@/features/money';
 import { useOnline } from '@/lib/online';
 import { useTheme } from '@/theme';
 import { Avatar, Chip, EmptyState, ErrorRetry, Icon, Screen, SectionLabel, SkeletonList, Text, TopBar, type IconName } from '@/ui';
@@ -57,6 +58,7 @@ function open(a: Activity) {
     case 'coins':
       return router.push('/coins');
     case 'export':
+    case 'account':
       return router.push('/settings/account');
     case 'ticket':
       return router.push('/settings/tickets');
@@ -107,6 +109,7 @@ export default function M3Activity() {
   const { t } = useTranslation('chats');
   const online = useOnline();
   const [filter, setFilter] = useState<Filter>('all');
+  const [giftId, setGiftId] = useState<string | null>(null);
   const q = useActivity('');
   useActivityRealtime();
   const all = useMemo(() => flat(q.data), [q.data]);
@@ -148,7 +151,8 @@ export default function M3Activity() {
       markActivityRead([a.id]);
       activityApi.read([a.id]).catch(() => {});
     }
-    open(a);
+    if (a.target?.type === 'gift') setGiftId(a.target.id);
+    else open(a);
   };
 
   const header = (
@@ -200,5 +204,10 @@ export default function M3Activity() {
       />
     );
 
-  return <Screen header={header}>{body}</Screen>;
+  return (
+    <Screen header={header}>
+      {body}
+      <ReceivedGiftSheet id={giftId} onClose={() => setGiftId(null)} />
+    </Screen>
+  );
 }

@@ -21,7 +21,8 @@ export const GAMES: { key: GameKey; icon: IconName }[] = [
 ];
 
 export function GamesSheet({ visible, onClose, peerName }: { visible: boolean; onClose: () => void; peerName: string }) {
-  const { t } = useTranslation('calls');
+  const { t, i18n } = useTranslation('calls');
+  const hindi = i18n.language === 'hi';
   const { c } = useTheme();
   const online = useOnline();
   const game = useCallUI((s) => s.game);
@@ -108,6 +109,8 @@ export function GamesSheet({ visible, onClose, peerName }: { visible: boolean; o
     );
   } else {
     const myTurn = game.turnUserId === me;
+    const card = game.card;
+    const options = hindi && card?.optionsHi?.length ? card.optionsHi : card?.options;
     const turnKnown = game.turnUserId === me || game.turnUserId === peerId;
     body = (
       <>
@@ -119,11 +122,11 @@ export function GamesSheet({ visible, onClose, peerName }: { visible: boolean; o
         </View>
         <Card tone="soft" padding={20} style={{ minHeight: 150, justifyContent: 'center', gap: 12 }} accessibilityLiveRegion="polite">
           <Text variant="title" size={20} align="center">
-            {game.card?.text ?? t('games.noCard')}
+            {card ? (hindi ? card.textHi || card.text : card.text) : t('games.noCard')}
           </Text>
-          {game.card?.options?.length ? (
+          {options?.length ? (
             <View style={{ gap: 6 }}>
-              {game.card.options.map((o, i) => (
+              {options.map((o, i) => (
                 <View key={i} style={{ borderRadius: 12, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, paddingHorizontal: 12, paddingVertical: 8 }}>
                   <Text weight="medium" align="center">
                     {o}

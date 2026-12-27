@@ -67,3 +67,29 @@ func TestLaterReleasesAreOffOutsideDev(t *testing.T) {
 		t.Fatalf("prod features with clubs released = %+v", f)
 	}
 }
+
+func TestLimitOverrides(t *testing.T) {
+	l := DefaultLimits()
+	if err := l.Apply(map[string]float64{"clubMinAccountDays": 0, "clubMinRating": 3.5, "signalDays": 14}); err != nil {
+		t.Fatal(err)
+	}
+	if l.ClubMinAccountDays != 0 || l.ClubMinRating != 3.5 || l.SignalDays != 14 {
+		t.Fatalf("applied = %d %v %d", l.ClubMinAccountDays, l.ClubMinRating, l.SignalDays)
+	}
+	// One bad entry changes nothing.
+	before := l
+	for _, bad := range []map[string]float64{{"favesMax": 9, "nope": 1}, {"favesMax": -1}, {"favesMax": 1.5}} {
+		if err := l.Apply(bad); err == nil || l != before {
+			t.Fatalf("bad override %v was applied (err %v)", bad, err)
+		}
+	}
+	if err := l.applyLimitsJSON(`{"favesMax": 7}`); err != nil || l.FavesMax != 7 {
+		t.Fatalf("LIMITS_JSON: %v, favesMax %d", err, l.FavesMax)
+	}
+	if err := l.applyLimitsJSON(`not json`); err == nil {
+		t.Fatal("bad LIMITS_JSON accepted")
+	}
+	if len(LimitKeys()) != len(l.Values()) {
+		t.Fatalf("keys %d, values %d: a limit has a type Values does not handle", len(LimitKeys()), len(l.Values()))
+	}
+}

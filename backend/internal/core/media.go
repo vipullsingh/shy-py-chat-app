@@ -25,6 +25,7 @@ type videoGrant struct {
 	Room           string `json:"room,omitempty"`
 	RoomJoin       bool   `json:"roomJoin,omitempty"`
 	RoomCreate     bool   `json:"roomCreate,omitempty"`
+	RoomAdmin      bool   `json:"roomAdmin,omitempty"`
 	CanPublish     bool   `json:"canPublish"`
 	CanSubscribe   bool   `json:"canSubscribe"`
 	CanPublishData bool   `json:"canPublishData"`
@@ -76,9 +77,47 @@ func (a *App) EndMedia(room string) {
 // DeleteRoom, which disconnects everyone. A room that no longer exists counts
 // as closed.
 func (a *App) closeLiveKitRoom(ctx context.Context, room string) error {
+	return a.liveKit(ctx, "DeleteRoom", videoGrant{RoomCreate: true}, map[string]any{"room": room})
+}
+
+// SetPublish and Eject act on one person in a live media room, so a moderator's
+// mute, a move to the listeners and a removal take effect on the audio itself
+// and not only in the database (K4). Both run in the background and never fail
+// the caller; a person who is not connected counts as done.
+func (a *App) SetPublish(room, userID string, canPublish bool) {
+	a.mediaControl(room, userID, canPublish, false)
+}
+
+func (a *App) Eject(room, userID string) { a.mediaControl(room, userID, false, true) }
+
+func (a *App) mediaControl(room, userID string, canPublish, eject bool) {
+	a.Go(func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		if err := a.ControlMedia(ctx, room, userID, canPublish, eject); err != nil {
+			slog.Warn("media control failed", "room", room, "eject", eject, "err", err)
+		}
+	})
+}
+
+// controlLiveKit is the default App.ControlMedia: LiveKit's RoomService
+// RemoveParticipant, or UpdateParticipant with new permissions (which stops
+// the person's published audio at once when canPublish is false).
+func (a *App) controlLiveKit(ctx context.Context, room, userID string, canPublish, eject bool) error {
+	grant := videoGrant{Room: room, RoomAdmin: true}
+	if eject {
+		return a.liveKit(ctx, "RemoveParticipant", grant, map[string]any{"room": room, "identity": userID})
+	}
+	return a.liveKit(ctx, "UpdateParticipant", grant, map[string]any{"room": room, "identity": userID,
+		"permission": map[string]bool{"can_subscribe": true, "can_publish": canPublish, "can_publish_data": true}})
+}
+
+// liveKit calls one RoomService method of the LiveKit server API. A room or
+// person that no longer exists counts as success.
+func (a *App) liveKit(ctx context.Context, method string, grant videoGrant, payload map[string]any) error {
 	now := a.Now()
 	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, mediaClaims{
-		Video: videoGrant{RoomCreate: true},
+		Video: grant,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer: a.Cfg.LiveKitKey, Subject: "shypy-api",
 			NotBefore: jwt.NewNumericDate(now.Add(-10 * time.Second)), ExpiresAt: jwt.NewNumericDate(now.Add(time.Minute)),
@@ -87,11 +126,11 @@ func (a *App) closeLiveKitRoom(ctx context.Context, room string) error {
 	if err != nil {
 		return err
 	}
-	body, err := json.Marshal(map[string]string{"room": room})
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, liveKitHTTP(a.Cfg.LiveKitURL)+"/twirp/livekit.RoomService/DeleteRoom", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, liveKitHTTP(a.Cfg.LiveKitURL)+"/twirp/livekit.RoomService/"+method, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -106,7 +145,7 @@ func (a *App) closeLiveKitRoom(ctx context.Context, room string) error {
 	if res.StatusCode == http.StatusOK || res.StatusCode == http.StatusNotFound {
 		return nil
 	}
-	return fmt.Errorf("livekit DeleteRoom: status %d", res.StatusCode)
+	return fmt.Errorf("livekit %s: status %d", method, res.StatusCode)
 }
 
 // liveKitHTTP turns the client-facing ws(s):// URL into the http(s):// base of the server API.

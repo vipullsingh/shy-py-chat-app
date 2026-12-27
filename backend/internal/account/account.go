@@ -246,16 +246,8 @@ func (s *svc) deleteAccount(w http.ResponseWriter, r *http.Request) error {
 	// "Sign in again, then confirm" (P9): only a session that was opened by a
 	// sign-in in the last few minutes may delete the account. Refreshing a token
 	// keeps the session's age, so an old or stolen session cannot do it.
-	var fresh bool
-	if sid := httpx.SessionID(ctx); core.IsUUID(sid) {
-		err := s.app.DB.QueryRow(ctx, `select created_at > now() - make_interval(mins => $3) from sessions
-			where id=$1 and user_id=$2 and revoked_at is null`, sid, id, s.app.Cfg.Limits.ReauthMinutes).Scan(&fresh)
-		if err != nil && !core.IsNoRows(err) {
-			return err
-		}
-	}
-	if !fresh {
-		return httpx.Err(http.StatusForbidden, "reauth_required", "Sign in again to delete your account.")
+	if err := s.requireFreshSession(ctx, id, "Sign in again to delete your account."); err != nil {
+		return err
 	}
 	var at time.Time
 	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
@@ -403,4 +395,143 @@ func (s *svc) myTickets(w http.ResponseWriter, r *http.Request) error {
 		items, next = items[:limit], httpx.NextOffset(offset, limit, limit)
 	}
 	return httpx.OK(w, httpx.NewList(items, next))
+}
+
+// requireFreshSession refuses unless this session was opened by a sign-in in
+// the last few minutes (Limits.ReauthMinutes).
+func (s *svc) requireFreshSession(ctx context.Context, userID, message string) error {
+	var fresh bool
+	if sid := httpx.SessionID(ctx); core.IsUUID(sid) {
+		err := s.app.DB.QueryRow(ctx, `select created_at > now() - make_interval(mins => $3) from sessions
+			where id=$1 and user_id=$2 and revoked_at is null`, sid, userID, s.app.Cfg.Limits.ReauthMinutes).Scan(&fresh)
+		if err != nil && !core.IsNoRows(err) {
+			return err
+		}
+	}
+	if !fresh {
+		return httpx.Err(http.StatusForbidden, "reauth_required", message)
+	}
+	return nil
+}
+
+// ---------- sign-in methods (P9) ----------
+
+// linkMethod adds a way to sign in to this account, or replaces the one of the
+// same kind (a new phone number). A phone or email is proven with a one-time
+// code sent to it (start it with /auth/otp/start); Google and Apple with their
+// token. Only a freshly signed-in session may do this, so a stolen session
+// cannot attach its own way in.
+func (s *svc) linkMethod(w http.ResponseWriter, r *http.Request) error {
+	ctx, id := r.Context(), uid(r)
+	var in struct {
+		RequestID string `json:"requestId"`
+		Code      string `json:"code"`
+		Provider  string `json:"provider"`
+		IDToken   string `json:"idToken"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	byCode := in.RequestID != ""
+	switch {
+	case byCode && !core.IsUUID(in.RequestID):
+		return httpx.Validation("requestId", "Unknown request.")
+	case !byCode && in.Provider != "google" && in.Provider != "apple":
+		return httpx.Validation("provider", "Choose Google or Apple, or send a code.")
+	case !byCode && in.IDToken == "":
+		return httpx.Validation("idToken", "Missing token.")
+	}
+	if err := s.requireFreshSession(ctx, id, "Sign in again to change how you sign in."); err != nil {
+		return err
+	}
+	kind, value := in.Provider, ""
+	if !byCode {
+		var err error
+		if value, err = s.providerSubject(ctx, in.Provider, in.IDToken); err != nil {
+			return err
+		}
+	}
+	var fail error
+	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
+		if byCode {
+			var bad, err error
+			if kind, value, bad, err = s.consumeCode(ctx, tx, in.RequestID, strings.TrimSpace(in.Code)); err != nil || bad != nil {
+				fail = bad
+				return err
+			}
+		}
+		var owner string
+		err := tx.QueryRow(ctx, `select user_id::text from identities where kind=$1 and value=$2`, kind, value).Scan(&owner)
+		if err == nil {
+			if owner != id {
+				fail = httpx.Conflict("method_in_use", "This is already used by another account.")
+			}
+			return nil // already mine: nothing to change
+		}
+		if !core.IsNoRows(err) {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `delete from identities where user_id=$1 and kind=$2`, id, kind); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `insert into identities(user_id, kind, value) values($1,$2,$3)`, id, kind, value); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `insert into audit_log(actor_id, action, target_type, target_id, data) values($1::uuid,'method.link','user',$1::text,$2)`,
+			id, map[string]string{"kind": kind})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if fail != nil {
+		return fail
+	}
+	s.app.Notify(ctx, core.Notice{UserID: id, Kind: "account", Target: &core.Target{Type: "account", ID: id},
+		Text:   "A way to sign in was added to your account. If this wasn't you, contact us from Settings.",
+		TextHI: "आपके खाते में साइन इन का एक तरीका जोड़ा गया। अगर यह आपने नहीं किया, तो सेटिंग्स से हमसे संपर्क करें।"})
+	return s.getAccount(w, r)
+}
+
+// unlinkMethod removes a way to sign in. The last one cannot be removed: the
+// account would be locked out.
+func (s *svc) unlinkMethod(w http.ResponseWriter, r *http.Request) error {
+	ctx, id := r.Context(), uid(r)
+	kind := r.PathValue("kind")
+	if kind != "phone" && kind != "email" && kind != "google" && kind != "apple" {
+		return httpx.ErrNotFound
+	}
+	if err := s.requireFreshSession(ctx, id, "Sign in again to change how you sign in."); err != nil {
+		return err
+	}
+	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
+		// Serialise changes to this account's methods.
+		if _, err := tx.Exec(ctx, `select 1 from users where id=$1 for update`, id); err != nil {
+			return err
+		}
+		var total int
+		var has bool
+		if err := tx.QueryRow(ctx, `select count(*), coalesce(bool_or(kind = $2), false) from identities where user_id=$1`, id, kind).Scan(&total, &has); err != nil {
+			return err
+		}
+		if !has {
+			return httpx.ErrNotFound
+		}
+		if total <= 1 {
+			return httpx.Conflict("last_method", "Add another way to sign in before removing this one.")
+		}
+		if _, err := tx.Exec(ctx, `delete from identities where user_id=$1 and kind=$2`, id, kind); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `insert into audit_log(actor_id, action, target_type, target_id, data) values($1::uuid,'method.unlink','user',$1::text,$2)`,
+			id, map[string]string{"kind": kind})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.app.Notify(ctx, core.Notice{UserID: id, Kind: "account", Target: &core.Target{Type: "account", ID: id},
+		Text:   "A way to sign in was removed from your account. If this wasn't you, contact us from Settings.",
+		TextHI: "आपके खाते से साइन इन का एक तरीका हटाया गया। अगर यह आपने नहीं किया, तो सेटिंग्स से हमसे संपर्क करें।"})
+	return s.getAccount(w, r)
 }

@@ -170,6 +170,35 @@ func TestMetaIsComplete(t *testing.T) {
 	}
 }
 
+// Every name the app shows from /meta has a Hindi form (issue 044).
+func TestMetaHindiIsComplete(t *testing.T) {
+	m := ok(t, "GET", "/meta", "", nil)
+	hi := m["hi"].(map[string]any)
+	has := func(kind, name string) {
+		t.Helper()
+		if v, _ := hi[kind].(map[string]any)[name].(string); v == "" {
+			t.Errorf("no Hindi %s name for %q", kind, name)
+		}
+	}
+	for _, s := range m["states"].([]any) {
+		has("states", s.(string))
+	}
+	for _, g := range m["interestGroups"].([]any) {
+		has("interestGroups", g.(map[string]any)["name"].(string))
+		for _, i := range g.(map[string]any)["items"].([]any) {
+			has("interests", i.(string))
+		}
+	}
+	for _, r := range m["presetClubRules"].([]any) {
+		has("presetClubRules", r.(string))
+	}
+	for _, kind := range []string{"categories", "starterPrompts", "clubCategories", "complimentTags"} {
+		for _, k := range m[kind].([]any) {
+			has(kind, k.(map[string]any)["key"].(string))
+		}
+	}
+}
+
 // ---------- sign-in and onboarding ----------
 
 func TestOTPSignInOnboardingBootstrap(t *testing.T) {
@@ -209,11 +238,13 @@ func TestOTPSignInOnboardingBootstrap(t *testing.T) {
 
 	langs := []core.Lang{{Code: "hi", Level: "fluent"}, {Code: "en", Level: "learning"}}
 	for name, body := range map[string]map[string]any{
-		"no language":       {"languages": []core.Lang{}, "interests": []string{}},
-		"unknown language":  {"languages": []core.Lang{{Code: "xx", Level: "good"}}, "interests": []string{}},
-		"two interests":     {"languages": langs, "interests": []string{"Cricket", "Chai"}},
-		"unknown interest":  {"languages": langs, "interests": []string{"Cricket", "Chai", "Nope"}},
-		"unknown state":     {"languages": langs, "state": "Atlantis", "interests": []string{}},
+		"no language":      {"languages": []core.Lang{}, "interests": []string{}},
+		"unknown language": {"languages": []core.Lang{{Code: "xx", Level: "good"}}, "interests": []string{}},
+		"two interests":    {"languages": langs, "interests": []string{"Cricket", "Chai"}},
+		"unknown interest": {"languages": langs, "interests": []string{"Cricket", "Chai", "Nope"}},
+		"unknown state":    {"languages": langs, "state": "Atlantis", "interests": []string{}},
+		"six languages": {"languages": []core.Lang{{Code: "hi", Level: "fluent"}, {Code: "en", Level: "good"}, {Code: "ta", Level: "good"},
+			{Code: "te", Level: "good"}, {Code: "bn", Level: "good"}, {Code: "mr", Level: "good"}}, "interests": []string{}},
 		"too many interest": {"languages": langs, "interests": []string{"Cricket", "Football", "Badminton", "Kabaddi", "Chess", "Gym", "Yoga", "Running", "Cycling", "Basketball", "Tennis", "Books", "Poetry", "Shayari", "Writing", "Dance"}},
 	} {
 		if r := do(t, "POST", "/onboarding/interests", s.Access, body); r.Status != 422 {
@@ -1131,6 +1162,19 @@ func TestDeleteAccountCancelAndErase(t *testing.T) {
 	if scalar[bool](t, `select available_until is not null from users where id=$1`, stale.ID) {
 		t.Error("stale availability must be switched off")
 	}
+	// Registration details are kept apart for the retention period, then purged.
+	days := a.Cfg.Limits.RetentionDays
+	if got := scalar[int](t, `select round(extract(epoch from purge_after - erased_at) / 86400)::int from retained_records
+		where user_id=$1 and identities @> jsonb_build_array(jsonb_build_object('kind','phone','value',$2::text))`, s.ID, phone); got != days {
+		t.Errorf("retained for %d days, want %d", got, days)
+	}
+	exec(t, `update retained_records set purge_after = now() - interval '1 minute' where user_id=$1`, s.ID)
+	if err := sweeper.sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := scalar[int](t, `select count(*)::int from retained_records where user_id=$1`, s.ID); n != 0 {
+		t.Errorf("retained rows after the period: %d", n)
+	}
 	wantErr(t, do(t, "GET", "/me", s.Access, nil), 401, "unauthorized")
 	wantErr(t, do(t, "GET", "/users/"+s.ID, viewer.Token, nil), 404, "not_found")
 	// The number is free again: signing in starts a brand-new account.
@@ -1229,4 +1273,62 @@ func TestWithdrawingAnalyticsConsentDeletesEvents(t *testing.T) {
 	if n := scalar[int](t, `select count(*) from analytics_events where user_id=$1`, s.ID); n != 0 {
 		t.Fatalf("%d events left after the consent was withdrawn", n)
 	}
+}
+
+// Sign-in methods can be added and removed, but never the last one, never one
+// that belongs to someone else, and only from a freshly signed-in session (P9).
+func TestLinkAndUnlinkSignInMethods(t *testing.T) {
+	s, phone := onboard(t, "Linker")
+	other, otherPhone := onboard(t, "Neighbour")
+	_ = other
+	kinds := func(acc map[string]any) string {
+		var out []string
+		for _, m := range acc["methods"].([]any) {
+			out = append(out, m.(map[string]any)["kind"].(string))
+		}
+		return strings.Join(out, ",")
+	}
+	emailCode := func(addr string) string {
+		return ok(t, "POST", "/auth/otp/start", "", map[string]string{"channel": "email", "email": addr})["requestId"].(string)
+	}
+
+	// The only method cannot be removed.
+	wantErr(t, do(t, "DELETE", "/account/methods/phone", s.Access, nil), 409, "last_method")
+	wantErr(t, do(t, "DELETE", "/account/methods/email", s.Access, nil), 404, "not_found")
+
+	// Add an email with a code sent to it; a wrong code adds nothing.
+	req := emailCode("linker@example.com")
+	wantErr(t, do(t, "POST", "/account/methods", s.Access, map[string]string{"requestId": req, "code": "000000"}), 422, "wrong_code")
+	if acc := ok(t, "POST", "/account/methods", s.Access, map[string]string{"requestId": req, "code": "123456"}); kinds(acc) != "phone,email" {
+		t.Fatalf("methods = %v", acc["methods"])
+	}
+	// Someone else's number cannot be attached.
+	exec(t, `update otp_requests set created_at = created_at - interval '1 minute' where target=$1`, otherPhone)
+	wantErr(t, do(t, "POST", "/account/methods", s.Access, map[string]string{"requestId": startOTP(t, otherPhone), "code": "123456"}), 409, "method_in_use")
+
+	// A new number replaces the old one, and the old one is free again.
+	newNumber := newPhone()
+	if acc := ok(t, "POST", "/account/methods", s.Access, map[string]string{"requestId": startOTP(t, newNumber), "code": "123456"}); kinds(acc) != "email,phone" {
+		t.Fatalf("methods after new number = %v", acc["methods"])
+	}
+	if back := signIn(t, newNumber); back.ID != s.ID {
+		t.Fatal("the new number does not sign in to the same account")
+	}
+	if fresh := signIn(t, phone); !fresh.IsNew {
+		t.Fatal("the old number still signs in to the account")
+	}
+
+	// Remove the email; the phone is now the last one again.
+	if acc := ok(t, "DELETE", "/account/methods/email", s.Access, nil); kinds(acc) != "phone" {
+		t.Fatalf("methods after unlink = %v", acc["methods"])
+	}
+
+	// An old session cannot change sign-in methods.
+	claims, err := coretest.App().ParseAccess(s.Access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, `update sessions set created_at = now() - interval '11 minutes' where id=$1`, claims.SessionID)
+	wantErr(t, do(t, "POST", "/account/methods", s.Access, map[string]string{"requestId": emailCode("late@example.com"), "code": "123456"}), 403, "reauth_required")
+	wantErr(t, do(t, "DELETE", "/account/methods/phone", s.Access, nil), 403, "reauth_required")
 }

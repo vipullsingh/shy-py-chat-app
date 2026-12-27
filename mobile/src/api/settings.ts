@@ -50,6 +50,8 @@ export const settingsApi = {
   patchApp: (patch: Partial<AppSettings>) => api.patch<AppSettings>('/settings/app', patch),
 
   account: () => api.get<Account>('/account'),
+  linkMethod: (requestId: string, code: string) => api.post<Account>('/account/methods', { requestId, code }),
+  unlinkMethod: (kind: SignInMethod['kind']) => api.delete<Account>(`/account/methods/${kind}`),
   logoutDevice: (id: string) => api.delete<void>(`/account/devices/${id}`),
   exportData: () => api.post<{ status: 'queued' | 'ready'; ticket: string; downloadUrl?: string; expiresAt?: string }>('/account/export'),
   takeBreak: () => api.post<void>('/account/break'),

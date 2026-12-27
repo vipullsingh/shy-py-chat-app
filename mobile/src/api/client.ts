@@ -6,6 +6,10 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
+import i18n from '@/i18n';
+
+import { localServerMessage } from './serverMessage';
+
 const DEFAULT_URL = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_URL).replace(/\/+$/, '');
 export const API_BASE = `${API_URL}/v1`;
@@ -152,6 +156,6 @@ export async function upload<T>(path: string, fileUri: string, fields: Record<st
 
 /** Turn any thrown value into text that is safe to show. */
 export function errorMessage(e: unknown, fallback = 'Something went wrong. Try again.'): string {
-  if (e instanceof ApiError) return e.isNetwork ? 'Check your connection and try again.' : e.message || fallback;
+  if (e instanceof ApiError) return e.isNetwork ? String(i18n.t('common:error.network')) : (localServerMessage(e) ?? fallback);
   return fallback;
 }

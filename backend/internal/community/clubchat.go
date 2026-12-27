@@ -3,6 +3,7 @@ package community
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -145,7 +146,7 @@ func (s *svc) listClubMessages(w http.ResponseWriter, r *http.Request) error {
 	offset, limit := httpx.Page(r)
 	visitor := c.role() == ""
 	if visitor {
-		offset, limit = 0, visitorMessageCount
+		offset, limit = 0, s.app.Cfg.Limits.ClubVisitorMessages
 	}
 	list, err := s.clubMessages(ctx, uid, `cm.club_id = $2 order by cm.created_at desc, cm.id limit $3 offset $4`, c.ID, limit, offset)
 	if err != nil {
@@ -366,6 +367,24 @@ func (s *svc) postClubMessage(w http.ResponseWriter, r *http.Request) error {
 		}
 	})
 	return httpx.OK(w, msg)
+}
+
+// postClubGift adds a "gift" line to a club's chat when one member sends
+// another a gift from the club (core.App.ClubGift). body names the gift and
+// the receiver; the sender is the author. Mute and slow mode do not apply: it
+// is not a message the sender typed.
+func (s *svc) postClubGift(ctx context.Context, clubID, fromID, body string) {
+	var msgID string
+	err := s.app.DB.QueryRow(ctx, `insert into club_messages(club_id, author_id, kind, body)
+		select $1, $2, 'gift', $3 where exists(select 1 from club_members where club_id = $1 and user_id = $2 and status = 'member')
+		returning id`, clubID, fromID, body).Scan(&msgID)
+	if err != nil {
+		if !core.IsNoRows(err) {
+			slog.Warn("club gift line not posted", "club", clubID, "err", err)
+		}
+		return
+	}
+	s.publishClubMessage(ctx, msgID, fromID)
 }
 
 // removeClubMessage marks a message removed inside tx; ok is false when it was already gone.

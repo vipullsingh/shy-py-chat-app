@@ -26,48 +26,80 @@ type Config struct {
 	// taken from X-Forwarded-For. Leave off when clients connect directly.
 	TrustProxy bool
 
-	Limits   Limits
-	Promote  []PromoteOption
-	Plus     []PlusPlan
-	Coins    []CoinPack
-	Features Features
+	Limits  Limits
+	Promote []PromoteOption
+	Plus    []PlusPlan
+	Coins   []CoinPack
+	// SpendLimits are the monthly spending limits offered on S2; a person may also type their own.
+	SpendLimits []int
+	Features    Features
+	Storage     Storage
+
+	// limitsErr is why LIMITS_JSON was refused; Validate reports it in every environment.
+	limitsErr error
+}
+
+// Storage is where uploads go. Kind "" keeps them on local disk (dev, single
+// node); "s3" sends them to an S3-compatible bucket whose files are public
+// through BaseURL (a CDN in front of the bucket).
+type Storage struct {
+	Kind      string // "" | "s3"
+	Endpoint  string // e.g. https://s3.ap-south-1.amazonaws.com
+	Region    string
+	Bucket    string
+	AccessKey string
+	SecretKey string
+	BaseURL   string // public URL prefix of the files, without a trailing slash
 }
 
 // Limits are remote-config defaults (PRD: "every number in this document is a remote-config default").
 type Limits struct {
-	NicknameMin            int     `json:"nicknameMin"`
-	NicknameMax            int     `json:"nicknameMax"`
-	NicknameChangeDays     int     `json:"nicknameChangeDays"`
-	BioMax                 int     `json:"bioMax"`
-	PhotosMax              int     `json:"photosMax"`
-	InterestsMin           int     `json:"interestsMin"`
-	InterestsMax           int     `json:"interestsMax"`
-	TopicMin               int     `json:"topicMin"`
-	TopicMax               int     `json:"topicMax"`
-	TopicTTLHours          int     `json:"topicTtlHours"`
-	FreeTopicsPerDay       int     `json:"freeTopicsPerDay"`
-	CommentMax             int     `json:"commentMax"`
-	FeedPage               int     `json:"feedPage"`
-	PromotedEvery          int     `json:"promotedEvery"`
-	RequestTTLSec          int     `json:"requestTtlSec"`
-	RequestNoteMax         int     `json:"requestNoteMax"`
-	MaxWaitingRequests     int     `json:"maxWaitingRequests"`
-	ReaskAfterSec          int     `json:"reaskAfterSec"`
-	FreeRequestsPerDay     int     `json:"freeRequestsPerDay"`
-	FreeCarouselCards      int     `json:"freeCarouselCards"`
-	FreeCarouselRequests   int     `json:"freeCarouselRequests"`
-	CarouselActiveSec      int     `json:"carouselActiveSec"`
-	AvailableIdleMin       int     `json:"availableIdleMin"`
-	SkipReturnHours        int     `json:"skipReturnHours"`
-	ConnectTimeoutSec      int     `json:"connectTimeoutSec"`
-	ReconnectSec           int     `json:"reconnectSec"`
-	RateMinCallSec         int     `json:"rateMinCallSec"`
-	RatingMinCount         int     `json:"ratingMinCount"`
-	RatingWindow           int     `json:"ratingWindow"`
-	VideoMinVoiceSec       int     `json:"videoMinVoiceSec"`
-	CallHistoryMax         int     `json:"callHistoryMax"`
-	FavesMax               int     `json:"favesMax"`
-	VisitorsDays           int     `json:"visitorsDays"`
+	NicknameMin          int `json:"nicknameMin"`
+	NicknameMax          int `json:"nicknameMax"`
+	NicknameChangeDays   int `json:"nicknameChangeDays"`
+	BioMax               int `json:"bioMax"`
+	PhotosMax            int `json:"photosMax"`
+	InterestsMin         int `json:"interestsMin"`
+	InterestsMax         int `json:"interestsMax"`
+	TopicMin             int `json:"topicMin"`
+	TopicMax             int `json:"topicMax"`
+	TopicTTLHours        int `json:"topicTtlHours"`
+	FreeTopicsPerDay     int `json:"freeTopicsPerDay"`
+	CommentMax           int `json:"commentMax"`
+	FeedPage             int `json:"feedPage"`
+	PromotedEvery        int `json:"promotedEvery"`
+	RequestTTLSec        int `json:"requestTtlSec"`
+	RequestNoteMax       int `json:"requestNoteMax"`
+	MaxWaitingRequests   int `json:"maxWaitingRequests"`
+	ReaskAfterSec        int `json:"reaskAfterSec"`
+	FreeRequestsPerDay   int `json:"freeRequestsPerDay"`
+	FreeCarouselCards    int `json:"freeCarouselCards"`
+	FreeCarouselRequests int `json:"freeCarouselRequests"`
+	CarouselActiveSec    int `json:"carouselActiveSec"`
+	AvailableIdleMin     int `json:"availableIdleMin"`
+	SkipReturnHours      int `json:"skipReturnHours"`
+	ConnectTimeoutSec    int `json:"connectTimeoutSec"`
+	ReconnectSec         int `json:"reconnectSec"`
+	MediaHoldSec         int `json:"mediaHoldSec"` // how long a call survives a dropped app connection while LiveKit still has the person
+	RateMinCallSec       int `json:"rateMinCallSec"`
+	RatingMinCount       int `json:"ratingMinCount"`
+	RatingWindow         int `json:"ratingWindow"`
+	VideoMinVoiceSec     int `json:"videoMinVoiceSec"`
+	CallHistoryMax       int `json:"callHistoryMax"`
+	FavesMax             int `json:"favesMax"`
+	VisitorsDays         int `json:"visitorsDays"`
+	// Behaviour signals: what puts a person in the moderators' queue for a look.
+	// Not sent to the app, so the thresholds cannot be read and stepped around.
+	// Not sent to the app, so the thresholds cannot be read and stepped around.
+	SignalDays             int     `json:"-"`             // window looked at
+	SignalShortCallSec     int     `json:"-"`             // a call shorter than this is "very short"
+	SignalCallsMin         int     `json:"-"`             // calls needed before the share counts
+	SignalShortPct         int     `json:"-"`             // share of very short calls
+	SignalRequestsMin      int     `json:"-"`             // answered talk requests needed before the share counts
+	SignalDeclinedPct      int     `json:"-"`             // share of their requests that were declined
+	SignalPastedChats      int     `json:"-"`             // chats one identical message was sent to
+	SignalPasteMinChars    int     `json:"-"`             // shorter messages ("hi") are ignored
+	RetentionDays          int     `json:"retentionDays"` // how long registration details outlive an erased account
 	ClubNameMin            int     `json:"clubNameMin"`
 	ClubNameMax            int     `json:"clubNameMax"`
 	ClubDescMax            int     `json:"clubDescMax"`
@@ -104,6 +136,29 @@ type Limits struct {
 	OTPMaxWrong            int     `json:"otpMaxWrong"`
 	OTPLockMin             int     `json:"otpLockMin"`
 	PushPerDay             int     `json:"pushPerDay"`
+	SearchMinChars         int     `json:"searchMinChars"`
+	SearchMaxChars         int     `json:"searchMaxChars"`
+	SearchDelayMs          int     `json:"searchDelayMs"` // pause after the last key before the app searches
+	RecentSearches         int     `json:"recentSearches"`
+	TrendingCount          int     `json:"trendingCount"`
+	FirstMessageMax        int     `json:"firstMessageMax"` // a message request to someone you have not called
+	LanguagesMax           int     `json:"languagesMax"`
+	WishlistMax            int     `json:"wishlistMax"`
+	SlowModeMinSec         int     `json:"slowModeMinSec"` // K2: slow mode is off, or one message per this many seconds…
+	SlowModeMaxSec         int     `json:"slowModeMaxSec"` // …up to this many
+	ClubDeleteDays         int     `json:"clubDeleteDays"` // K6: content goes this long after the leader deletes the club
+	LeaderInactiveDays     int     `json:"leaderInactiveDays"`
+	LeaderOfferDays        int     `json:"leaderOfferDays"` // K5: an unanswered leadership offer passes to the next admin after this long
+	ClubRuleMax            int     `json:"clubRuleMax"`     // one custom club rule
+	RoomTitleMax           int     `json:"roomTitleMax"`
+	ClubBanReasonMax       int     `json:"clubBanReasonMax"`
+	ClubInviteMax          int     `json:"clubInviteMax"`       // people invited in one request
+	ClubVisitorMessages    int     `json:"clubVisitorMessages"` // K2: what a visitor of a public club can read
+	ClubRecordDays         int     `json:"clubRecordDays"`      // K1: how far back upheld reports lower a club's ranking
+	LegalNoticeHours       int     `json:"legalNoticeHours"`    // deadline for a court or government order, from when it was received
+	PlanGraceDays          int     `json:"planGraceDays"`       // a lapsed Plus plan stays usable this long (S1)
+	ScamCoinsPerDay        int     `json:"scamCoinsPerDay"`     // gifts from one person to another pause above this in 24 hours (S3)
+	SpendLimitMax          int     `json:"spendLimitMax"`       // the highest monthly spending limit a person can set (S2)
 	// Requests per minute: for one signed-in user, and for one IP address on
 	// routes that need no sign-in. Zero turns the limit off.
 	RateUserPerMin   int `json:"rateUserPerMin"`
@@ -143,8 +198,10 @@ func DefaultLimits() Limits {
 		RequestTTLSec: 120, RequestNoteMax: 100, MaxWaitingRequests: 3, ReaskAfterSec: 3600,
 		FreeRequestsPerDay: 20, FreeCarouselCards: 50, FreeCarouselRequests: 10,
 		CarouselActiveSec: 300, AvailableIdleMin: 30, SkipReturnHours: 24,
-		ConnectTimeoutSec: 15, ReconnectSec: 20, RateMinCallSec: 60, RatingMinCount: 5, RatingWindow: 100,
-		VideoMinVoiceSec: 120, CallHistoryMax: 100, FavesMax: 500, VisitorsDays: 30,
+		ConnectTimeoutSec: 15, ReconnectSec: 20, MediaHoldSec: 300, RateMinCallSec: 60, RatingMinCount: 5, RatingWindow: 100,
+		VideoMinVoiceSec: 120, CallHistoryMax: 100, FavesMax: 500, VisitorsDays: 30, RetentionDays: 365,
+		SignalDays: 7, SignalShortCallSec: 20, SignalCallsMin: 15, SignalShortPct: 80, SignalRequestsMin: 20, SignalDeclinedPct: 85,
+		SignalPastedChats: 8, SignalPasteMinChars: 12,
 		ClubNameMin: 3, ClubNameMax: 40, ClubDescMax: 300, ClubCustomRulesMax: 5, ClubAdminsMax: 10,
 		ClubMembersMax: 5000, ClubMinAccountDays: 7, ClubMinRating: 4.0, FreeClubsLed: 1, PlusClubsLed: 5,
 		ClubVoiceMaxSec: 120, RoomSpeakers: 10, RoomListeners: 200, RoomOrphanSec: 120,
@@ -153,6 +210,11 @@ func DefaultLimits() Limits {
 		GiftNoteMax: 80, ConfirmSpendOver: 500, PlusMonthlyCoins: 100,
 		AppealMax: 1000, AppealDecisionDays: 3, AccountDeleteDays: 14, ReauthMinutes: 10, ExportDays: 7, GrievanceDays: 7, CallReportDays: 30,
 		OTPTTLSec: 600, OTPResendSec: 30, OTPMaxWrong: 5, OTPLockMin: 30, PushPerDay: 10,
+		SearchMinChars: 2, SearchMaxChars: 60, SearchDelayMs: 300, RecentSearches: 10, TrendingCount: 8,
+		FirstMessageMax: 500, LanguagesMax: 5, WishlistMax: 20,
+		SlowModeMinSec: 5, SlowModeMaxSec: 60, ClubDeleteDays: 7, LeaderInactiveDays: 60, LeaderOfferDays: 7, ClubRuleMax: 140,
+		RoomTitleMax: 60, ClubBanReasonMax: 140, ClubInviteMax: 50, ClubVisitorMessages: 20, ClubRecordDays: 30, LegalNoticeHours: 3,
+		PlanGraceDays: 3, ScamCoinsPerDay: 2000, SpendLimitMax: 1_000_000,
 		RateUserPerMin: 600, RatePublicPerMin: 600,
 	}
 }
@@ -200,6 +262,7 @@ func Load() Config {
 		Plus: []PlusPlan{
 			{"plus_1m", 1, 149}, {"plus_3m", 3, 349}, {"plus_12m", 12, 999},
 		},
+		SpendLimits: []int{100, 300, 500, 1000},
 		Coins: []CoinPack{
 			{"coins_100", 100, 89}, {"coins_300", 300, 229}, {"coins_1000", 1000, 649},
 		},
@@ -215,6 +278,11 @@ func Load() Config {
 		Limits: envBool("FEATURE_LIMITS", true),
 	}
 	c.PublicURL = env("PUBLIC_URL", "http://localhost:"+c.Port)
+	c.Storage = Storage{
+		Kind: os.Getenv("STORAGE"), Endpoint: os.Getenv("S3_ENDPOINT"), Region: os.Getenv("S3_REGION"), Bucket: os.Getenv("S3_BUCKET"),
+		AccessKey: os.Getenv("S3_ACCESS_KEY"), SecretKey: os.Getenv("S3_SECRET_KEY"), BaseURL: os.Getenv("MEDIA_BASE_URL"),
+	}
+	c.limitsErr = c.Limits.applyLimitsJSON(os.Getenv("LIMITS_JSON"))
 	if c.Env == "dev" {
 		c.DevOTPCode = env("DEV_OTP_CODE", "123456")
 	}
@@ -227,6 +295,18 @@ func (c Config) Dev() bool { return c.Env == "dev" }
 // with a forgotten variable refuses to start instead of running on a default
 // that anyone can read in this repository.
 func (c Config) Validate() error {
+	if c.limitsErr != nil {
+		return c.limitsErr
+	}
+	switch st := c.Storage; st.Kind {
+	case "":
+	case "s3":
+		if st.Endpoint == "" || st.Region == "" || st.Bucket == "" || st.AccessKey == "" || st.SecretKey == "" || st.BaseURL == "" {
+			return errors.New("STORAGE=s3 needs S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY and MEDIA_BASE_URL")
+		}
+	default:
+		return fmt.Errorf("STORAGE must be empty (local disk) or s3, not %q", st.Kind)
+	}
 	if c.Dev() {
 		return nil
 	}

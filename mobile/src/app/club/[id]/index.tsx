@@ -16,6 +16,7 @@ import { ClubChat } from '@/features/clubs/ClubChat';
 import { ClubTopics } from '@/features/clubs/ClubTopics';
 import { categoryIcon, clubKeys, useClub, useClubActions } from '@/features/clubs/data';
 import { InviteFavesSheet } from '@/features/clubs/InviteFavesSheet';
+import { LeadershipOffer } from '@/features/clubs/LeadershipOffer';
 import { can } from '@/features/clubs/permissions';
 import { languageName, useMeta } from '@/features/onboarding/useMeta';
 import { useOnline } from '@/lib/online';
@@ -32,7 +33,7 @@ export default function K2ClubPage() {
   const insets = useSafeAreaInsets();
   const online = useOnline();
   const meta = useMeta().data;
-  const maxTitle = useLimit('roomTitleChars', 60);
+  const maxTitle = useLimit('roomTitleMax', 60);
   const q = useClub(id);
   const club = q.data;
   const slow = useSlow(q.isLoading);
@@ -143,6 +144,7 @@ export default function K2ClubPage() {
           </Text>
         </Pressable>
       </View>
+      <LeadershipOffer club={club} />
       {club.live && !banned ? (
         <View style={{ marginHorizontal: 16, marginBottom: 8, borderRadius: 18, backgroundColor: c.goodSoft, paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1, gap: 3 }}>
@@ -165,7 +167,7 @@ export default function K2ClubPage() {
   let body;
   let footer = null;
   if (banned)
-    body = <EmptyState icon="block" title={t('page.bannedTitle')} message={t('page.banned')} actionLabel={t('page.appeal')} onAction={() => router.push('/settings/grievance')} />;
+    body = <EmptyState icon="block" title={t('page.bannedTitle')} message={club.banReason ? `${t('page.bannedReason', { reason: club.banReason })}\n\n${t('page.banned')}` : t('page.banned')} actionLabel={t('page.appeal')} onAction={() => router.push('/settings/grievance')} />;
   else if (closed) {
     body = (
       <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>

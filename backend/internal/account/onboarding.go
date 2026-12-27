@@ -187,7 +187,7 @@ func (s *svc) onboardingInterests(w http.ResponseWriter, r *http.Request) error 
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	if err := validateLanguages(in.Languages); err != nil {
+	if err := validateLanguages(in.Languages, s.app.Cfg.Limits.LanguagesMax); err != nil {
 		return err
 	}
 	if in.State != nil && *in.State == "" {

@@ -5,7 +5,7 @@ import type { Room, UserBrief } from './models';
 export type RoomMedia = { url: string; token: string; room: string };
 export type RoomJoin = { room: Room; media: RoomMedia };
 export type RoomSelfAction = 'raise_hand' | 'lower_hand' | 'mute' | 'unmute' | 'to_listener' | 'accept_invite';
-export type RoomModAction = 'accept_hand' | 'reject_hand' | 'invite' | 'mute_user' | 'move_to_listeners' | 'remove' | 'make_moderator' | 'remove_moderator' | 'end';
+export type RoomModAction = 'accept_hand' | 'reject_hand' | 'invite' | 'mute_user' | 'unmute_user' | 'move_to_listeners' | 'remove' | 'make_moderator' | 'remove_moderator' | 'end';
 export type RoomAction = RoomSelfAction | RoomModAction;
 
 /** Socket payloads. */

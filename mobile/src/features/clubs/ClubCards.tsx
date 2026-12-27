@@ -85,7 +85,7 @@ export function MyClubRow({ club, onPress, onLongPress }: { club: ClubBrief; onP
 export function DiscoverCard({ club, onPress, onJoin, joining, disabled }: { club: ClubBrief; onPress: () => void; onJoin: () => void; joining?: boolean; disabled?: boolean }) {
   const { t } = useTranslation('clubs');
   const meta = useMeta().data;
-  const full = isKnownFull(club.id);
+  const full = !!club.full || isKnownFull(club.id);
   let action;
   if (club.myStatus === 'member') action = <Button label={t('card.open')} kind="soft" height={34} onPress={onPress} />;
   else if (club.myStatus === 'requested') action = <Tag label={t('card.requestSent')} tone="muted" icon="clock" />;

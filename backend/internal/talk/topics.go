@@ -522,10 +522,12 @@ func (s *service) promoteTopic(w http.ResponseWriter, r *http.Request) error {
 	if !reDesign.MatchString(in.Design) {
 		return httpx.Validation("design", "Choose a card design.")
 	}
-	idem := r.Header.Get("Idempotency-Key")
-	if idem != "" {
-		idem = "promote:" + id + ":" + idem
+	// Spending coins is never done without an idempotency key: a retry must not charge twice.
+	idem := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if idem == "" || len(idem) > maxIdemKeyLen {
+		return httpx.Validation("idempotencyKey", "Send an Idempotency-Key header with this request.")
 	}
+	idem = "promote:" + id + ":" + idem
 	var balance int
 	var replayed bool
 	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
@@ -538,10 +540,8 @@ func (s *service) promoteTopic(w http.ResponseWriter, r *http.Request) error {
 		}
 		// A retry of a promotion that already went through must not trip the spending limit.
 		var done bool
-		if idem != "" {
-			if err := tx.QueryRow(ctx, `select exists(select 1 from coin_ledger where user_id = $1 and idem_key = $2)`, me, idem).Scan(&done); err != nil {
-				return err
-			}
+		if err := tx.QueryRow(ctx, `select exists(select 1 from coin_ledger where user_id = $1 and idem_key = $2)`, me, idem).Scan(&done); err != nil {
+			return err
 		}
 		if !done {
 			if !live {
@@ -557,7 +557,11 @@ func (s *service) promoteTopic(w http.ResponseWriter, r *http.Request) error {
 		if err != nil || replayed {
 			return err
 		}
+		// A promotion that starts now (not an extension of a running one) starts a new delivery count.
 		_, err = tx.Exec(ctx, `update topics set
+				promo_shown = case when promoted_until > now() then promo_shown else 0 end,
+				promo_started_at = case when promoted_until > now() then coalesce(promo_started_at, now()) else now() end,
+				promo_settled_at = null,
 				promoted_until = greatest(coalesce(promoted_until, now()), now()) + make_interval(hours => $2),
 				promo_design = $3,
 				expires_at = greatest(expires_at, greatest(coalesce(promoted_until, now()), now()) + make_interval(hours => $2))

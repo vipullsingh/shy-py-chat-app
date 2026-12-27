@@ -11,8 +11,9 @@ export type CoinPack = { productId: string; coins: number; inr: number };
 export type CoinStore = { balance: number; packs: CoinPack[]; monthlyLimit: number | null; spentThisMonth: number; paused: boolean };
 
 export type GiftPicker = { gifts: Gift[]; wishlist: string[]; balance: number; receiverAccepts: boolean };
-export type GiftContext = { type: 'call' | 'room' | 'chat' | 'topic' | 'profile'; id: string };
-export type GiftEvent = { giftId: string; from: { id: string; nickname: string }; toUserId: string; note: string };
+export type GiftContext = { type: 'call' | 'room' | 'chat' | 'topic' | 'profile' | 'club'; id: string };
+export type ReceivedGift = { id: string; giftId: string; from: { id: string; nickname: string } | null; note: string; createdAt: string };
+export type GiftEvent = { id?: string; giftId: string; from: { id: string; nickname: string }; toUserId: string; note: string };
 
 export type StorePlatform = 'ios' | 'android' | 'dev';
 
@@ -30,5 +31,6 @@ export const moneyApi = {
 
   gifts: (forUserId?: string) => api.get<GiftPicker>('/gifts', { for: forUserId }),
   sendGift: (input: { toUserId: string; giftId: string; note?: string; context: GiftContext; confirmLarge?: boolean }, key: string) => api.post<{ balance: number }>('/gifts/send', input, idem(key)),
+  receivedGift: (id: string) => api.get<ReceivedGift>(`/gifts/received/${id}`),
   hideGift: (giftId: string) => api.delete<void>(`/me/gifts/${giftId}`),
 };

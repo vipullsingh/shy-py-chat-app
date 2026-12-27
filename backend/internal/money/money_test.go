@@ -2,6 +2,7 @@ package money
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
 
@@ -55,8 +56,14 @@ func gift(t *testing.T, from, to coretest.User, giftID string, extra map[string]
 	for k, v := range extra {
 		body[k] = v
 	}
+	if len(headers) == 0 { // every spend needs a key; tests that do not care get a fresh one
+		giftKeys++
+		headers = []string{"Idempotency-Key", fmt.Sprintf("auto-%d", giftKeys)}
+	}
 	return coretest.Do(t, "POST", "/v1/gifts/send", from.Token, body, headers...)
 }
+
+var giftKeys int
 
 func TestCoinPurchaseCreditsOnce(t *testing.T) {
 	a := coretest.App()
@@ -223,6 +230,10 @@ func TestGiftSend(t *testing.T) {
 		t.Fatalf("picker: %d gifts, %d categories, %v", len(gifts), len(cats), picker["receiverAccepts"])
 	}
 
+	// A spend without an Idempotency-Key is refused before anything moves (issue 089).
+	if r := gift(t, from, to, "chai", nil, "X-None", "1"); r.Status != 422 || r.ErrCode() != "validation" {
+		t.Fatalf("gift without a key: %d %s", r.Status, r.Body)
+	}
 	// Happy path, and a retry with the same Idempotency-Key charges once.
 	for i := 0; i < 2; i++ {
 		got := coretest.Must(t, gift(t, from, to, "chai", map[string]any{"note": "Thanks for the chat"}, "Idempotency-Key", "g1"), 200).Map(t)
@@ -237,6 +248,18 @@ func TestGiftSend(t *testing.T) {
 	if n := intOf(t, `select count(*) from activity where user_id=$1 and kind='gift'`, to.ID); n != 1 {
 		t.Fatalf("receiver activity = %d", n)
 	}
+	// A gift with a note opens the gift, where only the receiver can read the note again and report it (issue 064).
+	var sentID string
+	if err := a.DB.QueryRow(bg, `select target_id from activity where user_id=$1 and kind='gift' and target_type='gift'`, to.ID).Scan(&sentID); err != nil {
+		t.Fatalf("gift notice target: %v", err)
+	}
+	one := coretest.Must(t, coretest.Do(t, "GET", "/v1/gifts/received/"+sentID, to.Token, nil), 200).Map(t)
+	if one["note"] != "Thanks for the chat" || one["giftId"] != "chai" || one["from"].(map[string]any)["id"] != from.ID {
+		t.Fatalf("received gift = %v", one)
+	}
+	if r := coretest.Do(t, "GET", "/v1/gifts/received/"+sentID, from.Token, nil); r.Status != 404 {
+		t.Fatalf("the sender must not read it back: %d", r.Status)
+	}
 
 	cases := []struct {
 		name   string
@@ -249,6 +272,7 @@ func TestGiftSend(t *testing.T) {
 		{"note too long", nil, "chai", map[string]any{"note": "This note is far too long to fit inside the eighty characters that a gift note may have."}, 422, "validation"},
 		{"note with a phone number", nil, "chai", map[string]any{"note": "call me 98765 43210"}, 422, "content_rejected"},
 		{"unknown gift", nil, "mystery_box", nil, 422, "validation"},
+		{"club gift between people who are not both members", nil, "chai", map[string]any{"context": map[string]any{"type": "club", "id": "00000000-0000-4000-8000-000000000000"}}, 422, "validation"},
 		{"over 500 coins needs confirming", nil, "shooting_star", nil, 409, "confirm_required"},
 		{"insufficient coins", nil, "palace", map[string]any{"confirmLarge": true}, 402, "insufficient_coins"},
 		{"monthly limit", func() {
@@ -343,5 +367,28 @@ func TestRefundPausesSpending(t *testing.T) {
 	coretest.Must(t, gift(t, u, friend, "chai", nil), 200)
 	if b := balanceOf(t, u); b != 45 {
 		t.Fatalf("balance = %d, want 45", b)
+	}
+}
+
+// A refund notice from the store takes the coins back once, like a manual refund (S2).
+func TestStoreRefundNoticeReversesPurchaseOnce(t *testing.T) {
+	u := coretest.NewUser(t, "StoreRefunded")
+	coretest.Must(t, buy(t, u, "coins_100", "notice-r1"), 200)
+	notice := map[string]any{"receipt": "notice-r1"}
+	for range 2 { // the store may send the same notice again
+		coretest.Must(t, coretest.Do(t, "POST", "/v1/store/notifications/dev", "", notice), 204)
+	}
+	if b := balanceOf(t, u); b != 0 {
+		t.Fatalf("balance after the store refund = %d, want 0", b)
+	}
+	var refunds int
+	if err := coretest.App().DB.QueryRow(bg, `select count(*) from coin_ledger where user_id=$1 and reason='refund'`, u.ID).Scan(&refunds); err != nil || refunds != 1 {
+		t.Fatalf("refund ledger entries = %d (%v)", refunds, err)
+	}
+	// A notice about a purchase we do not know is acknowledged, and changes nothing.
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/store/notifications/dev", "", map[string]any{"receipt": "never-bought"}), 204)
+	// Real stores are refused until a verifier that can check their notices is installed.
+	if r := coretest.Do(t, "POST", "/v1/store/notifications/ios", "", map[string]any{"signedPayload": "x"}); r.Status != 503 || r.ErrCode() != "store_not_configured" {
+		t.Fatalf("ios notice without a verifier: %d %s", r.Status, r.Body)
 	}
 }

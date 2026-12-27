@@ -12,7 +12,7 @@ import { topicsApi, type FeedTab } from '@/api/topics';
 import { AGE_MAX, AGE_MIN, NO_FILTERS, toQuery, useFilters, type Filters } from '@/features/home/filters';
 import { useIsPlusMember } from '@/features/home/helpers';
 import { PickerSheet } from '@/features/onboarding/PickerSheet';
-import { useMeta } from '@/features/onboarding/useMeta';
+import { useMeta , useNames } from '@/features/onboarding/useMeta';
 import { useOnline } from '@/lib/online';
 import { useTheme } from '@/theme';
 import { Button, Chip, ChipFlow, IconButton, ListGroup, ListRow, SectionLabel, Sheet, Skeleton, Text } from '@/ui';
@@ -52,6 +52,7 @@ function ChipPicker({ label, options, value, onChange, loading }: { label: strin
 export default function H2Filters() {
   const { c, radius } = useTheme();
   const { t } = useTranslation('home');
+  const names = useNames();
   const insets = useSafeAreaInsets();
   const online = useOnline();
   const plus = useIsPlusMember();
@@ -97,14 +98,14 @@ export default function H2Filters() {
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8, gap: 20 }}>
           <ChipPicker label={t('filters.language')} loading={meta.isLoading} value={draft.language} onChange={(language) => patch({ language })} options={(meta.data?.languages ?? []).map((l) => ({ value: l.code, label: l.name }))} />
-          <ChipPicker label={t('filters.category')} loading={meta.isLoading} value={draft.category} onChange={(category) => patch({ category })} options={(meta.data?.categories ?? []).map((k) => ({ value: k.key, label: k.name }))} />
+          <ChipPicker label={t('filters.category')} loading={meta.isLoading} value={draft.category} onChange={(category) => patch({ category })} options={(meta.data?.categories ?? []).map((k) => ({ value: k.key, label: names.category(k.key) }))} />
           {meta.isError && !meta.data ? (
             <Button kind="soft" height={40} label={t('common:retry')} onPress={() => void meta.refetch()} />
           ) : null}
 
           <ListGroup>
             <ListRow icon="bolt" title={t('filters.availableNow')} toggle={draft.availableNow} onToggle={(availableNow) => patch({ availableNow })} />
-            <ListRow icon="pin" title={t('filters.state')} tag={plus ? undefined : t('common:plus')} value={plus ? (draft.state ?? t('filters.anyState')) : t('filters.anyState')} onPress={plus ? () => setStateOpen(true) : needPlus} />
+            <ListRow icon="pin" title={t('filters.state')} tag={plus ? undefined : t('common:plus')} value={plus ? (names.state(draft.state) || t('filters.anyState')) : t('filters.anyState')} onPress={plus ? () => setStateOpen(true) : needPlus} />
             <ListRow icon="calendar" title={t('filters.age')} tag={plus ? undefined : t('common:plus')} value={plus ? ageLabel : t('filters.anyAge')} onPress={plus ? () => setAgeOpen(true) : needPlus} />
           </ListGroup>
           {!plus ? (
@@ -122,7 +123,7 @@ export default function H2Filters() {
         </View>
       </View>
 
-      <PickerSheet visible={stateOpen} onClose={() => setStateOpen(false)} title={t('filters.state')} value={draft.state ?? ''} onPick={(v) => patch({ state: v || null })} searchPlaceholder={t('filters.searchState')} options={[{ value: '', label: t('filters.anyState') }, ...(meta.data?.states ?? []).map((s) => ({ value: s, label: s }))]} />
+      <PickerSheet visible={stateOpen} onClose={() => setStateOpen(false)} title={t('filters.state')} value={draft.state ?? ''} onPick={(v) => patch({ state: v || null })} searchPlaceholder={t('filters.searchState')} options={[{ value: '', label: t('filters.anyState') }, ...(meta.data?.states ?? []).map((s) => ({ value: s, label: names.state(s) }))]} />
       <Sheet visible={ageOpen} onClose={() => setAgeOpen(false)} title={t('filters.age')} footer={<Button label={t('common:done')} onPress={() => setAgeOpen(false)} />}>
         <SectionLabel>{t('filters.ageFrom')}</SectionLabel>
         <ChipFlow options={AGE_FROM.map((a) => ({ value: String(a), label: String(a), disabled: draft.ageMax !== null && a >= draft.ageMax }))} value={[String(draft.ageMin ?? AGE_MIN)]} onToggle={(v) => patch({ ageMin: Number(v) })} />

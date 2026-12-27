@@ -10,7 +10,7 @@ export type GameState = {
   game: GameKey;
   status: 'invited' | 'active';
   invitedBy: string;
-  card: { index: number; text: string; options?: string[] } | null;
+  card: { index: number; text: string; textHi?: string; options?: string[]; optionsHi?: string[] } | null;
   turnUserId: string | null;
 };
 export type GameAction = 'invite' | 'accept' | 'decline' | 'next' | 'skip' | 'end';
@@ -22,7 +22,7 @@ export type CallRingingEvent = { call: Call };
 export type CallVideoEvent = { callId: string; action: VideoAction; fromUserId: string };
 export type CallGameEvent = { callId: string; game: GameState | null };
 export type CallChatEvent = { callId: string; fromUserId: string; text: string; at: string };
-export type CallGiftEvent = { giftId: string; from: UserBrief; toUserId: string; note?: string | null };
+export type CallGiftEvent = { id?: string; giftId: string; from: UserBrief; toUserId: string; note?: string | null };
 
 /** The parts of GET /meta the call screens use. */
 export type CallsMeta = {

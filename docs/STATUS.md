@@ -1,18 +1,21 @@
 # ShyPy completion status
 
-Last audit: 2026-12-26, commit `0054b6b`. Every known issue is listed by priority in [ISSUES.md](ISSUES.md);
+Last audit: 2026-12-26, commit `0054b6b`. Area notes and the defect table were brought up to date on 2026-12-27
+after the P0, P1 and P2 fixes; the per-screen scores were not re-counted. Every known issue is listed by priority in [ISSUES.md](ISSUES.md);
 the order of work is in [SPRINTS.md](SPRINTS.md). Video calls and SMS verification are deferred by the owner.
 
 ## Summary
 
 | Measure | Estimate | Meaning |
 | --- | --- | --- |
-| Feature code against the PRD | about 90% | Screens, API and rules that exist in code and match the spec |
-| Ready to launch Release 1 (Talk) | about 60% | The same, plus real providers, real devices, moderation tooling, hosting and legal |
+| Feature code against the PRD | about 95% | Screens, API and rules that exist in code and match the spec |
+| Ready to launch Release 1 (Talk) | about 65% | The same, plus real providers, real devices, moderation tooling, hosting and legal |
 
 The code for all four releases exists and is wired to the real API; no screen uses fake data. What is missing is
 almost everything that touches the outside world: no call has run through a LiveKit server, the app has never run
-on a phone, and SMS, push, store billing, and photo moderation have no real implementation.
+on a phone, and SMS, push, store billing, and photo moderation have no real implementation. Every issue that could
+be closed in code alone has been; what is left in [ISSUES.md](ISSUES.md) needs a device, an account with a
+provider, or an owner decision.
 
 The two overall figures are judgements, not measurements. The per-screen figures below are counted (see Method).
 
@@ -22,16 +25,16 @@ The two overall figures are judgements, not measurements. The per-screen figures
 | --- | --- | --- |
 | PRD, screen specs, API contract | 100% | 47 screen specs generated from the PRD |
 | Design system and mockups | 100% | 47 screens, light and dark |
-| Backend API and rules | about 90% | Tests pass in 6 packages; gaps are listed in the sprints |
+| Backend API and rules | about 97% | Tests pass in 7 packages; what is left needs outside providers |
 | App screens (47) | 93.5% | Mean of the per-screen scores below; read from code, not run on a device |
 | Verified on a real device | 0% | Web build only, about 20 screens by screenshot |
-| Real voice and video | about 40% | Tokens and client are wired; never run against LiveKit; server never closes a media room |
+| Real voice and video | about 50% | Tokens, client, room close, publish control and the LiveKit webhook are written; none of it has run against a LiveKit server |
 | Third-party providers | about 10% | Only the OAuth token verifier (server side) and the LiveKit client are real |
-| Moderator console | about 80% | Web console covers the queue, cases, appeals, tickets, word list and audit log; no club oversight, photo or court-order queues; not hosted |
+| Moderator console | about 95% | Queue, cases, appeals, tickets, legal notices, photo review, clubs, limits, word list and audit log; not hosted |
 | Analytics | about 80% | Server records the PRD events with consent; no crash reporting; consent is off by default |
-| India compliance in code | about 55% | Deletion and consent records done; export, grievance handling, age verification partial |
-| Hosting, CI and release tooling | about 15% | Migrations, logging, health and shutdown exist; no Dockerfile, CI or `eas.json` |
-| Automated tests | about 50% | Go tests are good; e2e covers the Talk path only; no mobile tests |
+| India compliance in code | about 80% | Deletion, consent records, export, grievance handling, legal-notice queue and one-year retention done; age verification and the lawyer's review are open |
+| Hosting, CI and release tooling | about 30% | Migrations, logging, health, shutdown, Dockerfile (never run), CI, storage interface and limit overrides exist; nothing is deployed; no `eas.json` |
+| Automated tests | about 65% | Go tests are good; e2e covers Talk, coins, Plus, promotion, clubs and rooms (75 checks); no mobile tests |
 
 ## By screen
 
@@ -53,21 +56,16 @@ Lowest: O4 Age check (72), C5 Video call (80), S2 Coin store (83), S1 Plus (84),
 
 ## Defects that break a project rule
 
-These are in code that otherwise looks finished. They are the first sprint. Six were fixed on 2026-12-26 and removed
-from this table; see [ISSUES.md](ISSUES.md).
+One is left. The others were fixed and removed from this table; see [ISSUES.md](ISSUES.md).
 
 | Rule | Defect | Where |
 | --- | --- | --- |
-| Safety | Muting, demoting or removing a room speaker changes the database only; their audio keeps flowing, and they can unmute themselves | `backend/internal/community/rooms.go:671`, `:746` |
-| Coins | The idempotency key is optional on gift and promote | `backend/internal/money/register.go:69` |
-| Coins | The app promises an automatic refund for a failed promotion; no code issues one | `backend/internal/core/coins.go:20` |
-| 18+ | No platform age signal and no extra verification when signals disagree | `backend/internal/account/onboarding.go` |
-| Config, not literals | Literals in clubs, search, gifts and several screens; room title limit is 80 on the server and 60 in the app | `backend/internal/community/register.go:21` |
-| English + Hindi | Server-written text is English only: activity, notifications, game cards, interests, consents | several |
+| 18+ | No platform age signal and no extra verification when signals disagree (issue 028, needs the owner's choice of provider) | `backend/internal/account/onboarding.go` |
 
 ## Method
 
-- **Run:** `go vet` and `go test ./...` (pass, 6 packages) and `tsc --noEmit` (pass). `npm run e2e` was not run.
+- **Run:** `go vet` and `go test ./...` (pass, 7 packages), `tsc --noEmit`, lint and the web export (pass), the console
+  build (pass), and `npm run e2e` against a local API (75 checks pass).
 - **Read:** each of the 47 screens was compared with `docs/screens/<ID>.md` item by item, and PRD sections 2 and
   10 to 12 were compared with the code. Nothing was run on a device, so a screen scored 100 can still fail there.
 - **Not checked:** `docs/api.md` against the handlers; Hindi and English files key by key (key counts match);

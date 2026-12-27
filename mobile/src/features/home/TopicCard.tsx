@@ -8,7 +8,7 @@ import { Pressable, View } from 'react-native';
 
 import type { Topic } from '@/api/models';
 import { topicsApi } from '@/api/topics';
-import { languageName, useMeta } from '@/features/onboarding/useMeta';
+import { languageName, useMeta , useNames } from '@/features/onboarding/useMeta';
 import { useOnline } from '@/lib/online';
 import { useUI } from '@/state/ui';
 import { useTheme } from '@/theme';
@@ -112,13 +112,14 @@ export type TopicCardProps = {
 export const TopicCard = memo(function TopicCard({ topic, onPress, compact, source = 'feed', preview }: TopicCardProps) {
   const { c } = useTheme();
   const { t } = useTranslation('home');
+  const names = useNames();
   const meta = useMeta();
   const online = useOnline();
   const [menu, setMenu] = useState(false);
   const { author } = topic;
 
   const open = onPress ?? (() => router.push(`/topic/${topic.id}`));
-  const details = [author.state, languageName(meta.data, topic.language), timeAgo(topic.createdAt)].filter(Boolean).join(' · ');
+  const details = [names.state(author.state), languageName(meta.data, topic.language), timeAgo(topic.createdAt)].filter(Boolean).join(' · ');
   const design = (PROMO_DESIGNS as readonly string[]).includes(topic.promoDesign ?? '') ? (topic.promoDesign as PromoDesign) : 'classic';
   const tone = topic.promoted ? PROMO_TONE[design] : 'default';
   const canTalk = topic.callsAllowed && !topic.mine && topic.status === 'active' && !compact;

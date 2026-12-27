@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, ScrollView, View } from 'react-native';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import type { UserProfile } from '@/api/models';
@@ -15,9 +15,11 @@ import { explain, fmtNum, go, qk, showError, useMeta, useMoneyEnabled, useSlow }
 import { afterUnblock } from '@/features/safety/actions';
 import { useOnline } from '@/lib/online';
 import { useSocketEvent } from '@/realtime/socket';
+import { useLimit } from '@/state/auth';
 import { toast, useUI } from '@/state/ui';
 import { useTheme } from '@/theme';
 import { Avatar, Button, Card, Chip, Cover, Dialog, EmptyState, ErrorRetry, Field, Icon, IconButton, ListRow, Screen, SectionLabel, Sheet, Skeleton, Text, TopBar } from '@/ui';
+import { useNames } from '@/features/onboarding/useMeta';
 
 // A second modal cannot open while the first is still closing on iOS.
 const afterSheet = (fn: () => void) => setTimeout(fn, Platform.OS === 'ios' ? 420 : 60);
@@ -69,6 +71,7 @@ function Compose({ user, visible, onClose }: { user: UserProfile; visible: boole
   const online = useOnline();
   const client = useQueryClient();
   const [text, setText] = useState('');
+  const maxLen = useLimit('firstMessageMax', 500);
   const send = useMutation({
     mutationFn: () => profileApi.startConversation(user.id, text.trim()),
     onSuccess: (conversation) => {
@@ -99,19 +102,21 @@ function Compose({ user, visible, onClose }: { user: UserProfile; visible: boole
           <Button label={t('common:cancel')} kind="outline" disabled={send.isPending} onPress={onClose} />
         </>
       }>
-      <Field placeholder={t('p2.composeHint')} value={text} onChangeText={setText} multiline maxLength={500} counter height={96} autoFocus error={send.isError ? explain(send.error) : null} />
+      <Field placeholder={t('p2.composeHint')} value={text} onChangeText={setText} multiline maxLength={maxLen} counter height={96} autoFocus error={send.isError ? explain(send.error) : null} />
     </Dialog>
   );
 }
 
 function Profile({ user }: { user: UserProfile }) {
   const { t } = useTranslation('profile');
+  const names = useNames();
   const { c } = useTheme();
   const online = useOnline();
   const money = useMoneyEnabled();
   const meta = useMeta();
   const client = useQueryClient();
   const [menu, setMenu] = useState(false);
+  const [photoId, setPhotoId] = useState<string | null>(null);
   const rel = user.relation;
   // Faves (P4) links here with ?compose=1 to go straight to the chat or the first message.
   const { compose: wantsCompose } = useLocalSearchParams<{ compose?: string }>();
@@ -193,7 +198,7 @@ function Profile({ user }: { user: UserProfile }) {
         </View>
       }>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24, gap: 18 }}>
-        <ProfileHero user={user} title={user.age != null ? `${name}, ${user.age}` : name} lines={[user.state, user.gender ? t(`gender.${user.gender}`, { defaultValue: user.gender }) : null]} status={status} />
+        <ProfileHero user={user} title={user.age != null ? `${name}, ${user.age}` : name} lines={[names.state(user.state), user.gender ? t(`gender.${user.gender}`, { defaultValue: user.gender }) : null]} status={status} />
 
         {rel.favedMe || rel.isFave ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 20 }}>
@@ -219,8 +224,8 @@ function Profile({ user }: { user: UserProfile }) {
             <View style={{ paddingHorizontal: 20, gap: 14 }}>
               {user.bio ? <Text>{user.bio}</Text> : null}
               <LanguageChips languages={user.languages} />
-              <ChipSection title={user.sharedInterests.length ? t('p2.sharedInterests', { count: user.sharedInterests.length }) : undefined} items={user.sharedInterests} tone="soft" />
-              <ChipSection title={user.sharedInterests.length && otherInterests.length ? t('p2.otherInterests') : undefined} items={otherInterests} />
+              <ChipSection title={user.sharedInterests.length ? t('p2.sharedInterests', { count: user.sharedInterests.length }) : undefined} items={user.sharedInterests.map(names.interest)} tone="soft" />
+              <ChipSection title={user.sharedInterests.length && otherInterests.length ? t('p2.otherInterests') : undefined} items={otherInterests.map(names.interest)} />
               {user.sharedClubs.length ? (
                 <View>
                   <SectionLabel>{t('p2.sharedClubs')}</SectionLabel>
@@ -237,9 +242,9 @@ function Profile({ user }: { user: UserProfile }) {
             {photos.length ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>
                 {photos.map((p, i) => (
-                  <View key={p.id} accessible accessibilityRole="image" accessibilityLabel={t('p2.photo', { n: i + 1, name })}>
+                  <Pressable key={p.id} onPress={() => setPhotoId(p.id)} accessibilityRole="imagebutton" accessibilityLabel={t('p2.photo', { n: i + 1, name })} accessibilityHint={t('p2.photoHint')}>
                     <Cover seed={p.id} uri={p.url} width={104} height={136} radius={18} />
-                  </View>
+                  </Pressable>
                 ))}
               </ScrollView>
             ) : null}
@@ -256,6 +261,32 @@ function Profile({ user }: { user: UserProfile }) {
           {rel.favedMe ? <ListRow icon="heart" title={t('p2.removeFromTheirs')} sub={t('p2.removeFromTheirsSub')} chevron={false} disabled={!online} onPress={() => pick(() => leaveFans.mutate())} /> : null}
           <ListRow icon="flag" title={t('p2.report', { name })} chevron={false} danger onPress={() => pick(() => useUI.getState().openReport({ type: 'profile', id: user.id, userId: user.id, nickname: name }))} />
           <ListRow icon="block" title={t('p2.block', { name })} chevron={false} danger onPress={() => pick(() => useUI.getState().openBlock({ userId: user.id, nickname: name }))} />
+        </View>
+      </Sheet>
+
+      <Sheet visible={!!photoId} onClose={() => setPhotoId(null)} title={t('p2.photoMenu')}>
+        <View style={{ marginHorizontal: -16, paddingBottom: 8 }}>
+          <ListRow
+            icon="flag"
+            title={t('p2.reportPhoto')}
+            chevron={false}
+            danger
+            onPress={() => {
+              const id = photoId;
+              setPhotoId(null);
+              if (id) useUI.getState().openReport({ type: 'photo', id, userId: user.id, nickname: name });
+            }}
+          />
+          <ListRow
+            icon="block"
+            title={t('p2.block', { name })}
+            chevron={false}
+            danger
+            onPress={() => {
+              setPhotoId(null);
+              useUI.getState().openBlock({ userId: user.id, nickname: name });
+            }}
+          />
         </View>
       </Sheet>
 

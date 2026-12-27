@@ -17,6 +17,7 @@ import { useOnline } from '@/lib/online';
 import { queryClient, toast, useLimit, useUI } from '@/state';
 import { useTheme } from '@/theme';
 import { Avatar, Button, Chip, Dialog, EmptyState, ErrorRetry, Field, IconButton, RatingText, Screen, SectionLabel, SkeletonList, Tag, Text, TopBar } from '@/ui';
+import { useNames } from '@/features/onboarding/useMeta';
 
 type RoleFilter = '' | ClubRole;
 const FILTERS: RoleFilter[] = ['', 'leader', 'admin', 'member'];
@@ -26,9 +27,11 @@ export default function K5Members() {
   const id = String(rawId ?? '');
   const { c } = useTheme();
   const { t } = useTranslation('clubs');
+  const names = useNames();
   const online = useOnline();
   const myId = useMyId();
   const maxAdmins = useLimit('clubAdminsMax', 10);
+  const banReasonMax = useLimit('clubBanReasonMax', 140);
   const club = useClub(id).data;
   const myRole = club?.myRole ?? null;
 
@@ -125,7 +128,7 @@ export default function K5Members() {
                     <RatingText value={user.rating} />
                     {user.state ? (
                       <Text variant="caption" color="ink2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                        {user.state}
+                        {names.state(user.state)}
                       </Text>
                     ) : null}
                   </View>
@@ -230,7 +233,7 @@ export default function K5Members() {
             <Button label={t('common:cancel')} kind="ghost" onPress={() => setBanFor(null)} />
           </>
         }>
-        <Field label={t('members.banReason')} placeholder={t('members.banReasonPlaceholder')} value={banReason} onChangeText={setBanReason} maxLength={200} counter multiline height={80} />
+        <Field label={t('members.banReason')} placeholder={t('members.banReasonPlaceholder')} value={banReason} onChangeText={setBanReason} maxLength={banReasonMax} counter multiline height={80} />
       </Dialog>
     </Screen>
   );

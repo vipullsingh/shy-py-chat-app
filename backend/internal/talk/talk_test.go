@@ -329,7 +329,9 @@ func TestFeedPromotedAtMostOneInEight(t *testing.T) {
 func TestPromoteChargesOnce(t *testing.T) {
 	u := coretest.NewUser(t, "Promo", "coins=200")
 	tp := postTopic(t, u, "Promote me please, I love long chats", category())
-	wantErr(t, coretest.Do(t, "POST", "/v1/topics/"+tp.ID+"/promote", u.Token, map[string]any{"hours": 2, "design": "sun"}), 422, "validation")
+	wantErr(t, coretest.Do(t, "POST", "/v1/topics/"+tp.ID+"/promote", u.Token, map[string]any{"hours": 2, "design": "sun"}, "Idempotency-Key", "k0"), 422, "validation")
+	// A spend without an Idempotency-Key is refused (issue 089).
+	wantErr(t, coretest.Do(t, "POST", "/v1/topics/"+tp.ID+"/promote", u.Token, map[string]any{"hours": 1, "design": "sun"}), 422, "validation")
 	for i := 0; i < 2; i++ { // a retry with the same key must not charge twice
 		m := coretest.Must(t, coretest.Do(t, "POST", "/v1/topics/"+tp.ID+"/promote", u.Token,
 			map[string]any{"hours": 1, "design": "sun"}, "Idempotency-Key", "k1"), 200).Map(t)
@@ -339,7 +341,70 @@ func TestPromoteChargesOnce(t *testing.T) {
 	}
 	wantErr(t, coretest.Do(t, "POST", "/v1/topics/"+tp.ID+"/promote", u.Token, map[string]any{"hours": 12, "design": "sun"}, "Idempotency-Key", "k2"), 402, "insufficient_coins")
 	other := coretest.NewUser(t, "NotAuthor", "coins=200")
-	wantErr(t, coretest.Do(t, "POST", "/v1/topics/"+tp.ID+"/promote", other.Token, map[string]any{"hours": 1}), 403, "forbidden")
+	wantErr(t, coretest.Do(t, "POST", "/v1/topics/"+tp.ID+"/promote", other.Token, map[string]any{"hours": 1}, "Idempotency-Key", "k3"), 403, "forbidden")
+}
+
+// "If ShyPy fails to deliver the promotion, coins return automatically" (H5, issue 090).
+func TestUnshownPromotionIsRefundedOnce(t *testing.T) {
+	a := coretest.App()
+	s := &service{app: a}
+	promote := func(u coretest.User, topicID, key string) {
+		t.Helper()
+		coretest.Must(t, coretest.Do(t, "POST", "/v1/topics/"+topicID+"/promote", u.Token, map[string]any{"hours": 1, "design": "sun"}, "Idempotency-Key", key), 200)
+	}
+	end := func(topicID string) {
+		t.Helper()
+		exec(t, `update topics set promoted_until = now() - interval '1 minute' where id = $1`, topicID)
+		if err := s.settlePromotions(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		a.Wait()
+	}
+	coins := func(u coretest.User) int { return scalar[int](t, `select coins from users where id = $1`, u.ID) }
+	refunds := func(u coretest.User) int {
+		return scalar[int](t, `select count(*)::int from coin_ledger where user_id = $1 and reason = 'promo_refund'`, u.ID)
+	}
+
+	// Never shown: both spends on the promotion come back, once.
+	unseen := coretest.NewUser(t, "Unseen", "coins=200")
+	tp := postTopic(t, unseen, "Nobody will get to see this promoted topic", category())
+	promote(unseen, tp.ID, "p1")
+	promote(unseen, tp.ID, "p2") // extends the same promotion
+	if coins(unseen) != 100 {
+		t.Fatalf("after two promotions: %d", coins(unseen))
+	}
+	end(tp.ID)
+	end(tp.ID) // a second pass must not refund again
+	if coins(unseen) != 200 || refunds(unseen) != 2 {
+		t.Fatalf("unshown promotion: coins=%d refunds=%d", coins(unseen), refunds(unseen))
+	}
+	if n := scalar[int](t, `select count(*)::int from activity where user_id = $1 and kind = 'account' and target_type = 'coins'`, unseen.ID); n != 1 {
+		t.Fatalf("refund notices = %d", n)
+	}
+
+	// Shown in a promoted feed slot: delivered, so no refund.
+	seen := coretest.NewUser(t, "SeenPromo", "coins=200")
+	tp2 := postTopic(t, seen, "This promoted topic is shown in the feed", category())
+	promote(seen, tp2.ID, "p1")
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/feed?tab=new", coretest.NewUser(t, "Viewer").Token, nil), 200)
+	a.Wait()
+	if n := scalar[int](t, `select promo_shown from topics where id = $1`, tp2.ID); n < 1 {
+		t.Fatalf("promo_shown = %d", n)
+	}
+	end(tp2.ID)
+	if coins(seen) != 150 || refunds(seen) != 0 {
+		t.Fatalf("shown promotion: coins=%d refunds=%d", coins(seen), refunds(seen))
+	}
+
+	// Removed by moderators: coins are not returned.
+	removed := coretest.NewUser(t, "RemovedPromo", "coins=200")
+	tp3 := postTopic(t, removed, "This promoted topic gets taken down", category())
+	promote(removed, tp3.ID, "p1")
+	exec(t, `update topics set status = 'rejected', promo_shown = 0 where id = $1`, tp3.ID)
+	end(tp3.ID)
+	if coins(removed) != 150 || refunds(removed) != 0 {
+		t.Fatalf("removed topic: coins=%d refunds=%d", coins(removed), refunds(removed))
+	}
 }
 
 func TestCommentsRepliesAndRemovedParent(t *testing.T) {
@@ -933,6 +998,33 @@ func TestCallSweeps(t *testing.T) {
 	if got := scalar[string](t, `select status || ':' || end_reason from calls where id=$1`, join.Call.ID); got != "ended:dropped" {
 		t.Fatalf("abandoned call = %s", got)
 	}
+
+	// The app connection is gone but LiveKit still has the person: the call stays
+	// up, until the media goes too.
+	join = startCall(t, coretest.NewUser(t, "Esha"), coretest.NewUser(t, "Firoz"), true)
+	var room string
+	if err := coretest.App().DB.QueryRow(ctx, `select user_a::text, room from calls where id=$1`, join.Call.ID).Scan(&gone, &room); err != nil {
+		t.Fatal(err)
+	}
+	coretest.App().SetMediaPresent(room, gone, true)
+	svc.mu.Lock()
+	svc.offlineSince[gone] = time.Now().Add(-time.Minute)
+	svc.mu.Unlock()
+	svc.dropIfStillOffline(gone)
+	coretest.App().Wait()
+	if err := svc.sweepCalls(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := scalar[string](t, `select status from calls where id=$1`, join.Call.ID); got == "ended" {
+		t.Fatal("a call with live media was ended because the app connection dropped")
+	}
+	coretest.App().SetMediaPresent(room, gone, false)
+	if err := svc.sweepCalls(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := scalar[string](t, `select status || ':' || end_reason from calls where id=$1`, join.Call.ID); got != "ended:dropped" {
+		t.Fatalf("call after media left = %s", got)
+	}
 }
 
 func TestRingOnlyForFavesWhoAllowIt(t *testing.T) {
@@ -1155,5 +1247,138 @@ func TestBorderlineTopicIsHeldForReview(t *testing.T) {
 	// Ordinary text is not held.
 	if tp := postTopic(t, author, "Which monsoon snack is the best one?", cat); tp.Status != "active" {
 		t.Fatalf("ordinary topic status = %s", tp.Status)
+	}
+}
+
+// Every game card has Hindi text, and as many Hindi options as English ones (issue 049).
+func TestGameCardsHaveHindi(t *testing.T) {
+	for name, deck := range decks {
+		if len(deck) < 20 {
+			t.Errorf("%s has only %d cards", name, len(deck))
+		}
+		for i, card := range deck {
+			if card.text == "" || card.textHi == "" || len(card.options) != len(card.optionsHi) {
+				t.Errorf("%s card %d is missing a language: %q", name, i, card.text)
+			}
+		}
+	}
+}
+
+// Arranged ratings count for less (C7): the same person rating someone over
+// and over, and a circle of people who follow each other piling on one person.
+func TestArrangedRatingsCountForLess(t *testing.T) {
+	weights := func(from, to coretest.User) []float64 {
+		rows, err := coretest.App().DB.Query(context.Background(), `select weight::float8 from ratings where from_id=$1 and to_id=$2 order by created_at`, from.ID, to.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []float64
+		for rows.Next() {
+			var w float64
+			if err := rows.Scan(&w); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, w)
+		}
+		return out
+	}
+	fan, idol := coretest.NewUser(t, "RepeatFan"), coretest.NewUser(t, "RepeatIdol")
+	for range repeatRatingFree + 1 {
+		ratedCall(t, fan, idol, 5)
+	}
+	if w := weights(fan, idol); w[repeatRatingFree-1] != 1 || w[repeatRatingFree] != lowRaterWeight {
+		t.Fatalf("repeat weights = %v", w)
+	}
+
+	target := coretest.NewUser(t, "PiledOn")
+	var ring []coretest.User
+	for i := range groupRatingLinks + 1 {
+		ring = append(ring, coretest.NewUser(t, fmt.Sprintf("Ring%d", i)))
+	}
+	last := ring[len(ring)-1]
+	for _, u := range ring[:len(ring)-1] {
+		exec(t, `insert into faves(user_id, fave_id) values($1,$2)`, u.ID, last.ID)
+		ratedCall(t, u, target, 1)
+	}
+	ratedCall(t, last, target, 1)
+	if w := weights(last, target); w[0] != lowRaterWeight {
+		t.Fatalf("circle weight = %v", w)
+	}
+	// A stranger giving the same rating still counts in full.
+	stranger := coretest.NewUser(t, "HonestStranger")
+	ratedCall(t, stranger, target, 1)
+	if w := weights(stranger, target); w[0] != 1 {
+		t.Fatalf("stranger weight = %v", w)
+	}
+}
+
+// In-call chat disappears with the call unless the two are chat contacts (C4).
+func TestCallChatIsKeptOnlyForChatContacts(t *testing.T) {
+	a := coretest.App()
+	talk := func(from, to coretest.User) {
+		t.Helper()
+		join := startCall(t, from, to, true)
+		coretest.Must(t, coretest.Do(t, "POST", "/v1/calls/"+join.Call.ID+"/chat", from.Token, map[string]any{"text": "what was that song called"}), 204)
+		coretest.Must(t, coretest.Do(t, "POST", "/v1/calls/"+join.Call.ID+"/chat", to.Token, map[string]any{"text": "sending you the name"}), 204)
+		endCall(t, from, join.Call.ID)
+		a.Wait()
+	}
+	kept := func(x, y coretest.User) int {
+		return scalar[int](t, `select count(*)::int from messages where sender_id = any($1::uuid[]) and body in ('what was that song called', 'sending you the name')`,
+			[]string{x.ID, y.ID})
+	}
+
+	stranger1, stranger2 := coretest.NewUser(t, "ChatStrangerA"), coretest.NewUser(t, "ChatStrangerB")
+	talk(stranger1, stranger2)
+	if n := kept(stranger1, stranger2); n != 0 {
+		t.Fatalf("strangers' in-call chat was stored: %d", n)
+	}
+
+	friend1, friend2 := coretest.NewUser(t, "ChatFriendA"), coretest.NewUser(t, "ChatFriendB")
+	conv := scalar[string](t, `insert into conversations(user_a, user_b, requested_by, status)
+		values(least($1::uuid,$2::uuid), greatest($1::uuid,$2::uuid), $1::uuid, 'active') returning id::text`, friend1.ID, friend2.ID)
+	talk(friend1, friend2)
+	if n := kept(friend1, friend2); n != 2 {
+		t.Fatalf("contacts' in-call chat kept = %d, want 2", n)
+	}
+	if !scalar[bool](t, `select last_message_id is not null from conversations where id=$1`, conv) {
+		t.Fatal("conversation does not show the carried-over chat")
+	}
+	if n := scalar[int](t, `select coalesce(sum(unread),0)::int from conversation_state where conversation_id=$1`, conv); n != 0 {
+		t.Fatalf("carried-over lines counted unread: %d", n)
+	}
+}
+
+// The first request gets its own push; later ones are grouped into one
+// replaceable push with the count (C2).
+func TestFollowUpRequestPushesAreGrouped(t *testing.T) {
+	a := coretest.App()
+	a.Wait()
+	old := a.Push
+	defer func() { a.Push = old }()
+	var mu sync.Mutex
+	var got []map[string]string
+	host := coretest.NewUser(t, "PushHost")
+	a.Push = func(_ context.Context, userID, _, _ string, data map[string]string) {
+		if userID == host.ID {
+			mu.Lock()
+			got = append(got, data)
+			mu.Unlock()
+		}
+	}
+	for i := range 3 {
+		mustAsk(t, coretest.NewUser(t, fmt.Sprintf("PushAsker%d", i)), host)
+		a.Wait()
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != 3 || got[0]["requestId"] == "" || got[0]["count"] != "" || got[1]["count"] != "2" || got[2]["count"] != "3" || got[2]["requestId"] != "" {
+		t.Fatalf("pushes = %v", got)
+	}
+	for _, d := range got {
+		if d["collapseKey"] != pushGroupRequests {
+			t.Fatalf("push without the group key: %v", d)
+		}
 	}
 }

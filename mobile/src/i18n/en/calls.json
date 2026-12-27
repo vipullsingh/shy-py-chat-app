@@ -34,12 +34,14 @@
     "youAreMuted": "You're muted"
   },
   "chat": {
-    "disappears": "These messages go when the call ends.",
+    "disappears": "These messages go when the call ends, unless you two already chat.",
     "empty": "Type something for {{name}}. A link, a song name, anything.",
     "failed": "Not sent",
     "giftReceived": "{{name}} sent you a gift",
     "giftSent": "You sent a gift",
     "placeholder": "Message {{name}}",
+    "reportNote": "Report this gift note",
+    "reportNoteHint": "Press and hold to report this note",
     "title": "Chat in this call",
     "you": "You"
   },

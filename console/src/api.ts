@@ -185,6 +185,41 @@ export type Ticket = {
 };
 export type AuditEntry = { id: string; actorId: string | null; action: string; target: TargetRef | null; data: unknown; createdAt: string };
 
+export type ReviewPhoto = { id: string; userId: string; nickname: string; purpose: string; url: string; createdAt: string };
+export type PhotoReason = 'nudity' | 'minor' | 'violence' | 'other';
+export type LegalNotice = {
+  id: string;
+  reference: string;
+  authority: string;
+  summary: string;
+  targetType: string | null;
+  targetId: string | null;
+  receivedAt: string;
+  dueAt: string;
+  overdue: boolean;
+  status: 'open' | 'done';
+  actionTaken: string | null;
+  closedAt: string | null;
+};
+export type NewLegalNotice = { reference: string; authority: string; summary: string; targetType?: string; targetId?: string; receivedAt?: string };
+export type AdminClub = {
+  id: string;
+  name: string;
+  category: string;
+  access: string;
+  status: string;
+  memberCount: number;
+  leaderId: string;
+  leaderNickname: string;
+  openReports: number;
+  upheldReports: number;
+  liveRoom: boolean;
+  createdAt: string;
+  leaderActiveAt: string;
+};
+
+export type LimitView = { key: string; value: number; default: number; stored: number | null; pending: boolean };
+
 export const api = {
   startCode: (to: string) =>
     // Staff sign in with the same one-time code as the app; the role on the account decides access.
@@ -214,6 +249,19 @@ export const api = {
       `/admin/tickets?limit=30${kind ? `&kind=${kind}` : ''}${status ? `&status=${status}` : ''}${page(cursor)}`,
     ),
   replyTicket: (id: string, text: string) => call<{ status: string }>('POST', `/admin/tickets/${id}/reply`, { text }),
+  photos: (cursor?: string | null) => call<List<ReviewPhoto> & { waiting: number }>('GET', `/admin/photos?limit=24${page(cursor)}`),
+  decidePhoto: (id: string, decision: 'approve' | 'reject', reason?: PhotoReason) =>
+    call<{ id: string; status: string }>('POST', `/admin/photos/${id}`, { decision, reason }),
+  legal: (status: string, cursor?: string | null) =>
+    call<List<LegalNotice> & { overdue: number }>('GET', `/admin/legal?limit=30&status=${status}${page(cursor)}`),
+  addLegal: (body: NewLegalNotice) => call<LegalNotice>('POST', '/admin/legal', body),
+  closeLegal: (id: string, actionTaken: string, removeContent: boolean) =>
+    call<LegalNotice>('POST', `/admin/legal/${id}/close`, { actionTaken, removeContent }),
+  clubs: (status: string, q: string, cursor?: string | null) =>
+    call<List<AdminClub>>('GET', `/admin/clubs?limit=30&status=${status}${q ? `&q=${encodeURIComponent(q)}` : ''}${page(cursor)}`),
+  removeClub: (id: string, reason: string) => call<{ id: string; status: string }>('POST', `/admin/clubs/${id}/remove`, { reason }),
+  limits: () => call<{ items: LimitView[]; pending: number }>('GET', '/admin/limits'),
+  setLimits: (limits: Record<string, number | null>) => call<{ items: LimitView[]; pending: number }>('PUT', '/admin/limits', { limits }),
   wordlist: () => call<{ words: string[]; watch: string[] }>('GET', '/admin/wordlist'),
   saveWordlist: (words: string[], watch: string[]) => call<{ words: string[]; watch: string[] }>('PUT', '/admin/wordlist', { words, watch }),
   audit: (action: string, actor: string, cursor?: string | null) =>

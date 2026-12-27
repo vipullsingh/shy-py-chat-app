@@ -10,6 +10,7 @@ import { useTheme } from '@/theme';
 import { Button, Chip, Coin, ErrorRetry, ListRow, SectionLabel, Sheet, Skeleton, Text } from '@/ui';
 
 import { explain, fmtNum, useMeta } from './shared';
+import { useNames } from '@/features/onboarding/useMeta';
 
 /** Open the photo library. Resolves with a local URI, or null when the user backed out. */
 export async function pickImage(square: boolean): Promise<string | null> {
@@ -92,6 +93,7 @@ export function LanguagesSheet({ visible, onClose, value, onChange, max }: { vis
 
 export function InterestsSheet({ visible, onClose, value, onChange, max }: { visible: boolean; onClose: () => void; value: string[]; onChange: (next: string[]) => void; max: number }) {
   const { t } = useTranslation('profile');
+  const names = useNames();
   const meta = useMeta();
   const full = value.length >= max;
   const toggle = (item: string) => {
@@ -117,10 +119,10 @@ export function InterestsSheet({ visible, onClose, value, onChange, max }: { vis
         <View style={{ gap: 16, paddingBottom: 8 }}>
           {meta.data.interestGroups.map((group) => (
             <View key={group.name}>
-              <SectionLabel>{group.name}</SectionLabel>
+              <SectionLabel>{names.interestGroup(group.name)}</SectionLabel>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {group.items.map((item) => (
-                  <Chip key={item} label={item} active={value.includes(item)} disabled={full && !value.includes(item)} onPress={() => toggle(item)} />
+                  <Chip key={item} label={names.interest(item)} active={value.includes(item)} disabled={full && !value.includes(item)} onPress={() => toggle(item)} />
                 ))}
               </View>
             </View>
@@ -131,13 +133,11 @@ export function InterestsSheet({ visible, onClose, value, onChange, max }: { vis
   );
 }
 
-export const WISHLIST_MAX = 20;
-
-export function WishlistSheet({ visible, onClose, value, onChange }: { visible: boolean; onClose: () => void; value: string[]; onChange: (next: string[]) => void }) {
+export function WishlistSheet({ visible, onClose, value, onChange, max }: { visible: boolean; onClose: () => void; value: string[]; onChange: (next: string[]) => void; max: number }) {
   const { t } = useTranslation('profile');
   const { c } = useTheme();
   const catalogue = useGiftCatalogue(visible);
-  const full = value.length >= WISHLIST_MAX;
+  const full = value.length >= max;
   const toggle = (id: string) => {
     if (value.includes(id)) onChange(value.filter((v) => v !== id));
     else if (!full) onChange([...value, id]);

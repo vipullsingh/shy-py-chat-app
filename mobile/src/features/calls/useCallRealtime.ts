@@ -96,6 +96,11 @@ export function useCallRealtime(): void {
       socket.on<CallGameEvent>('call.game', onGameEvent),
       socket.on<CallChatEvent>('call.chat', onChatEvent),
       socket.on<CallGiftEvent>('call.gift', onGiftEvent),
+      // The in-call chat was saved into the two people's chat: show it there.
+      socket.on<{ conversationId: string }>('call.chat.kept', (e) => {
+        void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+        if (e?.conversationId) void queryClient.invalidateQueries({ queryKey: ['messages', e.conversationId] });
+      }),
       socket.onStatus((status) => {
         if (status === 'open') void resync();
       }),

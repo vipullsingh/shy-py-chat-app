@@ -26,7 +26,7 @@ export default function P6Settings() {
   const app = useSettings<AppSettings>(qk.app, settingsApi.app, settingsApi.patchApp);
   const blocks = useQuery({ queryKey: qk.blocks, queryFn: () => settingsApi.blocks() });
   const [sheet, setSheet] = useState<'language' | 'theme' | null>(null);
-  const [dialog, setDialog] = useState<'archived' | 'logout' | null>(null);
+  const [dialog, setDialog] = useState<'logout' | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
 
   const language = currentLanguage();
@@ -58,7 +58,7 @@ export default function P6Settings() {
 
       <ListGroup>
         <ListRow icon="block" title={t('settings.blocked')} value={blockedCount} onPress={() => go('/settings/blocked')} />
-        <ListRow icon="chat" title={t('settings.archived')} onPress={() => setDialog('archived')} />
+        <ListRow icon="chat" title={t('settings.archived')} onPress={() => go('/settings/removed-chats')} />
         {money ? <ListRow icon="crown" title={t('settings.plus')} disabled={inCall} onPress={() => openPlus()} /> : null}
         {money && !banned ? <ListRow icon="gift" title={t('settings.coins')} onPress={() => go('/coins')} /> : null}
       </ListGroup>
@@ -108,7 +108,6 @@ export default function P6Settings() {
         }}
       />
 
-      <Dialog visible={dialog === 'archived'} onClose={() => setDialog(null)} title={t('settings.archived')} message={t('settings.archivedBody')} actions={<Button label={t('common:ok')} kind="outline" onPress={() => setDialog(null)} />} />
       <Dialog
         visible={dialog === 'logout'}
         onClose={loggingOut ? undefined : () => setDialog(null)}

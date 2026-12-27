@@ -6,6 +6,7 @@ import { Linking, View } from 'react-native';
 
 import { settingsApi, type Account, type AccountDevice, type SignInMethod } from '@/api/settings';
 import { DeleteAccountFlow } from '@/features/profile/DeleteAccountFlow';
+import { SignInMethodSheet, type MethodChange } from '@/features/profile/SignInMethodSheet';
 import { QueryGate, fmtDate, go, qk, showError, timeAgo, usePlus } from '@/features/profile/shared';
 import { useOnline } from '@/lib/online';
 import { useAuth, useLimit } from '@/state/auth';
@@ -28,6 +29,7 @@ function Content({ account }: { account: Account }) {
   const [exportUrl, setExportUrl] = useState<string | null>(null);
   const [device, setDevice] = useState<AccountDevice | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [method, setMethod] = useState<MethodChange | null>(null);
 
   const refresh = () => void queryClient.invalidateQueries({ queryKey: qk.account });
 
@@ -98,10 +100,29 @@ function Content({ account }: { account: Account }) {
 
       <ListGroup label={t('account.methods')}>
         {account.methods.map((m) => (
-          <ListRow key={m.kind} icon={METHOD_ICON[m.kind]} title={methodLabel(m)} sub={m.label} right={<Tag label={m.verified ? t('account.verified') : t('account.unverified')} tone={m.verified ? 'good' : 'muted'} icon={m.verified ? 'check' : undefined} />} />
+          <ListRow
+            key={m.kind}
+            icon={METHOD_ICON[m.kind]}
+            title={methodLabel(m)}
+            sub={m.label}
+            right={
+              // The last way to sign in cannot be removed, so it shows its status instead.
+              account.methods.length > 1 ? (
+                <Button label={t('methods.remove')} kind="outline" height={36} disabled={!online} accessibilityLabel={t('methods.removeLabel', { method: methodLabel(m) })} onPress={() => setMethod({ action: 'remove', method: m })} />
+              ) : (
+                <Tag label={m.verified ? t('account.verified') : t('account.unverified')} tone={m.verified ? 'good' : 'muted'} icon={m.verified ? 'check' : undefined} />
+              )
+            }
+          />
         ))}
         {missing.map((k) => (
-          <ListRow key={k} icon={METHOD_ICON[k]} title={t(`account.method.${k}`)} sub={t('account.notAdded')} />
+          <ListRow
+            key={k}
+            icon={METHOD_ICON[k]}
+            title={t(`account.method.${k}`)}
+            sub={t('account.notAdded')}
+            right={<Button label={t('methods.add')} kind="outline" height={36} disabled={!online} accessibilityLabel={t(k === 'email' ? 'methods.addEmail' : 'methods.addPhone')} onPress={() => setMethod({ action: 'add', kind: k })} />}
+          />
         ))}
         <ListRow icon="help" title={t('account.changeMethod')} sub={t('account.changeMethodSub')} onPress={() => go('/settings/contact')} />
       </ListGroup>
@@ -183,6 +204,7 @@ function Content({ account }: { account: Account }) {
           </>
         }
       />
+      <SignInMethodSheet change={method} onClose={() => setMethod(null)} methods={account.methods} myId={me?.id ?? ''} />
       <DeleteAccountFlow visible={deleting} onClose={() => setDeleting(false)} methods={account.methods} myId={me?.id ?? ''} nickname={me?.nickname ?? ''} hasPlus={plus} />
     </>
   );

@@ -3,6 +3,7 @@
 import { router } from 'expo-router';
 
 import { ApiError } from '@/api/client';
+import { serverMessage } from '@/api/serverMessage';
 import i18n from '@/i18n';
 import { useAuth } from '@/state/auth';
 import { useUI } from '@/state/ui';
@@ -33,7 +34,7 @@ export function describeError(e: unknown, fallbackKey = 'common:error.generic'):
     case 'forbidden':
       return t('chats:error.forbidden');
     default:
-      return e.message || t(fallbackKey);
+      return serverMessage(e, fallbackKey);
   }
 }
 

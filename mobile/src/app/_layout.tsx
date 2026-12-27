@@ -10,12 +10,14 @@ import { useTranslation } from 'react-i18next';
 
 import { IncomingRequestsTray } from '@/features/calls/IncomingRequestsTray';
 import { MiniCallBar } from '@/features/calls/MiniCallBar';
+import { MiniRoomBar } from '@/features/clubs/MiniRoomBar';
 import { OutgoingRequestBar } from '@/features/calls/OutgoingRequestBar';
 import { TalkRequestSheet } from '@/features/calls/TalkRequestSheet';
 import { GiftPickerSheet } from '@/features/money/GiftPickerSheet';
 import { BlockDialog } from '@/features/safety/BlockDialog';
 import { ReportSheet } from '@/features/safety/ReportSheet';
 import { useAuthGate } from '@/lib/gate';
+import { useDeviceRegistration } from '@/lib/device';
 import { useSocketLifecycle } from '@/realtime/socket';
 import { useAuth } from '@/state/auth';
 import { queryClient } from '@/state/query';
@@ -35,6 +37,7 @@ function App() {
   }, []);
   useAuthGate();
   useSocketLifecycle();
+  useDeviceRegistration();
 
   return (
     <>
@@ -56,6 +59,7 @@ function App() {
       {signedIn ? (
         <>
           <MiniCallBar />
+          <MiniRoomBar />
           <OutgoingRequestBar />
           <IncomingRequestsTray />
           <TalkRequestSheet />

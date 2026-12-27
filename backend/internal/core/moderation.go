@@ -21,14 +21,6 @@ var (
 	reHandle = regexp.MustCompile(`(?i)(^|\s)@[a-z0-9_.]{3,}|\b(insta(gram)?|snap(chat)?|telegram|whats\s?app|tg|ig)\b\s*(id|handle|:|-|is)\s*[@:]?\s*[a-z0-9_.]{3,}`)
 )
 
-// builtinBanned seeds the word list; moderators extend it at runtime (wordlist table).
-var builtinBanned = []string{"nudes", "sext", "porn", "escort", "rape", "kill yourself", "kys"}
-
-// builtinWatch seeds the watch list: words that are not always a violation but
-// that a person should look at before the text goes public (PRD H3 "held for
-// review"). Admins extend it at runtime (wordlist table, kind 'watch').
-var builtinWatch = []string{"hookup", "hook up", "sugar daddy", "sugar mommy", "send money", "paytm me", "upi id", "weed", "drugs", "suicide", "self harm"}
-
 type wordCache struct {
 	mu    sync.RWMutex
 	words []string
@@ -65,15 +57,9 @@ func (a *App) LoadWordlist(ctx context.Context) error {
 // NeedsReview reports whether text that passed CheckText should still be held
 // until a moderator has looked at it: it contains a word from the watch list.
 func NeedsReview(text string) bool {
-	lower := strings.ToLower(text)
 	words.mu.RLock()
 	defer words.mu.RUnlock()
-	for _, w := range words.watch {
-		if strings.Contains(lower, w) {
-			return true
-		}
-	}
-	return false
+	return matchesList(text, words.watch)
 }
 
 // TextRule selects which checks apply to a piece of text.
@@ -116,10 +102,8 @@ func CheckText(text string, rule TextRule) error {
 	}
 	words.mu.RLock()
 	defer words.mu.RUnlock()
-	for _, w := range words.words {
-		if strings.Contains(lower, w) {
-			return httpx.ContentRejected("This breaks our community rules.")
-		}
+	if matchesList(t, words.words) {
+		return httpx.ContentRejected("This breaks our community rules.")
 	}
 	return nil
 }

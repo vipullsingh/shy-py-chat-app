@@ -17,11 +17,10 @@ import (
 )
 
 var (
-	genders     = []string{"woman", "man", "non_binary", "na"}
-	langLevels  = []string{"learning", "good", "fluent"}
-	reColor     = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
-	reGiftID    = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
-	wishlistMax = 20
+	genders    = []string{"woman", "man", "non_binary", "na"}
+	langLevels = []string{"learning", "good", "fluent"}
+	reColor    = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	reGiftID   = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
 )
 
 // cleanNickname trims and validates a nickname (O6: 2–20 characters, no links,
@@ -35,9 +34,12 @@ func (s *svc) cleanNickname(raw string) (string, error) {
 	return nick, nil
 }
 
-func validateLanguages(langs []core.Lang) error {
+func validateLanguages(langs []core.Lang, max int) error {
 	if len(langs) == 0 {
 		return httpx.Validation("languages", "Pick at least one language.")
+	}
+	if len(langs) > max {
+		return httpx.Validation("languages", fmt.Sprintf("Pick up to %d languages.", max))
 	}
 	seen := map[string]bool{}
 	for _, l := range langs {
@@ -207,8 +209,11 @@ func (s *svc) patchMe(w http.ResponseWriter, r *http.Request) error {
 	if v, ok, null, err := field[[]core.Lang](raw, "languages"); err != nil {
 		return err
 	} else if ok {
-		if err := validateLanguages(v); null || err != nil {
-			return httpx.Validation("languages", "Pick at least one language, each once, with a level.")
+		if null {
+			return httpx.Validation("languages", "Pick at least one language.")
+		}
+		if err := validateLanguages(v, lim.LanguagesMax); err != nil {
+			return err
 		}
 		b, _ := json.Marshal(v)
 		up.set("languages", b)
@@ -234,8 +239,8 @@ func (s *svc) patchMe(w http.ResponseWriter, r *http.Request) error {
 				list = append(list, g)
 			}
 		}
-		if len(list) > wishlistMax {
-			return httpx.Validation("wishlist", fmt.Sprintf("Pick up to %d gifts.", wishlistMax))
+		if len(list) > lim.WishlistMax {
+			return httpx.Validation("wishlist", fmt.Sprintf("Pick up to %d gifts.", lim.WishlistMax))
 		}
 		up.set("wishlist", list)
 	}

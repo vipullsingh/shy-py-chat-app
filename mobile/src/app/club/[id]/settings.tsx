@@ -17,9 +17,9 @@ import { avatarUri, shortAgo, useSlow } from '@/features/chats/format';
 import { clubKeys, useClub } from '@/features/clubs/data';
 import { OptionList, OptionSheet } from '@/features/clubs/OptionSheet';
 import { can } from '@/features/clubs/permissions';
-import { useMeta } from '@/features/onboarding/useMeta';
+import { useMeta , useNames } from '@/features/onboarding/useMeta';
 import { useOnline } from '@/lib/online';
-import { queryClient, toast } from '@/state';
+import { queryClient, toast, useLimit } from '@/state';
 import { useTheme } from '@/theme';
 import { Avatar, Button, Card, ChipFlow, Cover, Dialog, EmptyState, ErrorRetry, Field, Icon, ListGroup, ListRow, Screen, SectionLabel, Sheet, SkeletonList, Tag, Text, TopBar } from '@/ui';
 
@@ -29,6 +29,7 @@ const STARTERS: RoomStarters[] = ['members', 'admins', 'leader'];
 
 function EditSheet({ club, visible, onClose, onSave, saving }: { club: Club; visible: boolean; onClose: () => void; onSave: (patch: ClubPatch, onRejected: (field: 'name' | 'description', text: string) => void) => void; saving: boolean }) {
   const { t } = useTranslation('clubs');
+  const names = useNames();
   const meta = useMeta().data;
   const online = useOnline();
   const [name, setName] = useState(club.name);
@@ -68,6 +69,9 @@ function EditSheet({ club, visible, onClose, onSave, saving }: { club: Club; vis
     onSave(patch, (field, text) => setErrors({ [field]: text }));
   };
 
+  const nameMax = useLimit('clubNameMax', 40);
+  const descMax = useLimit('clubDescMax', 300);
+
   return (
     <Sheet visible={visible} onClose={onClose} title={t('settings.editTitle')} footer={<Button label={t('common:save')} onPress={save} loading={saving} disabled={!online || name.trim().length < 3 || !!cover?.busy} />}>
       <View style={{ gap: 16 }}>
@@ -75,15 +79,15 @@ function EditSheet({ club, visible, onClose, onSave, saving }: { club: Club; vis
           <Cover seed={club.name} uri={cover?.uri ?? club.coverUrl} height={96} radius={18} icon="image" />
           <Tag label={cover?.busy ? t('create.cover.uploading') : t('create.changeCover')} tone="muted" icon="image" style={{ position: 'absolute', left: 10, bottom: 10 }} />
         </Pressable>
-        <Field label={t('create.name')} value={name} onChangeText={(v) => { setName(v); setErrors({}); }} maxLength={40} counter error={errors.name} />
-        <Field label={t('create.description')} value={description} onChangeText={(v) => { setDescription(v); setErrors({}); }} maxLength={300} counter multiline height={96} error={errors.description} />
+        <Field label={t('create.name')} value={name} onChangeText={(v) => { setName(v); setErrors({}); }} maxLength={nameMax} counter error={errors.name} />
+        <Field label={t('create.description')} value={description} onChangeText={(v) => { setDescription(v); setErrors({}); }} maxLength={descMax} counter multiline height={96} error={errors.description} />
         <View>
           <SectionLabel>{t('create.language')}</SectionLabel>
           <ChipFlow options={(meta?.languages ?? [{ code: club.language, name: club.language.toUpperCase(), nativeName: '' }]).map((l) => ({ value: l.code, label: l.name }))} value={[language]} onToggle={setLanguage} />
         </View>
         <View>
           <SectionLabel>{t('create.category')}</SectionLabel>
-          <ChipFlow options={(meta?.clubCategories ?? [{ key: club.category, name: club.category }]).map((k) => ({ value: k.key, label: k.name }))} value={[category]} onToggle={setCategory} />
+          <ChipFlow options={(meta?.clubCategories ?? [{ key: club.category, name: club.category }]).map((k) => ({ value: k.key, label: names.clubCategory(k.key) }))} value={[category]} onToggle={setCategory} />
         </View>
         <View>
           <SectionLabel>{t('create.whoCanJoin')}</SectionLabel>

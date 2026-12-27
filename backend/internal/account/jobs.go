@@ -35,6 +35,9 @@ func (s *svc) sweep(ctx context.Context) error {
 	if err := s.expireExports(ctx); err != nil {
 		return err
 	}
+	if _, err := db.Exec(ctx, `delete from retained_records where purge_after <= now()`); err != nil {
+		return err
+	}
 	if _, err := db.Exec(ctx, `delete from otp_requests where created_at < now() - interval '1 day'`); err != nil {
 		return err
 	}
@@ -50,6 +53,7 @@ func (s *svc) sweep(ctx context.Context) error {
 // the coin ledger, reports, restrictions and the audit log keep their
 // references (law and open safety cases need them). Content under an open
 // report is kept until that case closes; everything else personal goes.
+// Registration details are held for Limits.RetentionDays in retained_records.
 // A banned account keeps its sign-in identity so the ban cannot be escaped by
 // deleting and signing up again.
 func (s *svc) erase(ctx context.Context, id string) error {
@@ -74,6 +78,16 @@ func (s *svc) erase(ctx context.Context, id string) error {
 			return err
 		}
 		if archives, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			return err
+		}
+		// Registration details and the devices used are kept for the legal
+		// retention period, apart from the account, then purged by the sweep.
+		if _, err := tx.Exec(ctx, `insert into retained_records(user_id, identities, devices, registered_at, purge_after)
+			select u.id,
+				coalesce((select jsonb_agg(jsonb_build_object('kind', i.kind, 'value', i.value, 'createdAt', i.created_at)) from identities i where i.user_id = u.id), '[]'),
+				coalesce((select jsonb_agg(jsonb_build_object('platform', d.platform, 'model', d.model, 'appVersion', d.app_version, 'lastSeenAt', d.last_seen_at)) from devices d where d.user_id = u.id), '[]'),
+				u.created_at, now() + make_interval(days => $2)
+			from users u where u.id = $1`, id, s.app.Cfg.Limits.RetentionDays); err != nil {
 			return err
 		}
 		steps := []string{

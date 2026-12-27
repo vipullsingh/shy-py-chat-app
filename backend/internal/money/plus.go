@@ -261,7 +261,7 @@ func (s *service) runPlanJob(ctx context.Context) error {
 		return err
 	}
 	if _, err := s.app.DB.Exec(ctx, `update users set plan_tier='free', plan_status='none', plan_product=null, plan_renews_at=null, updated_at=now()
-		where plan_tier='plus' and plan_status='grace' and plan_renews_at <= $1`, now.AddDate(0, 0, -planGraceDays)); err != nil {
+		where plan_tier='plus' and plan_status='grace' and plan_renews_at <= $1`, now.AddDate(0, 0, -s.app.Cfg.Limits.PlanGraceDays)); err != nil {
 		return err
 	}
 	rows, err := s.app.DB.Query(ctx, `select id from users

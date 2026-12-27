@@ -32,7 +32,8 @@ What has been verified, and how:
 
 - **Backend:** `go test ./...` passes for all six packages (rules such as atomic acceptance under 16 concurrent accepts,
   the append-only coin ledger, limits, blocks, moderation). `npm run e2e` drives a live server with two users through
-  sign-up, topic, request, acceptance, call, chat, gift and block: 49 checks.
+  sign-up, topic, request, acceptance, call, chat, gift, promotion, Plus and block: 56 checks, or 75 with a club
+  and a live room when the API is started with `LIMITS_JSON={"clubMinAccountDays":0}`.
 - **App:** typechecks, lints and exports for web and Android. The web build was loaded signed in against the live
   server and about 20 screens were checked by screenshot. **Not yet run on a phone or emulator**, so gestures, system
   permission prompts, real audio and push are untested.
@@ -81,6 +82,16 @@ Also set `PUBLIC_URL`, and `TRUST_PROXY=true` behind a load balancer so request 
 
 Later releases are off outside dev until switched on: `FEATURE_CLUBS`, `FEATURE_MONEY`, `FEATURE_VIDEO`,
 `FEATURE_GAMES`. Sign-in codes fail with `send_failed` until an SMS or email sender is wired in.
+
+Optional settings:
+
+- `LIMITS_JSON`: change any limit without a build, e.g. `{"clubMinAccountDays":0}`. An admin can also store limits
+  from the console (Limits page); stored values apply at the next restart.
+- `STORAGE=s3` with `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `MEDIA_BASE_URL`
+  (the CDN in front of the bucket): uploads go to object storage instead of local disk.
+- LiveKit webhook: point the LiveKit server's webhook at `PUBLIC_URL/v1/livekit/webhook` with the same API key, so
+  a call survives a dropped app connection while the audio is still up.
+- Store refund notices: `PUBLIC_URL/v1/store/notifications/ios` and `/android`, once a store verifier is installed.
 
 `backend/Dockerfile` builds the API image (`docker build -t shypy-api backend`).
 

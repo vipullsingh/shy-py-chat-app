@@ -15,6 +15,7 @@ import { useConfig, useLimit } from '@/state/auth';
 import { queryClient } from '@/state/query';
 import { toast, useUI } from '@/state/ui';
 import { Avatar, Button, Card, ChipFlow, ErrorRetry, Icon, ListGroup, ListRow, Screen, SectionLabel, Skeleton, Stars, Text, TopBar } from '@/ui';
+import { useNames } from '@/features/onboarding/useMeta';
 
 // Shown until GET /meta answers (PRD C7 launch tags).
 const FALLBACK_TAGS = ['great_listener', 'funny', 'kind', 'helped_language'];
@@ -26,6 +27,7 @@ function leave() {
 
 export default function C7RateCall() {
   const { t } = useTranslation('calls');
+  const names = useNames();
   const { id } = useLocalSearchParams<{ id: string }>();
   const online = useOnline();
   const features = useConfig().features;
@@ -109,7 +111,7 @@ export default function C7RateCall() {
   }
 
   const isFave = faved || call.peerIsFave;
-  const options = meta?.complimentTags?.length ? meta.complimentTags.map((x) => ({ value: x.key, label: x.name })) : FALLBACK_TAGS.map((k) => ({ value: k, label: t(`rate.tag.${k}`) }));
+  const options = meta?.complimentTags?.length ? meta.complimentTags.map((x) => ({ value: x.key, label: names.complimentTag(x.key) })) : FALLBACK_TAGS.map((k) => ({ value: k, label: t(`rate.tag.${k}`) }));
   const min = Math.floor(call.durationSec / 60);
   const sec = String(Math.floor(call.durationSec % 60)).padStart(2, '0');
 

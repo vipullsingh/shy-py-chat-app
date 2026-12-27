@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -271,15 +272,35 @@ func (s *service) createRequest(w http.ResponseWriter, r *http.Request) error {
 	s.app.Hub.Send(to, "request.incoming", req)
 	s.app.Go(func(ctx context.Context) {
 		s.app.SendBadges(ctx, to)
-		// Push only for the first waiting request; the rest are grouped behind it.
+		// The first waiting request gets its own push. Later ones are grouped:
+		// one push with the count, carrying the same collapse key, so the
+		// device shows a single notification that is replaced, not a stack.
 		var waiting int
-		if err := s.app.DB.QueryRow(ctx, `select count(*) from talk_requests where to_id = $1 and status = 'waiting' and expires_at > now()`, to).Scan(&waiting); err != nil || waiting != 1 {
+		if err := s.app.DB.QueryRow(ctx, `select count(*) from talk_requests where to_id = $1 and status = 'waiting' and expires_at > now()`, to).Scan(&waiting); err != nil || waiting < 1 {
 			return
 		}
-		s.app.PushIfAllowed(ctx, to, "talkRequests", "ShyPy", req.From.Nickname+" wants to talk", map[string]string{"kind": "talk_request", "requestId": id})
+		data := map[string]string{"kind": "talk_request", "collapseKey": pushGroupRequests}
+		body := req.From.Nickname + " wants to talk"
+		hindi := s.app.UserLanguage(ctx, to) == "hi"
+		if hindi {
+			body = req.From.Nickname + " आपसे बात करना चाहते हैं"
+		}
+		if waiting == 1 {
+			data["requestId"] = id
+		} else {
+			data["count"] = strconv.Itoa(waiting)
+			body = strconv.Itoa(waiting) + " people want to talk"
+			if hindi {
+				body = strconv.Itoa(waiting) + " लोग आपसे बात करना चाहते हैं"
+			}
+		}
+		s.app.PushIfAllowed(ctx, to, "talkRequests", "ShyPy", body, data)
 	})
 	return httpx.OK(w, req)
 }
+
+// pushGroupRequests is the collapse key shared by talk-request pushes.
+const pushGroupRequests = "talk_requests"
 
 const (
 	usageRequests         = "talk_requests"

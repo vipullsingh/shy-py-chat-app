@@ -20,12 +20,17 @@ import { goConnect } from './callManager';
 import { IncomingCallOverlay } from './IncomingCallOverlay';
 import { TimeRing, useLanguageNames } from './parts';
 import { useCallUI } from './store';
+import { useHeldRoom } from '@/features/clubs/heldRoom';
+
 import { BAR_STEP, haptic, secondsLeft, useNow, useOverlayPlace } from './util';
+import { useNames } from '@/features/onboarding/useMeta';
 
 export function IncomingRequestsTray() {
   const { t } = useTranslation('calls');
+  const names = useNames();
   const { c } = useTheme();
   const place = useOverlayPlace();
+  const inRoom = useHeldRoom((x) => !!x.held);
   const online = useOnline();
   const ttl = useLimit('requestTtlSec', 120);
   const incoming = useRequests((s) => s.incoming);
@@ -87,7 +92,7 @@ export function IncomingRequestsTray() {
   return (
     <>
       {show && !open && first ? (
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: place.bottom + outgoingCount * BAR_STEP, zIndex: 21 }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: place.bottom + (outgoingCount + (inRoom ? 1 : 0)) * BAR_STEP, zIndex: 21 }}>
           <Pressable
             onPress={() => setOpen(true)}
             accessibilityRole="button"
@@ -120,7 +125,7 @@ export function IncomingRequestsTray() {
         {waiting.map((r) => {
           const p = r.person;
           const left = secondsLeft(r.expiresAt, now);
-          const meta = [p.state, langNames(p.languages)].filter(Boolean).join(' · ');
+          const meta = [names.state(p.state), langNames(p.languages)].filter(Boolean).join(' · ');
           return (
             <Card key={r.id} padding={14} style={{ backgroundColor: c.bg, gap: 10 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>

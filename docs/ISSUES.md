@@ -15,10 +15,15 @@ Overall status is in [STATUS.md](STATUS.md); the sprint order is in [SPRINTS.md]
 | --- | --- | --- |
 | P0 | Breaks a product rule (privacy, safety, 18+) or security. Fix before any outside user | 0 |
 | P1 | Release 1 (Talk) cannot go to a closed beta without it | 17 |
-| P2 | Works, but wrong or incomplete. Fix before public launch | 21 |
-| Clubs | Only matters when `FEATURE_CLUBS` is turned on (Release 2) | 13 |
-| Money | Only matters when `FEATURE_MONEY` is turned on (Release 3) | 9 |
+| P2 | Works, but wrong or incomplete. Fix before public launch | 6 |
+| Clubs | Only matters when `FEATURE_CLUBS` is turned on (Release 2) | 1 |
+| Money | Only matters when `FEATURE_MONEY` is turned on (Release 3) | 5 |
 | Deferred | Parked by the owner on 2026-12-26: video calls and SMS verification | 8 |
+
+**Written but not proven against the real service** (each is noted in its row): LiveKit publish control, room
+close and the webhook (012, 015), the S3 store (031), device and push-token registration (020), the store refund
+webhook (094), and the minimised room bar on a device (088). The Hindi strings and the Hindi word lists were not
+reviewed by a native speaker, and the one-year retention rule needs the lawyer's confirmation the PRD asks for.
 
 **Checked:** `yes` = I read the code and confirmed it. `review` = found by a spec review of the code and not
 re-checked by a second read. Nothing here was found by running the app on a device.
@@ -47,14 +52,14 @@ reply, analytics and the moderator web console (`console/`). What is left needs 
 | 012 | C3, C4 | No call has been placed through a LiveKit server | `mobile/src/voice/livekit.ts` | Run a LiveKit server; place a two-phone call; fix what breaks. Also confirm the server's room close on call end (`core.App.CloseRoom`), which has only run against a test stand-in | M | review |
 | 013 | C4 | Android has no foreground service, so audio is likely to stop when the screen locks or the app is in the background | `mobile/app.json` | Add the foreground service and notification; test locked on both platforms | M | review |
 | 014 | C4 | No handling for a phone call arriving during a ShyPy call ("on hold" state) | `mobile/src/features/calls/callManager.ts` | Listen for audio interruptions; show "on hold"; resume after | M | review |
-| 015 | C4 | Call liveness is judged from the app WebSocket only. If the socket drops while media is fine, the server ends the call | `backend/internal/talk/jobs.go:168` | Take participant state from LiveKit webhooks as well | M | review |
+| 015 | C4 | The server now keeps a call alive while LiveKit reports the person connected (`POST /v1/livekit/webhook`), but no LiveKit server is configured to send webhooks, and the receiver was written from LiveKit's published format, not run against a real server | `backend/internal/core/mediahook.go`, `backend/internal/talk/jobs.go` | Set the webhook URL and API key in the LiveKit server config; drop the app connection mid-call on a device and check the call survives | S | yes |
 
 ### Sign-in and notifications
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
 | 018 | O2 | With SMS deferred there is no working sign-in outside dev. Google and Apple buttons throw `oauth_unavailable` in a release build | `mobile/src/features/onboarding/oauth.ts:30` | Wire the Google and Apple SDKs; set `GOOGLE_CLIENT_IDS` and `APPLE_CLIENT_IDS`; hide phone sign-in while SMS is deferred. Email codes also need a sender: without one the server now answers `send_failed`. Deleting an account now needs a fresh sign-in, so Google and Apple accounts cannot delete until this is done | M | review |
-| 020 | P8 | The app never registers a device or push token, so no push can be delivered and the active-devices list has blank rows | `mobile/src/api/settings.ts`, `backend/internal/account/account.go:46` | Fetch the token after the permission step; call `POST /devices` | M | yes |
+| 020 | P8 | The app now registers the device and its native push token (APNs or FCM), but no push provider is wired, so nothing is delivered yet; registration is untested on a real phone | `mobile/src/lib/device.ts`, `backend/internal/core/app.go:40` | Wire APNs/FCM behind `App.Push` (issue 021), then check a push arrives on both platforms | S | yes |
 | 021 | all | No push provider: `core.App.Push` only logs | `backend/internal/core/app.go:39` | FCM and APNs sender | M | review |
 | 022 | C3 | Incoming calls ring only inside the open app. No CallKit or Android telecom screen for calls between Faves | `mobile/src/features/calls/IncomingCallOverlay.tsx:2` | Add the native call screen and VoIP push | L | review |
 | 023 | O1, O2, O5 | Terms, Privacy, guidelines and store links are placeholders | `mobile/src/features/onboarding/links.ts` | Publish the pages; set the real URLs | S | review |
@@ -63,8 +68,8 @@ reply, analytics and the moderator web console (`console/`). What is left needs 
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 024 | console | The console (`console/`) is built but not hosted, and has no legal-notice (court order, 3-hour) queue. Club oversight is tracked with Clubs | `console/`, `backend/internal/safety` | Host it behind staff-only access with its origin in `CORS_ORIGINS`; add a legal queue endpoint and view | M | yes |
-| 025 | O6, P3 | No photo check and no way to release a photo held "in review": in production every photo stays hidden for good, and chat photos are refused with `in_review` | `backend/internal/core/moderation.go:106` | Moderation provider behind `CheckImage`, plus an approve/reject endpoint and console queue | L | yes |
+| 024 | console | The console (`console/`) is built but not hosted. It now has the legal-notice, photo review and club pages | `console/` | Host it behind staff-only access with its origin in `CORS_ORIGINS` | S | yes |
+| 025 | O6, P3 | No automated photo check: in production every photo is held until a moderator approves it in the console (Photo review), so the queue grows with every upload | `backend/internal/core/moderation.go:106` | Moderation provider behind `CheckImage`, so only doubtful photos reach the queue | M | yes |
 | 026 | P6 | Grievance Officer details are placeholders (env-driven). The queue, 7-day deadline, reply, console view and the person's "My requests" screen are done | `backend/internal/account/meta.go:155` | Set the real officer name, email and address | S | yes |
 | 028 | O4 | No platform age signal, and no extra verification when signals disagree or a user is reported as underage. Needs the owner's choice of provider | `backend/internal/account/onboarding.go:52` | Decide the provider, then add the verification step | L | review |
 
@@ -73,7 +78,7 @@ reply, analytics and the moderator web console (`console/`). What is left needs 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
 | 030 | all | `backend/Dockerfile` exists but the image has not been built or run (the Linux build of the binary was checked); nothing is deployed | `backend/` | Build and run the image; deploy API, PostgreSQL and LiveKit in an Indian region. The database and its backups must be encrypted at rest: this is how birth dates and other personal data are encrypted (owner decision, 2026-12-26) | M | review |
-| 031 | all | Uploads are written to local disk | `backend/internal/account/uploads.go` | Storage interface with an object-storage implementation and CDN URLs | M | review |
+| 031 | all | Uploads still go to local disk by default. An S3-compatible store is built (`STORAGE=s3`) but has never been run against a real bucket, and data exports are still on disk | `backend/internal/account/storage.go`, `backend/internal/account/export.go` | Create the bucket and CDN, set the `S3_*` and `MEDIA_BASE_URL` variables, upload and delete once for real; move exports to the same store | S | yes |
 | 034 | all | No crash reporting. Analytics is done: the server records the PRD events for people who gave the analytics consent. `welcome_view` is not recorded (nobody is signed in), and the consent is off by default, so volumes will be low until people opt in | `mobile/src` | Crash reporter (needs a provider); decide how the consent is offered | M | yes |
 
 ## P2: fix before public launch
@@ -88,83 +93,52 @@ Six more followed the same day: topics held for review with a release path (037)
 overdue counts and an hourly alert for appeals, reports and grievances (065), separate moderator and admin
 permissions (066), the breach and incident plan in `docs/INCIDENT_PLAN.md` (072) and one slow-loading hook (075).
 
+Seven more followed: interest, group, state and category names in Hindi (044), game cards in Hindi (049), swipe
+actions on call history and the chat list (051, 055), the removed-chats list with "Put back" (060), reporting a
+profile photo or a gift note (064) and search, first-message, language and wish-list limits in config (073). The
+Hindi wording is mine and needs a Hindi speaker's review; none of the app changes has been checked on a device.
+
 ### Home and onboarding
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 038 | H3 | The text safety check is a few patterns and two short word lists (blocked, and watch for held-for-review). Admins can extend both from the console | `backend/internal/core/moderation.go:25` | Fuller English and Hindi lists, or a provider | M | review |
 | 039 | H7 | The PRD asks for a "widen filters" option in the "nobody left" state, but the Carousel has no filters (the H2 filters apply to the feed only) | `mobile/src/app/(tabs)/carousel.tsx:309`, `docs/screens/H7.md` | Owner decision: give the Carousel filters, or drop the option from the PRD | S | yes |
 | 040 | H1, H4, P1, P2 | Share sends an app-scheme link or `shypy.in/u/<id>` with nothing behind it | `mobile/src/features/home/helpers.ts:55`, `mobile/src/features/profile/ProfileParts.tsx:289` | Universal and app links on the domain | M | review |
-| 044 | O7 | Interest, group and state names come from the server in English only | `backend/internal/account/meta.go:53` | Send keys and translate in the app, or send both languages | M | review |
 
 ### Calls
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 046 | C2 | Push is sent for the first request only; the rest are not grouped | `backend/internal/talk/requests.go:271` | Grouped follow-up push (after 021) | S | review |
-| 047 | C4 | In-call chat is always discarded; it should carry over when both people become chat contacts | `mobile/src/features/calls/callManager.ts:476`, `backend/internal/talk/calls.go:557` | Save the chat into the conversation on mutual contact | M | review |
 | 048 | C4 | Switching between Wi-Fi and mobile data is untested and left to LiveKit's reconnect | `mobile/src/voice/livekit.ts` | Test on device; tune reconnect windows | S | review |
-| 049 | C6 | Game card text is English literals in Go | `backend/internal/talk/games.go:153` | Add Hindi | S | review |
-| 050 | C7 | Ratings from coordinated groups are not down-weighted; only serial 1-star raters are | `backend/internal/talk/calls.go:618` | Add group detection | M | review |
-| 051 | C8 | No swipe to delete (menu and long-press only) | `mobile/src/app/call/history.tsx:117` | Add the swipe action | S | review |
-
-### Chats and activity
-
-| # | Screen | Issue | Where | Fix | Size | Checked |
-| --- | --- | --- | --- | --- | --- | --- |
-| 055 | M1 | No swipe for Pin, Mute and Delete (long-press sheet only) | `mobile/src/app/(tabs)/chats.tsx:155` | Add swipe actions | S | review |
 
 ### Profile, settings and safety
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 060 | P6 | "Archived and cleared chats" opens an information dialog; there is no list | `mobile/src/app/settings/index.tsx:61` | Build the list | M | review |
-| 063 | P9 | Sign-in methods can be viewed but not changed | `mobile/src/app/settings/account.tsx:101` | Add link and unlink | M | review |
-| 064 | R1 | A photo or a gift note cannot be reported from any screen, though the server supports both | `mobile/src/state/ui.ts:13` | Add the entry points | S | review |
 | 067 | safety | Ban-evasion check matches on push token and model, which the app never sends (works after 020) | `backend/internal/safety/restrictions.go:151` | Verify after 020 | S | review |
-| 068 | safety | Behaviour signals (short calls, decline rate, copy-paste) and coordinated-report detection are absent | `backend/internal/safety` | Add the signals and a job | L | review |
-| 069 | safety | No court-order queue (3-hour deadline). Overdue counts and an hourly log alert for reports, appeals and grievances are done | `backend/internal/safety/reports.go` | Add a legal-notice queue endpoint and console view | M | review |
-| 070 | India | No one-year retention rule in code; devices, sessions and most content are erased on deletion | `backend/internal/account/jobs.go` | Keep what the law requires for a year, then erase | M | review |
 | 071 | India | The helpline numbers are unverified. There is now one list, used by both the report flow and the help screens | `backend/internal/core/moderation.go` | Verify each number before every release | S | yes |
 
 ### Across the app
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 073 | all | Limits that are literals instead of config: search (2 characters, 300 ms, recents, trending), first-message length 500, languages max 5, wish list 20 | `mobile/src/app/search.tsx:21`, `backend/internal/talk/register.go:29`, `backend/internal/account/me.go:24` | Move to `backend/internal/config`; read from bootstrap | M | review |
-| 074 | all | Limits and prices are compiled into the server, so a change needs a deploy | `backend/internal/config/config.go` | Remote config store | M | review |
+| 074 | all | Limits can now be changed without a build (`LIMITS_JSON`, or stored by an admin from the console), but only at a restart, and prices (coin packs, Plus plans, promotion) are still compiled in | `backend/internal/config/overrides.go`, `backend/internal/config/config.go` | Read limits through an atomic pointer for live reload; move prices to the same store | M | yes |
 
 ## Clubs (Release 2): fix before `FEATURE_CLUBS` is turned on
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 076 | K4 | A speaker muted by a moderator can unmute at once; `unmute` has no moderator-mute check | `backend/internal/community/rooms.go:672` | Record who muted; refuse self-unmute after a moderator mute | S | yes |
-| 077 | K4 | Mute, move to listeners and remove change the database only. The speaker's media token stays valid for an hour, so their audio continues | `backend/internal/community/rooms.go:746` | Revoke publish or eject through the LiveKit server client from 003 | M | yes |
-| 078 | K4 | No minimised room; leaving the screen leaves the room | `mobile/src/app/room/[id].tsx:146` | Room bar like the mini call bar | M | review |
-| 079 | K2 | The composer's gift button is off; a gift sent from a message menu is not tied to the club | `mobile/src/features/clubs/ClubChat.tsx:317` | Enable it with the club context | S | review |
-| 080 | K6 | Banning from the reports queue uses a fixed reason, and the banned member sees no reason or appeal route on the club page | `backend/internal/community/clubreports.go:166`, `mobile/src/app/club/[id]/index.tsx:168` | Ask for a reason; show it with the appeal link | S | review |
-| 081 | K1 | Ranking ignores the club's recent moderation record | `backend/internal/community/clubs.go:192` | Add it to the ordering | S | review |
-| 082 | K1 | A full club shows "Full" only after a join attempt fails | `mobile/src/features/clubs/data.ts:74` | Add `full` to the club brief | S | review |
-| 083 | K5 | An inactive leader is replaced automatically; the PRD says leadership is offered | `backend/internal/community/jobs.go:90` | Offer and accept step | M | yes |
-| 084 | K2–K6 | Club limits are literals, and the room title limit is 80 on the server and 60 in the app | `backend/internal/community/register.go:21`, `mobile/src/app/club/[id]/index.tsx:35` | Move to config; one value | S | review |
-| 085 | K2–K6 | Club notifications, errors and preset rules are English only | `backend/internal/community/rooms.go:463`, `clubs.go:253` | Add Hindi | M | review |
-| 086 | console | No club oversight in the moderator API | `backend/internal/safety/admin.go` | Add endpoints and console views | M | review |
-| 087 | tests | `npm run e2e` does not touch clubs, club chat or rooms | `tools/e2e.mjs` | Extend it | M | review |
 | 088 | K4 | A room with several speakers has never run on devices | — | Device test | S | review |
 
 ## Money (Release 3): fix before `FEATURE_MONEY` is turned on
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 089 | S3, H5 | The idempotency key is optional on gift and promote; without it the spend is not idempotent | `backend/internal/money/register.go:69`, `gifts.go:118` | Reject a spend that has no key | S | yes |
-| 090 | H5 | The app promises an automatic refund for an undelivered promotion; no code issues one | `backend/internal/core/coins.go:20` | Job that writes a `promo_refund` ledger entry | M | yes |
 | 091 | S1, S2 | No store billing: the app always sends platform `dev`, and the server rejects every iOS and Android receipt | `mobile/src/features/money/store.ts:67`, `backend/internal/money/store.go:36` | Billing SDK; App Store and Google Play verifiers | L | yes |
 | 092 | S1 | Restore purchases sends an empty receipt list, so it can never restore | `mobile/src/features/money/store.ts:89` | Send the store's receipts (after 091) | S | yes |
 | 093 | S1, S2 | Pending and cancelled states exist in the UI but are never returned | `mobile/src/features/money/store.ts:63` | Map the SDK results (after 091) | S | review |
-| 094 | S2 | Refunds are manual only; no store refund notifications | `backend/internal/money/coins.go:175` | Webhook that appends a reversing ledger entry | M | review |
+| 094 | S2 | The store refund webhook exists (`POST /store/notifications/{platform}`) and reverses a purchase once, but no verifier can read real App Store or Google Play notices yet | `backend/internal/money/store.go` (`RefundNotifier`) | Implement `ParseRefund` in the store verifier (with 091) and register the URL with both stores | S | yes |
 | 095 | S1 | Prices are rupees from server config, not store prices in local currency | `mobile/src/app/plus.tsx:49` | Show store prices (after 091) | S | review |
-| 096 | S1, S3 | Scam threshold, grace days and spending-limit choices are literals | `backend/internal/money/register.go:19`, `mobile/src/app/coins.tsx:22` | Move to config | S | yes |
-| 097 | tests | `npm run e2e` does not touch Plus, promote or refunds | `tools/e2e.mjs` | Extend it | M | review |
 
 ## Deferred by the owner (2026-12-26)
 
