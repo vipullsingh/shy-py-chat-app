@@ -283,7 +283,7 @@ func TestFeedPromotedAtMostOneInEight(t *testing.T) {
 		exec(t, `insert into topics(author_id, body, language, category, expires_at, promoted_until, promo_design)
 			values($1,$2,'hi',$3, now() + interval '1 day', now() + interval '1 hour', 'classic')`, author.ID, fmt.Sprintf("Promoted topic %d", i), cat)
 	}
-	every := coretest.App().Cfg.Limits.PromotedEvery
+	every := coretest.App().Limits().PromotedEvery
 	for _, tab := range []string{"foryou", "new"} {
 		var all []Topic
 		cursor := ""
@@ -1380,5 +1380,31 @@ func TestFollowUpRequestPushesAreGrouped(t *testing.T) {
 		if d["collapseKey"] != pushGroupRequests {
 			t.Fatalf("push without the group key: %v", d)
 		}
+	}
+}
+
+// "On hold" (C4): only the two people in an active call can say they took a
+// phone call; nothing is stored, the other side is told over the socket.
+func TestCallHold(t *testing.T) {
+	a, b, c := coretest.NewUser(t, "HoldA"), coretest.NewUser(t, "HoldB"), coretest.NewUser(t, "HoldOutsider")
+	join := startCall(t, a, b, false)
+	path := "/v1/calls/" + join.Call.ID + "/hold"
+	held := map[string]any{"held": true}
+	// Not connected yet.
+	if r := coretest.Do(t, "POST", path, a.Token, held); r.Status != 409 || r.ErrCode() != "call_not_active" {
+		t.Fatalf("hold before the call is active: %d %s", r.Status, r.Body)
+	}
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/calls/"+join.Call.ID+"/connected", a.Token, nil), 200)
+	coretest.Must(t, coretest.Do(t, "POST", "/v1/calls/"+join.Call.ID+"/connected", b.Token, nil), 200)
+	coretest.Must(t, coretest.Do(t, "POST", path, a.Token, held), 204)
+	coretest.Must(t, coretest.Do(t, "POST", path, a.Token, map[string]any{"held": false}), 204)
+	coretest.Must(t, coretest.Do(t, "POST", path, a.Token, map[string]any{}), 422)
+	// Someone who is not in the call cannot touch it.
+	if r := coretest.Do(t, "POST", path, c.Token, held); r.Status != 404 && r.Status != 403 {
+		t.Fatalf("outsider: %d %s", r.Status, r.Body)
+	}
+	endCall(t, a, join.Call.ID)
+	if r := coretest.Do(t, "POST", path, b.Token, held); r.Status != 409 {
+		t.Fatalf("hold after the call ended: %d %s", r.Status, r.Body)
 	}
 }

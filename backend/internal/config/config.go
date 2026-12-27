@@ -26,14 +26,16 @@ type Config struct {
 	// taken from X-Forwarded-For. Leave off when clients connect directly.
 	TrustProxy bool
 
-	Limits  Limits
-	Promote []PromoteOption
-	Plus    []PlusPlan
-	Coins   []CoinPack
-	// SpendLimits are the monthly spending limits offered on S2; a person may also type their own.
-	SpendLimits []int
-	Features    Features
-	Storage     Storage
+	// Limits and Prices are what the process starts with (compiled defaults, then
+	// LIMITS_JSON). Handlers never read them: they call core.App.Limits and
+	// core.App.Prices, which also hold what an admin stored and change without a restart.
+	Limits   Limits
+	Prices   Prices
+	Features Features
+	Storage  Storage
+	Push     Push
+	Mail     Mail
+	Links    Links
 
 	// limitsErr is why LIMITS_JSON was refused; Validate reports it in every environment.
 	limitsErr error
@@ -43,13 +45,49 @@ type Config struct {
 // node); "s3" sends them to an S3-compatible bucket whose files are public
 // through BaseURL (a CDN in front of the bucket).
 type Storage struct {
-	Kind      string // "" | "s3"
-	Endpoint  string // e.g. https://s3.ap-south-1.amazonaws.com
-	Region    string
-	Bucket    string
-	AccessKey string
-	SecretKey string
-	BaseURL   string // public URL prefix of the files, without a trailing slash
+	Kind     string // "" | "s3"
+	Endpoint string // e.g. https://s3.ap-south-1.amazonaws.com
+	Region   string
+	Bucket   string
+	// PrivateBucket holds "download my data" archives. It must not be public or
+	// behind the CDN: the API reads it and serves each archive itself, so a
+	// link stops working the moment the archive expires.
+	PrivateBucket string
+	AccessKey     string
+	SecretKey     string
+	BaseURL       string // public URL prefix of the files, without a trailing slash
+}
+
+// Push is how notifications reach phones. Each provider is on when its key
+// file is set; with neither, pushes are only logged (dev).
+type Push struct {
+	FCMCredentialsFile string // Android: the Firebase service-account JSON file
+	APNsKeyFile        string // iOS: the .p8 auth key
+	APNsKeyID          string
+	APNsTeamID         string
+	APNsTopic          string // the app's bundle id
+	APNsSandbox        bool   // development builds use Apple's sandbox server
+}
+
+// Mail is the SMTP server that sends sign-in codes by email. Host "" = no sender.
+type Mail struct {
+	Host string
+	Port string
+	User string
+	Pass string
+	From string // e.g. ShyPy <no-reply@shypy.in>
+}
+
+// Links is what lets a shared https://shypy.in link open the app (universal
+// links on iOS, app links on Android). Empty values leave the well-known files
+// without an app, so links open the web page instead.
+type Links struct {
+	BaseURL           string   // where shared links point, e.g. https://shypy.in (no trailing slash)
+	AppleAppID        string   // <TeamID>.<bundle id>
+	AndroidPackage    string   // in.shypy.app
+	AndroidCertSHA256 []string // SHA-256 fingerprints of the signing certificates
+	IOSStoreURL       string
+	AndroidStoreURL   string
 }
 
 // Limits are remote-config defaults (PRD: "every number in this document is a remote-config default").
@@ -165,21 +203,6 @@ type Limits struct {
 	RatePublicPerMin int `json:"ratePublicPerMin"`
 }
 
-type PromoteOption struct {
-	Hours int `json:"hours"`
-	Coins int `json:"coins"`
-}
-type PlusPlan struct {
-	ProductID string `json:"productId"`
-	Months    int    `json:"months"`
-	INR       int    `json:"inr"`
-}
-type CoinPack struct {
-	ProductID string `json:"productId"`
-	Coins     int    `json:"coins"`
-	INR       int    `json:"inr"`
-}
-
 // Features lets later releases stay hidden (PRD section 12). Everything is on by default.
 type Features struct {
 	Clubs  bool `json:"clubs"`
@@ -236,6 +259,9 @@ func envBool(key string, def bool) bool {
 	return def
 }
 
+// appID is the bundle id on iOS and the package name on Android.
+const appID = "in.shypy.app"
+
 // Development defaults. Validate refuses every one of them outside dev.
 const (
 	devJWTSecret  = "dev-secret-change-me"
@@ -258,14 +284,7 @@ func Load() Config {
 		CORSOrigins: strings.Split(env("CORS_ORIGINS", "*"), ","),
 		TrustProxy:  envBool("TRUST_PROXY", false),
 		Limits:      DefaultLimits(),
-		Promote:     []PromoteOption{{1, 50}, {3, 120}, {12, 300}},
-		Plus: []PlusPlan{
-			{"plus_1m", 1, 149}, {"plus_3m", 3, 349}, {"plus_12m", 12, 999},
-		},
-		SpendLimits: []int{100, 300, 500, 1000},
-		Coins: []CoinPack{
-			{"coins_100", 100, 89}, {"coins_300", 300, 229}, {"coins_1000", 1000, 649},
-		},
+		Prices:      DefaultPrices(),
 	}
 	// Later releases (PRD §12) are built but stay hidden until they ship: outside
 	// dev each one is off unless its flag is set. Dev shows everything.
@@ -279,8 +298,25 @@ func Load() Config {
 	}
 	c.PublicURL = env("PUBLIC_URL", "http://localhost:"+c.Port)
 	c.Storage = Storage{
-		Kind: os.Getenv("STORAGE"), Endpoint: os.Getenv("S3_ENDPOINT"), Region: os.Getenv("S3_REGION"), Bucket: os.Getenv("S3_BUCKET"),
+		Kind: os.Getenv("STORAGE"), Endpoint: os.Getenv("S3_ENDPOINT"), Region: os.Getenv("S3_REGION"), Bucket: os.Getenv("S3_BUCKET"), PrivateBucket: os.Getenv("S3_PRIVATE_BUCKET"),
 		AccessKey: os.Getenv("S3_ACCESS_KEY"), SecretKey: os.Getenv("S3_SECRET_KEY"), BaseURL: os.Getenv("MEDIA_BASE_URL"),
+	}
+	c.Push = Push{
+		FCMCredentialsFile: os.Getenv("FCM_CREDENTIALS_FILE"),
+		APNsKeyFile:        os.Getenv("APNS_KEY_FILE"), APNsKeyID: os.Getenv("APNS_KEY_ID"), APNsTeamID: os.Getenv("APNS_TEAM_ID"),
+		APNsTopic: env("APNS_TOPIC", appID), APNsSandbox: envBool("APNS_SANDBOX", false),
+	}
+	c.Mail = Mail{Host: os.Getenv("SMTP_HOST"), Port: env("SMTP_PORT", "587"), User: os.Getenv("SMTP_USER"), Pass: os.Getenv("SMTP_PASS"), From: os.Getenv("EMAIL_FROM")}
+	c.Links = Links{
+		BaseURL:    strings.TrimRight(env("SHARE_BASE_URL", "https://shypy.in"), "/"),
+		AppleAppID: os.Getenv("APPLE_APP_ID"), AndroidPackage: env("ANDROID_PACKAGE", appID),
+		IOSStoreURL:     env("IOS_STORE_URL", "https://apps.apple.com/app/shypy"),
+		AndroidStoreURL: env("ANDROID_STORE_URL", "https://play.google.com/store/apps/details?id="+appID),
+	}
+	for _, f := range strings.Split(os.Getenv("ANDROID_CERT_SHA256"), ",") {
+		if f = strings.TrimSpace(f); f != "" {
+			c.Links.AndroidCertSHA256 = append(c.Links.AndroidCertSHA256, f)
+		}
 	}
 	c.limitsErr = c.Limits.applyLimitsJSON(os.Getenv("LIMITS_JSON"))
 	if c.Env == "dev" {
@@ -304,8 +340,17 @@ func (c Config) Validate() error {
 		if st.Endpoint == "" || st.Region == "" || st.Bucket == "" || st.AccessKey == "" || st.SecretKey == "" || st.BaseURL == "" {
 			return errors.New("STORAGE=s3 needs S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY and MEDIA_BASE_URL")
 		}
+		if st.PrivateBucket == "" || st.PrivateBucket == st.Bucket {
+			return errors.New("STORAGE=s3 needs S3_PRIVATE_BUCKET, a second bucket that is not public, for data-export archives")
+		}
 	default:
 		return fmt.Errorf("STORAGE must be empty (local disk) or s3, not %q", st.Kind)
+	}
+	if p := c.Push; p.APNsKeyFile != "" && (p.APNsKeyID == "" || p.APNsTeamID == "") {
+		return errors.New("APNS_KEY_FILE needs APNS_KEY_ID and APNS_TEAM_ID")
+	}
+	if m := c.Mail; m.Host != "" && m.From == "" {
+		return errors.New("SMTP_HOST needs EMAIL_FROM")
 	}
 	if c.Dev() {
 		return nil

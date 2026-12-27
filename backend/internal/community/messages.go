@@ -234,7 +234,7 @@ func (s *svc) sendMessage(w http.ResponseWriter, r *http.Request) error {
 	if len(in.ClientID) > 64 {
 		return httpx.Validation("clientId", "Too long.")
 	}
-	l := s.app.Cfg.Limits
+	l := s.app.Limits()
 	if err := s.app.Require(ctx, s.app.DB, uid, "messages"); err != nil {
 		return err
 	}
@@ -389,7 +389,7 @@ func (s *svc) messageRow(ctx context.Context, id, userID string) (messageRow, er
 			coalesce(m.sender_id = $2, false), m.created_at < now() - make_interval(secs => $3)
 		from messages m join conversations c on c.id = m.conversation_id
 		where m.id = $1 and (c.user_a = $2 or c.user_b = $2) and not ($2::uuid = any(m.deleted_for))`,
-		id, userID, float64(s.app.Cfg.Limits.DeleteForAllSec)).Scan(&m.ConvID, &m.Peer, &m.Status, &m.ConvStatus, &m.Mine, &m.TooLate)
+		id, userID, float64(s.app.Limits().DeleteForAllSec)).Scan(&m.ConvID, &m.Peer, &m.Status, &m.ConvStatus, &m.Mine, &m.TooLate)
 	if core.IsNoRows(err) {
 		return m, httpx.ErrNotFound
 	}

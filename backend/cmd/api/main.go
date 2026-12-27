@@ -21,6 +21,7 @@ import (
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/db"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/httpx"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/money"
+	"github.com/vipullsingh/shy-py-chat-app/backend/internal/push"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/safety"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/talk"
 )
@@ -65,13 +66,26 @@ func run() error {
 	}
 	defer pool.Close()
 
-	// Limits an admin changed from the console apply from this start on.
-	if err := core.ApplyStoredLimits(ctx, pool, &cfg); err != nil {
+	app := core.New(cfg, pool)
+	// Limits and prices an admin changed from the console: read now, and again
+	// every minute so a change made on another node arrives here too.
+	if err := app.ReloadConfig(ctx); err != nil {
 		return err
 	}
-	app := core.New(cfg, pool)
+	app.Every(ctx, "config-reload", time.Minute, app.ReloadConfig)
 	if err := app.LoadWordlist(ctx); err != nil {
 		return err
+	}
+	// Push notifications: FCM and APNs when their keys are configured, else the default that only logs.
+	sender, err := push.New(cfg.Push, pool)
+	if err != nil {
+		return err
+	}
+	if sender != nil {
+		app.Push = sender.Push
+		slog.Info("push notifications on", "platforms", sender.Platforms())
+	} else {
+		slog.Warn("push notifications are not configured: set FCM_CREDENTIALS_FILE and APNS_KEY_FILE")
 	}
 	// Health is registered on the mux directly so a load balancer's checks are
 	// never rate limited. It fails when the database cannot be reached.

@@ -27,7 +27,7 @@ HTTP + WebSocket API over PostgreSQL. The contract is `../docs/api.md`; product 
 - Handlers are `func(w, r) error`; return `*httpx.Error` for expected failures, any other error becomes a logged 500.
 - JSON is camelCase and matches `docs/api.md` exactly. Lists are never `null` (`httpx.NewList`). Times are UTC.
 - Validate every path/body ID with `core.PathID` / `core.IsUUID` before SQL.
-- The server enforces limits, blocks, privacy and roles. Every number comes from `app.Cfg.Limits` — no magic numbers.
+- The server enforces limits, blocks, privacy and roles. Every number comes from `app.Limits()` (prices from `app.Prices()`) — no magic numbers. Never read `app.Cfg.Limits` or `app.Cfg.Prices` in a handler: those are only the start-up values, without what an admin stored.
 - Blocked users never see, find, message or call each other: filter lists with `core.NotBlockedSQL`, check actions with `app.Blocked`.
 - State changes that must not race (accepting a request, coins, joining a room seat) run in one transaction with
   row locks (`select … for update`) or a guarded `update … where status='waiting'` checked via `RowsAffected`.

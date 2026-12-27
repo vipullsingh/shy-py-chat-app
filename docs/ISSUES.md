@@ -15,14 +15,16 @@ Overall status is in [STATUS.md](STATUS.md); the sprint order is in [SPRINTS.md]
 | --- | --- | --- |
 | P0 | Breaks a product rule (privacy, safety, 18+) or security. Fix before any outside user | 0 |
 | P1 | Release 1 (Talk) cannot go to a closed beta without it | 17 |
-| P2 | Works, but wrong or incomplete. Fix before public launch | 6 |
+| P2 | Works, but wrong or incomplete. Fix before public launch | 5 |
 | Clubs | Only matters when `FEATURE_CLUBS` is turned on (Release 2) | 1 |
 | Money | Only matters when `FEATURE_MONEY` is turned on (Release 3) | 5 |
 | Deferred | Parked by the owner on 2026-12-26: video calls and SMS verification | 8 |
 
 **Written but not proven against the real service** (each is noted in its row): LiveKit publish control, room
-close and the webhook (012, 015), the S3 store (031), device and push-token registration (020), the store refund
-webhook (094), and the minimised room bar on a device (088). The Hindi strings and the Hindi word lists were not
+close and the webhook (012, 015), the Android call service and "on hold" (013, 014), Google and Apple sign-in and
+email codes (018), device and push-token registration and the FCM and APNs senders (020, 021), the S3 store and
+the private export bucket (031), shared links (040), the store refund webhook (094), and the minimised room bar on
+a device (088). The Hindi strings and the Hindi word lists were not
 reviewed by a native speaker, and the one-year retention rule needs the lawyer's confirmation the PRD asks for.
 
 **Checked:** `yes` = I read the code and confirmed it. `review` = found by a spec review of the code and not
@@ -42,25 +44,28 @@ date encryption, was settled by the owner the same day: encrypt at the host, not
 Six were fixed on 2026-12-26: Wake me up ringing the author, Carousel presence, the unconfigured code sender
 reporting failure, later releases off outside dev (Clubs enforced on the server), CI, and request limits with a
 database health check. A second batch the same day added the data export archive, the grievance ticket queue and
-reply, analytics and the moderator web console (`console/`). What is left needs an outside account, a real device or hosting.
+reply, analytics and the moderator web console (`console/`). On 2026-12-27 the code half of several rows was
+written (build profiles, the Android call service, "on hold", sign-in SDKs, email codes, push senders, the private
+export bucket); each row says what was built and what is still unproven. What is left needs an outside account, a
+real device or hosting.
 
 ### Devices and voice
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 011 | all | The app has never run on a phone or emulator. There is no `eas.json` | `mobile/` | Add `eas.json`; make Android and iOS development builds; walk every Release 1 screen | M | yes |
-| 012 | C3, C4 | No call has been placed through a LiveKit server | `mobile/src/voice/livekit.ts` | Run a LiveKit server; place a two-phone call; fix what breaks. Also confirm the server's room close on call end (`core.App.CloseRoom`), which has only run against a test stand-in | M | review |
-| 013 | C4 | Android has no foreground service, so audio is likely to stop when the screen locks or the app is in the background | `mobile/app.json` | Add the foreground service and notification; test locked on both platforms | M | review |
-| 014 | C4 | No handling for a phone call arriving during a ShyPy call ("on hold" state) | `mobile/src/features/calls/callManager.ts` | Listen for audio interruptions; show "on hold"; resume after | M | review |
-| 015 | C4 | The server now keeps a call alive while LiveKit reports the person connected (`POST /v1/livekit/webhook`), but no LiveKit server is configured to send webhooks, and the receiver was written from LiveKit's published format, not run against a real server | `backend/internal/core/mediahook.go`, `backend/internal/talk/jobs.go` | Set the webhook URL and API key in the LiveKit server config; drop the app connection mid-call on a device and check the call survives | S | yes |
+| 011 | all | `mobile/eas.json` now has development, preview and production profiles, and `expo-dev-client` is installed. A local Android debug build (`expo prebuild` + Gradle) was made on 2026-12-27: every module, including the new ones, compiled and the manifest merged, but the app's C++ step failed on Windows' 260-character path limit (a generated path under react-native-gesture-handler), so no APK was produced on this machine. Turning on Windows long paths, or building on EAS (Linux), avoids it. No build has been installed on a phone, and no iOS build exists | `mobile/eas.json`, `mobile/app.config.js` | Make the EAS development builds (needs the developer accounts); install on test phones; walk every Release 1 screen | M | yes |
+| 012 | C3, C4 | The server side was run against a real LiveKit server (1.14.1, on this machine, 2026-12-27): our tokens are accepted, turning a person's microphone off and on, removing a person, closing the room, and the signed webhooks all work (`TestAgainstLiveKitServer`, skipped unless `LIVEKIT_LIVE_URL` is set). The app has still not carried audio between two phones through LiveKit | `mobile/src/voice/livekit.ts`, `backend/internal/core/livekit_live_test.go` | Install a development build on two phones (011); place a call through a LiveKit server; fix what breaks | M | review |
+| 013 | C4 | A foreground service (type microphone, with an ongoing notification) now starts when a call or live room connects and stops when it ends. It is written and compiled, not run on a device with the screen locked. A room listener who never granted the microphone gets no service, so their audio may stop in the background | `mobile/modules/call-service/`, `mobile/src/voice/callService.native.ts` | Test locked and in the background on both platforms; decide what a listener without microphone permission needs | S | yes |
+| 014 | C4 | When the person takes an ordinary phone call the ShyPy call shows "On hold", the microphone is turned off, the other person sees "on hold" (`POST /calls/{id}/hold`, `call.hold`), and it comes back as it was when the phone call ends. The server part is tested. Android reads the system audio mode (no extra permission) and compiled, but has not run on a device. The iOS part (CXCallObserver) is written but has never been compiled | `mobile/modules/call-service/`, `mobile/src/features/calls/callManager.ts` | Test on an Android phone; build and test on an iPhone | M | yes |
+| 015 | C4 | The server keeps a call alive while LiveKit reports the person connected (`POST /v1/livekit/webhook`). The receiver was run against a real LiveKit server on 2026-12-27 and accepted its signed webhooks. Not done: dropping the app's connection mid-call on a phone | `backend/internal/core/mediahook.go`, `backend/internal/talk/jobs.go`, `backend/internal/core/livekit_live_test.go` | On the hosted LiveKit server set the webhook URL and API key; drop the app connection mid-call on a device and check the call survives | S | yes |
 
 ### Sign-in and notifications
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 018 | O2 | With SMS deferred there is no working sign-in outside dev. Google and Apple buttons throw `oauth_unavailable` in a release build | `mobile/src/features/onboarding/oauth.ts:30` | Wire the Google and Apple SDKs; set `GOOGLE_CLIENT_IDS` and `APPLE_CLIENT_IDS`; hide phone sign-in while SMS is deferred. Email codes also need a sender: without one the server now answers `send_failed`. Deleting an account now needs a fresh sign-in, so Google and Apple accounts cannot delete until this is done | M | review |
-| 020 | P8 | The app now registers the device and its native push token (APNs or FCM), but no push provider is wired, so nothing is delivered yet; registration is untested on a real phone | `mobile/src/lib/device.ts`, `backend/internal/core/app.go:40` | Wire APNs/FCM behind `App.Push` (issue 021), then check a push arrives on both platforms | S | yes |
-| 021 | all | No push provider: `core.App.Push` only logs | `backend/internal/core/app.go:39` | FCM and APNs sender | M | review |
+| 018 | O2 | The code is in place: the app signs in with the Google and Apple SDKs when their client ids are set, the server sends email codes through SMTP when `SMTP_HOST` is set, and `GET /meta` tells the Welcome screen which methods work, so phone sign-in is hidden while SMS is deferred. None of it has run against the real providers: no OAuth client ids and no SMTP account exist yet | `mobile/src/features/onboarding/oauthNative.native.ts`, `backend/internal/account/mail.go`, `backend/internal/account/auth.go` (`signInMethods`) | Create the OAuth clients; set `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS`, the `EXPO_PUBLIC_GOOGLE_*` build variables and the SMTP variables; sign in on a phone with each method | S | yes |
+| 020 | P8 | The app registers the device and its native push token, and the server now has FCM and APNs senders (issue 021), but no keys are set, so nothing is delivered yet; registration is untested on a real phone | `mobile/src/lib/device.ts`, `backend/internal/push` | Set the keys (021), then check a push arrives on both platforms | S | yes |
+| 021 | all | FCM (HTTP v1) and APNs senders are built behind `core.App.Push`; a token the provider reports as gone is forgotten. Tested against stand-in servers only: there is no Firebase project or APNs key. Android also needs `google-services.json` in the app build (`GOOGLE_SERVICES_JSON`) | `backend/internal/push/push.go`, `mobile/app.config.js` | Create the Firebase project and the APNs key; set `FCM_CREDENTIALS_FILE`, `APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID`; send one push to each platform | S | yes |
 | 022 | C3 | Incoming calls ring only inside the open app. No CallKit or Android telecom screen for calls between Faves | `mobile/src/features/calls/IncomingCallOverlay.tsx:2` | Add the native call screen and VoIP push | L | review |
 | 023 | O1, O2, O5 | Terms, Privacy, guidelines and store links are placeholders | `mobile/src/features/onboarding/links.ts` | Publish the pages; set the real URLs | S | review |
 
@@ -77,9 +82,9 @@ reply, analytics and the moderator web console (`console/`). What is left needs 
 
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
-| 030 | all | `backend/Dockerfile` exists but the image has not been built or run (the Linux build of the binary was checked); nothing is deployed | `backend/` | Build and run the image; deploy API, PostgreSQL and LiveKit in an Indian region. The database and its backups must be encrypted at rest: this is how birth dates and other personal data are encrypted (owner decision, 2026-12-26) | M | review |
-| 031 | all | Uploads still go to local disk by default. An S3-compatible store is built (`STORAGE=s3`) but has never been run against a real bucket, and data exports are still on disk | `backend/internal/account/storage.go`, `backend/internal/account/export.go` | Create the bucket and CDN, set the `S3_*` and `MEDIA_BASE_URL` variables, upload and delete once for real; move exports to the same store | S | yes |
-| 034 | all | No crash reporting. Analytics is done: the server records the PRD events for people who gave the analytics consent. `welcome_view` is not recorded (nobody is signed in), and the consent is off by default, so volumes will be low until people opt in | `mobile/src` | Crash reporter (needs a provider); decide how the consent is offered | M | yes |
+| 030 | all | `backend/Dockerfile` exists but the image has not been built or run (the Linux build of the binary was checked). It could not be built on the development machine: Docker Desktop does not start there because the Windows "Virtual Machine Platform" feature is off. Nothing is deployed | `backend/` | Build and run the image; deploy API, PostgreSQL and LiveKit in an Indian region. The database and its backups must be encrypted at rest: this is how birth dates and other personal data are encrypted (owner decision, 2026-12-26) | M | review |
+| 031 | all | Uploads still go to local disk by default. The S3-compatible store is built (`STORAGE=s3`), and data exports now go to a second, private bucket (`S3_PRIVATE_BUCKET`) that the API reads and serves itself. Neither has run against a real bucket | `backend/internal/account/storage.go`, `backend/internal/account/export.go` | Create the two buckets and the CDN, set the `S3_*` and `MEDIA_BASE_URL` variables, upload, export and delete once for real | S | yes |
+| 034 | all | Crash reporting is our own: a released app sends an error nobody caught to `POST /crashes`, the server keeps one row per kind of crash with a count and no user id, and the console lists them (App crashes). Server tested; the app part has not run in a released build. It catches JavaScript errors only: a crash inside native code (the app closing with no JavaScript error) is not caught. Analytics is done: the server records the PRD events for people who gave the analytics consent. `welcome_view` is not recorded (nobody is signed in), and the consent is off by default, so volumes will be low until people opt in | `mobile/src/lib/crash.ts`, `backend/internal/safety/crashes.go`, `console/src/views/Crashes.tsx` | Force an error in a release build and see it in the console; add a native crash reporter (needs a provider) if native crashes matter; decide how the consent is offered | M | yes |
 
 ## P2: fix before public launch
 
@@ -93,6 +98,9 @@ Six more followed the same day: topics held for review with a release path (037)
 overdue counts and an hourly alert for appeals, reports and grievances (065), separate moderator and admin
 permissions (066), the breach and incident plan in `docs/INCIDENT_PLAN.md` (072) and one slow-loading hook (075).
 
+On 2026-12-27 limits and price lists became changeable without a restart (074): an admin's change from the console
+is in force at once, and coin packs, Plus plans, promotion prices and spending limits are stored the same way.
+
 Seven more followed: interest, group, state and category names in Hindi (044), game cards in Hindi (049), swipe
 actions on call history and the chat list (051, 055), the removed-chats list with "Put back" (060), reporting a
 profile photo or a gift note (064) and search, first-message, language and wish-list limits in config (073). The
@@ -103,7 +111,7 @@ Hindi wording is mine and needs a Hindi speaker's review; none of the app change
 | # | Screen | Issue | Where | Fix | Size | Checked |
 | --- | --- | --- | --- | --- | --- | --- |
 | 039 | H7 | The PRD asks for a "widen filters" option in the "nobody left" state, but the Carousel has no filters (the H2 filters apply to the feed only) | `mobile/src/app/(tabs)/carousel.tsx:309`, `docs/screens/H7.md` | Owner decision: give the Carousel filters, or drop the option from the PRD | S | yes |
-| 040 | H1, H4, P1, P2 | Share sends an app-scheme link or `shypy.in/u/<id>` with nothing behind it | `mobile/src/features/home/helpers.ts:55`, `mobile/src/features/profile/ProfileParts.tsx:289` | Universal and app links on the domain | M | review |
+| 040 | H1, H4, P1, P2 | Share now sends `https://shypy.in/t/<id>` and `/u/<id>`. The API serves the two well-known files that let a phone open the link in the app, and a page that offers the app otherwise (it never shows the topic or profile); the app turns the link into its route. Not working yet: the domain does not point at the API, and the signing fingerprints and Apple team id are not set | `backend/internal/account/links.go`, `mobile/src/lib/share.ts`, `mobile/src/app/+native-intent.tsx` | Send `/t/`, `/u/` and `/.well-known/` on shypy.in to the API; set `APPLE_APP_ID` and `ANDROID_CERT_SHA256`; open a shared link on both platforms | S | yes |
 
 ### Calls
 
@@ -117,12 +125,6 @@ Hindi wording is mine and needs a Hindi speaker's review; none of the app change
 | --- | --- | --- | --- | --- | --- | --- |
 | 067 | safety | Ban-evasion check matches on push token and model, which the app never sends (works after 020) | `backend/internal/safety/restrictions.go:151` | Verify after 020 | S | review |
 | 071 | India | The helpline numbers are unverified. There is now one list, used by both the report flow and the help screens | `backend/internal/core/moderation.go` | Verify each number before every release | S | yes |
-
-### Across the app
-
-| # | Screen | Issue | Where | Fix | Size | Checked |
-| --- | --- | --- | --- | --- | --- | --- |
-| 074 | all | Limits can now be changed without a build (`LIMITS_JSON`, or stored by an admin from the console), but only at a restart, and prices (coin packs, Plus plans, promotion) are still compiled in | `backend/internal/config/overrides.go`, `backend/internal/config/config.go` | Read limits through an atomic pointer for live reload; move prices to the same store | M | yes |
 
 ## Clubs (Release 2): fix before `FEATURE_CLUBS` is turned on
 

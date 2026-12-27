@@ -156,13 +156,14 @@ func (s *service) topicQuota(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	left, err := s.app.Remaining(ctx, s.app.DB, me, usageTopics, s.app.Cfg.Limits.FreeTopicsPerDay)
+	left, err := s.app.Remaining(ctx, s.app.DB, me, usageTopics, s.app.Limits().FreeTopicsPerDay)
 	if err != nil {
 		return err
 	}
 	var limit *int
 	if left != nil {
-		limit = &s.app.Cfg.Limits.FreeTopicsPerDay
+		n := s.app.Limits().FreeTopicsPerDay
+		limit = &n
 	}
 	return httpx.OK(w, map[string]any{"used": used, "limit": limit, "remaining": left, "resetsAt": s.app.DayReset().UTC()})
 }
@@ -181,7 +182,7 @@ func (s *service) createTopic(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	in.Text = strings.TrimSpace(in.Text)
 	if !languageCodes[in.Language] {
 		return httpx.Validation("language", "Choose a language.")
@@ -508,7 +509,7 @@ func (s *service) promoteTopic(w http.ResponseWriter, r *http.Request) error {
 		return httpx.ErrNotFound
 	}
 	cost := -1
-	for _, o := range s.app.Cfg.Promote {
+	for _, o := range s.app.Prices().Promote {
 		if o.Hours == in.Hours {
 			cost = o.Coins
 		}

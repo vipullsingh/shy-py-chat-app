@@ -1,6 +1,8 @@
 package account
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -8,9 +10,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/config"
+	"github.com/vipullsingh/shy-py-chat-app/backend/internal/coretest"
 )
 
 func TestDiskStoragePutAndDelete(t *testing.T) {
@@ -75,5 +80,88 @@ func TestS3StorageRequests(t *testing.T) {
 	s.cfg.Endpoint = bad.URL
 	if _, err := s.Put(context.Background(), "0123456789abcdef0123456789abcdef.jpg", []byte("x"), "image/jpeg"); err == nil {
 		t.Fatal("a refused upload was reported as stored")
+	}
+}
+
+// With object storage on, a data export lives in the private bucket, never the
+// public one, and is served by the API: the link works while the archive is
+// live and the file is deleted when it expires (issue 031).
+func TestExportArchiveInPrivateBucket(t *testing.T) {
+	var mu sync.Mutex
+	bucket := map[string][]byte{}
+	cached := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.Method {
+		case http.MethodPut:
+			b, _ := io.ReadAll(r.Body)
+			bucket[r.URL.Path] = b
+			cached = cached || r.Header.Get("Cache-Control") != ""
+		case http.MethodGet:
+			b, ok := bucket[r.URL.Path]
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			_, _ = w.Write(b)
+		case http.MethodDelete:
+			delete(bucket, r.URL.Path)
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer srv.Close()
+	stored := func() (paths []string) {
+		mu.Lock()
+		defer mu.Unlock()
+		for p := range bucket {
+			paths = append(paths, p)
+		}
+		return paths
+	}
+
+	sv := Export.(archiveExporter).s
+	sv.archives = newPrivateS3(config.Storage{Kind: "s3", Endpoint: srv.URL, Region: "ap-south-1", Bucket: "shypy-media", PrivateBucket: "shypy-private", AccessKey: "AKID", SecretKey: "secret", BaseURL: "https://media.example.com"})
+	defer func() { sv.archives = nil }()
+
+	a := coretest.App()
+	s, _ := onboard(t, "Archived")
+	ok(t, "POST", "/account/export", s.Access, nil)
+	a.Wait()
+	ready := ok(t, "POST", "/account/export", s.Access, nil)
+	if ready["status"] != "ready" {
+		t.Fatalf("export = %v", ready)
+	}
+	paths := stored()
+	if len(paths) != 1 || !regexp.MustCompile(`^/shypy-private/[0-9a-f]{48}\.zip$`).MatchString(paths[0]) {
+		t.Fatalf("stored = %v, want one archive in the private bucket", paths)
+	}
+	if cached {
+		t.Fatal("a private archive must not be marked cacheable")
+	}
+	if _, err := os.Stat(sv.exportDir); err == nil {
+		if files, _ := os.ReadDir(sv.exportDir); len(files) > 0 {
+			for _, f := range files {
+				if strings.Contains(paths[0], strings.TrimSuffix(f.Name(), ".zip")) {
+					t.Fatal("the archive was also written to local disk")
+				}
+			}
+		}
+	}
+
+	path := strings.TrimPrefix(ready["downloadUrl"].(string), a.Cfg.PublicURL+"/v1")
+	res := coretest.Must(t, do(t, "GET", path, "", nil), 200)
+	if _, err := zip.NewReader(bytes.NewReader(res.Body), int64(len(res.Body))); err != nil {
+		t.Fatalf("the download is not the archive: %v", err)
+	}
+
+	// Expired: the link stops at once and the sweep deletes the file.
+	exec(t, `update exports set expires_at = now() - interval '1 minute' where user_id=$1`, s.ID)
+	wantErr(t, do(t, "GET", path, "", nil), 404, "not_found")
+	if err := sv.expireExports(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if left := stored(); len(left) != 0 {
+		t.Fatalf("archive left in the bucket after it expired: %v", left)
 	}
 }

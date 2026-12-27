@@ -106,6 +106,7 @@ func register(ctx context.Context, a *core.App) *service {
 	a.Route("POST /v1/calls/{id}/connected", s.callConnected)
 	a.Route("POST /v1/calls/{id}/end", s.endCallHandler)
 	a.Route("POST /v1/calls/{id}/video", s.callVideo)
+	a.Route("POST /v1/calls/{id}/hold", s.callHold)
 	a.Route("POST /v1/calls/{id}/game", s.callGame)
 	a.Route("POST /v1/calls/{id}/chat", s.callChat)
 	a.Route("POST /v1/calls/{id}/rate", s.rateCall)

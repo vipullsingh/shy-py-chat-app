@@ -25,6 +25,10 @@ export type CallUIState = {
   /** Epoch ms when a reconnect gives up. */
   reconnectUntil: number | null;
   weak: 'me' | 'peer' | null;
+  /** This person took an ordinary phone call: the microphone is off until it ends. */
+  held: boolean;
+  /** The other person took an ordinary phone call. */
+  peerHeld: boolean;
   peerSpeaking: boolean;
   video: VideoState;
   cameraOn: boolean;
@@ -37,7 +41,7 @@ export type CallUIState = {
   screenMounted: boolean;
 };
 
-type Live = Pick<CallUIState, 'ringingOut' | 'peerLeft' | 'reconnecting' | 'reconnectUntil' | 'weak' | 'peerSpeaking' | 'video' | 'cameraOn' | 'game' | 'chat' | 'unread' | 'chatOpen'>;
+type Live = Pick<CallUIState, 'ringingOut' | 'peerLeft' | 'reconnecting' | 'reconnectUntil' | 'weak' | 'held' | 'peerHeld' | 'peerSpeaking' | 'video' | 'cameraOn' | 'game' | 'chat' | 'unread' | 'chatOpen'>;
 
 export const LIVE_RESET: Live = {
   ringingOut: false,
@@ -45,6 +49,8 @@ export const LIVE_RESET: Live = {
   reconnecting: false,
   reconnectUntil: null,
   weak: null,
+  held: false,
+  peerHeld: false,
   peerSpeaking: false,
   video: 'off',
   cameraOn: false,

@@ -3,7 +3,7 @@
 // on screen for the whole signed-in session.
 import { useEffect } from 'react';
 
-import { callKeys, callsApi, type Call, type CallChatEvent, type CallGameEvent, type CallGiftEvent, type CallRingingEvent, type CallVideoEvent, type TalkRequest } from '@/api/calls';
+import { callKeys, callsApi, type Call, type CallChatEvent, type CallGameEvent, type CallGiftEvent, type CallHoldEvent, type CallRingingEvent, type CallVideoEvent, type TalkRequest } from '@/api/calls';
 import i18n from '@/i18n';
 import { socket } from '@/realtime/socket';
 import { useCall } from '@/state/call';
@@ -11,7 +11,7 @@ import { queryClient } from '@/state/query';
 import { useRequests } from '@/state/requests';
 import { toast, useUI } from '@/state/ui';
 
-import { goConnect, onCallUpdated, onChatEvent, onGameEvent, onGiftEvent, onRinging, onVideoEvent, resetCalls, syncCurrent } from './callManager';
+import { goConnect, onCallUpdated, onChatEvent, onGameEvent, onGiftEvent, onHoldEvent, onRinging, onVideoEvent, resetCalls, syncCurrent } from './callManager';
 import { useCallUI } from './store';
 import { haptic, myId, toStoreRequest } from './util';
 
@@ -93,6 +93,7 @@ export function useCallRealtime(): void {
       socket.on<CallRingingEvent>('call.ringing', (e) => e?.call && onRinging(e.call)),
       socket.on<Call>('call.updated', (call) => call?.id && onCallUpdated(call)),
       socket.on<CallVideoEvent>('call.video', onVideoEvent),
+      socket.on<CallHoldEvent>('call.hold', onHoldEvent),
       socket.on<CallGameEvent>('call.game', onGameEvent),
       socket.on<CallChatEvent>('call.chat', onChatEvent),
       socket.on<CallGiftEvent>('call.gift', onGiftEvent),

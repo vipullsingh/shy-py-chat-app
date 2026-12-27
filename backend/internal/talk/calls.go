@@ -508,7 +508,7 @@ func (s *service) callVideo(w http.ResponseWriter, r *http.Request) error {
 	switch in.Action {
 	case "request":
 		// Video needs two minutes of voice first, unless the two already chat with each other.
-		if c.ConnectedAt == nil || s.app.Now().Sub(*c.ConnectedAt) < secs(s.app.Cfg.Limits.VideoMinVoiceSec) {
+		if c.ConnectedAt == nil || s.app.Now().Sub(*c.ConnectedAt) < secs(s.app.Limits().VideoMinVoiceSec) {
 			contacts, err := s.areContacts(ctx, c.A, c.B)
 			if err != nil {
 				return err
@@ -554,6 +554,31 @@ func (s *service) callVideo(w http.ResponseWriter, r *http.Request) error {
 	return httpx.NoContent(w)
 }
 
+// callHold tells the other person that this one took an ordinary phone call
+// and the ShyPy call is waiting, or that they are back (C4 "on hold"). Nothing
+// is stored: the state lives for the length of the phone call.
+func (s *service) callHold(w http.ResponseWriter, r *http.Request) error {
+	ctx, me := r.Context(), uid(r)
+	var in struct {
+		Held *bool `json:"held"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if in.Held == nil {
+		return httpx.Validation("held", "Send true or false.")
+	}
+	c, err := s.participantCall(ctx, s.app.DB, r)
+	if err != nil {
+		return err
+	}
+	if c.Status != "active" {
+		return httpx.Conflict("call_not_active", "The call isn't connected.")
+	}
+	s.app.Hub.SendMany([]string{c.A, c.B}, "call.hold", map[string]any{"callId": c.ID, "fromUserId": me, "held": *in.Held})
+	return httpx.NoContent(w)
+}
+
 // callChat relays in-call text. It is held in memory for the length of the
 // call and disappears with it, unless the two are chat contacts by then (PRD C4).
 func (s *service) callChat(w http.ResponseWriter, r *http.Request) error {
@@ -565,7 +590,7 @@ func (s *service) callChat(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	in.Text = strings.TrimSpace(in.Text)
-	if err := core.CheckText(in.Text, core.TextRule{Field: "text", Min: 1, Max: s.app.Cfg.Limits.MessageMax}); err != nil {
+	if err := core.CheckText(in.Text, core.TextRule{Field: "text", Min: 1, Max: s.app.Limits().MessageMax}); err != nil {
 		return err
 	}
 	c, err := s.participantCall(ctx, s.app.DB, r)
@@ -612,7 +637,7 @@ func (s *service) rateCall(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	// Only finished calls that lasted over a minute can be rated.
 	if c.Status != "ended" || c.ConnectedAt == nil || c.EndedAt == nil || c.EndedAt.Sub(*c.ConnectedAt) < secs(lim.RateMinCallSec) {
 		return httpx.Conflict("call_too_short", "Only calls over a minute can be rated.")
@@ -674,7 +699,7 @@ func (s *service) callHistory(w http.ResponseWriter, r *http.Request) error {
 	ctx, me := r.Context(), uid(r)
 	rows, err := queryCalls(ctx, s.app.DB, `where (c.user_a = $1 or c.user_b = $1)
 		and not exists(select 1 from call_hidden h where h.call_id = c.id and h.user_id = $1)
-		order by c.created_at desc, c.id limit $2`, me, s.app.Cfg.Limits.CallHistoryMax)
+		order by c.created_at desc, c.id limit $2`, me, s.app.Limits().CallHistoryMax)
 	if err != nil {
 		return err
 	}

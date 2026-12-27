@@ -42,6 +42,10 @@ func Register(ctx context.Context, a *core.App) {
 	a.Route("GET /v1/restriction/{id}", s.getRestrictionByID)
 	a.Route("POST /v1/restriction/{id}/appeal", s.postAppeal)
 
+	// Crash reports come from the app before anyone is signed in too, so the route is public (and limited per address).
+	a.Public("POST /v1/crashes", s.postCrash)
+	a.Admin("GET /v1/admin/crashes", s.adminCrashes)
+
 	a.Admin("GET /v1/admin/queue", s.adminQueue)
 	a.Admin("GET /v1/admin/cases/{id}", s.adminCase)
 	a.Admin("POST /v1/admin/cases/{id}/action", s.adminAction)
@@ -59,12 +63,15 @@ func Register(ctx context.Context, a *core.App) {
 	a.Admin("POST /v1/admin/legal/{id}/close", s.adminCloseLegal)
 	a.AdminOnly("GET /v1/admin/limits", s.adminLimits)
 	a.AdminOnly("PUT /v1/admin/limits", s.adminSetLimits)
+	a.AdminOnly("GET /v1/admin/prices", s.adminPrices)
+	a.AdminOnly("PUT /v1/admin/prices", s.adminSetPrices)
 	a.Admin("GET /v1/admin/clubs", s.adminClubs)
 	a.AdminOnly("POST /v1/admin/clubs/{id}/remove", s.adminRemoveClub)
 
 	a.Every(ctx, "restrictions-expire", jobEvery, s.expireRestrictions)
 	a.Every(ctx, "ban-evasion", jobEvery, s.detectBanEvasion)
 	a.Every(ctx, "overdue-alert", time.Hour, s.alertOverdue)
+	a.Every(ctx, "crashes-purge", time.Hour, s.purgeCrashes)
 	a.Every(ctx, "behaviour-signals", time.Hour, s.detectBehaviour)
 }
 

@@ -44,7 +44,7 @@ func (s *svc) sweep(ctx context.Context) error {
 	if _, err := db.Exec(ctx, `delete from otp_locks where locked_until < now() - interval '1 day'`); err != nil {
 		return err
 	}
-	_, err = db.Exec(ctx, `delete from visits where last_at < now() - make_interval(days => $1)`, s.app.Cfg.Limits.VisitorsDays)
+	_, err = db.Exec(ctx, `delete from visits where last_at < now() - make_interval(days => $1)`, s.app.Limits().VisitorsDays)
 	return err
 }
 
@@ -87,7 +87,7 @@ func (s *svc) erase(ctx context.Context, id string) error {
 				coalesce((select jsonb_agg(jsonb_build_object('kind', i.kind, 'value', i.value, 'createdAt', i.created_at)) from identities i where i.user_id = u.id), '[]'),
 				coalesce((select jsonb_agg(jsonb_build_object('platform', d.platform, 'model', d.model, 'appVersion', d.app_version, 'lastSeenAt', d.last_seen_at)) from devices d where d.user_id = u.id), '[]'),
 				u.created_at, now() + make_interval(days => $2)
-			from users u where u.id = $1`, id, s.app.Cfg.Limits.RetentionDays); err != nil {
+			from users u where u.id = $1`, id, s.app.Limits().RetentionDays); err != nil {
 			return err
 		}
 		steps := []string{

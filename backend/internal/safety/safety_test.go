@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vipullsingh/shy-py-chat-app/backend/internal/config"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/core"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/coretest"
 )
@@ -773,7 +774,7 @@ func TestLegalNoticeDeadlineAndClose(t *testing.T) {
 	coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/legal", mod.Token, map[string]any{"reference": "x", "authority": "y"}), 422)
 	n := coretest.Must(t, coretest.Do(t, "POST", "/v1/admin/legal", mod.Token, body), 200).Map(t)
 	id := n["id"].(string)
-	hours := coretest.App().Cfg.Limits.LegalNoticeHours
+	hours := coretest.App().Limits().LegalNoticeHours
 	if got := intOf(t, `select round(extract(epoch from due_at - received_at) / 3600)::int from legal_notices where id=$1`, id); got != hours {
 		t.Fatalf("deadline = %d hours, want %d", got, hours)
 	}
@@ -842,7 +843,7 @@ func TestClubOversight(t *testing.T) {
 // Behaviour signals put a person in the queue once, with counts only (PRD §10).
 func TestBehaviourSignalsFileOneReport(t *testing.T) {
 	a := coretest.App()
-	lim := a.Cfg.Limits
+	lim := a.Limits()
 	s := &service{app: a}
 	run := func() {
 		t.Helper()
@@ -889,7 +890,7 @@ func TestBehaviourSignalsFileOneReport(t *testing.T) {
 	}
 }
 
-// An admin can store a different limit; it waits for a restart and is audited.
+// An admin can store a different limit; it is in force at once and is audited.
 func TestAdminStoresLimits(t *testing.T) {
 	mod, adm := moderator(t, "ModLimits"), admin(t, "AdminLimits")
 	coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/limits", mod.Token, nil), 403)
@@ -903,7 +904,7 @@ func TestAdminStoresLimits(t *testing.T) {
 		return nil
 	}
 	before := find(coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/limits", adm.Token, nil), 200).Map(t), "favesMax")
-	if before["stored"] != nil || before["pending"] != false {
+	if before["stored"] != nil {
 		t.Fatalf("before = %v", before)
 	}
 	put := func(body map[string]any, status int) map[string]any {
@@ -913,14 +914,103 @@ func TestAdminStoresLimits(t *testing.T) {
 	put(map[string]any{"favesMax": -1}, 422)
 	put(map[string]any{"favesMax": 2.5}, 422)
 	after := find(put(map[string]any{"favesMax": before["value"].(float64) + 1}, 200), "favesMax")
-	if after["pending"] != true || after["value"] != before["value"] || after["stored"] != before["value"].(float64)+1 {
+	want := before["value"].(float64) + 1
+	if after["value"] != want || after["stored"] != want || after["default"] != before["value"] {
 		t.Fatalf("after = %v", after)
+	}
+	if got := coretest.App().Limits().FavesMax; float64(got) != want {
+		t.Fatalf("limit in force = %d, want %v without a restart", got, want)
 	}
 	if n := intOf(t, `select count(*) from audit_log where actor_id=$1 and action='limits.set'`, adm.ID); n != 1 {
 		t.Fatalf("audit rows = %d", n)
 	}
-	// Clearing it removes the pending change.
-	if cleared := find(put(map[string]any{"favesMax": nil}, 200), "favesMax"); cleared["stored"] != nil || cleared["pending"] != false {
+	// Clearing it puts the default back.
+	if cleared := find(put(map[string]any{"favesMax": nil}, 200), "favesMax"); cleared["stored"] != nil || cleared["value"] != before["value"] {
 		t.Fatalf("cleared = %v", cleared)
+	}
+}
+
+// An admin can replace a price list; the app sees it at once (issue 074).
+func TestAdminStoresPrices(t *testing.T) {
+	mod, adm := moderator(t, "ModPrices"), admin(t, "AdminPrices")
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/prices", mod.Token, nil), 403)
+	put := func(body map[string]any, status int) map[string]any {
+		return coretest.Must(t, coretest.Do(t, "PUT", "/v1/admin/prices", adm.Token, map[string]any{"prices": body}), status).Map(t)
+	}
+	row := func(id string, coins, inr int) map[string]any {
+		return map[string]any{"productId": id, "coins": coins, "inr": inr}
+	}
+	for name, bad := range map[string]map[string]any{
+		"unknown list":   {"gifts": []any{}},
+		"empty list":     {"coinPacks": []any{}},
+		"zero price":     {"coinPacks": []any{row("coins_100", 100, 0)}},
+		"repeated id":    {"coinPacks": []any{row("coins_100", 100, 89), row("coins_100", 200, 99)}},
+		"bad product id": {"coinPacks": []any{row("Coins 100", 100, 89)}},
+		"unknown field":  {"coinPacks": []any{map[string]any{"productId": "coins_100", "coins": 100, "inr": 89, "bonus": 5}}},
+		"wrong shape":    {"spendLimits": []any{"100"}},
+	} {
+		if r := coretest.Do(t, "PUT", "/v1/admin/prices", adm.Token, map[string]any{"prices": bad}); r.Status != 422 {
+			t.Fatalf("%s: status %d, want 422", name, r.Status)
+		}
+	}
+	// What the app is sent (bootstrap config) comes from the same live list.
+	packs := func() []config.CoinPack { return coretest.App().Prices().Coins }
+	before := len(packs())
+	put(map[string]any{"coinPacks": []any{row("coins_100", 100, 99)}}, 200)
+	if got := packs(); len(got) != 1 || got[0].INR != 99 {
+		t.Fatalf("coin packs after the change = %v", got)
+	}
+	if n := intOf(t, `select count(*) from audit_log where actor_id=$1 and action='prices.set'`, adm.ID); n != 1 {
+		t.Fatalf("audit rows = %d", n)
+	}
+	// null puts the compiled list back.
+	out := put(map[string]any{"coinPacks": nil}, 200)
+	for _, it := range out["items"].([]any) {
+		if v := it.(map[string]any); v["key"] == "coinPacks" && v["stored"] != false {
+			t.Fatalf("cleared = %v", v)
+		}
+	}
+	if len(packs()) != before {
+		t.Fatalf("coin packs = %d, want %d", len(packs()), before)
+	}
+}
+
+// The app reports crashes without a sign-in; the same crash is counted, not
+// stored twice, ids in the message are blanked, and only staff can read them (issue 034).
+func TestCrashReports(t *testing.T) {
+	mod, user := moderator(t, "ModCrash"), coretest.NewUser(t, "Crasher")
+	post := func(body map[string]any, status int) {
+		t.Helper()
+		coretest.Must(t, coretest.Do(t, "POST", "/v1/crashes", "", body), status)
+	}
+	stack := "TypeError: Cannot read property 'id' of undefined\n    at TopicCard (index.bundle:1234:56)\n    at renderWithHooks (index.bundle:99:1)"
+	crash := func(msg string) map[string]any {
+		return map[string]any{"message": msg, "stack": stack, "fatal": true, "platform": "android", "appVersion": "1.0.0"}
+	}
+	post(crash("Cannot read property 'id' of undefined (user 3f2b8a1e-7c4d-4e9a-b1a2-0123456789ab, row 17)"), 204)
+	post(crash("Cannot read property 'id' of undefined (user 9a8b7c6d-1111-4222-8333-abcdefabcdef, row 204)"), 204)
+	post(map[string]any{"message": "Network request failed", "platform": "ios", "appVersion": "1.0.1"}, 204)
+	post(map[string]any{"message": "  "}, 422)
+	post(map[string]any{"message": "x", "platform": "<script>"}, 422)
+
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/crashes", user.Token, nil), 403)
+	items := coretest.Must(t, coretest.Do(t, "GET", "/v1/admin/crashes", mod.Token, nil), 200).Map(t)["items"].([]any)
+	var grouped map[string]any
+	for _, it := range items {
+		if m := it.(map[string]any); strings.HasPrefix(m["message"].(string), "Cannot read property") {
+			if grouped != nil {
+				t.Fatal("the same crash was stored twice")
+			}
+			grouped = m
+		}
+	}
+	if grouped == nil || grouped["count"] != float64(2) || grouped["fatal"] != true || grouped["platform"] != "android" {
+		t.Fatalf("grouped crash = %v", grouped)
+	}
+	if msg := grouped["message"].(string); strings.Contains(msg, "3f2b8a1e") || strings.Contains(msg, "17") {
+		t.Fatalf("ids were kept in the message: %s", msg)
+	}
+	if n := intOf(t, `select count(*) from information_schema.columns where table_name='crash_groups' and column_name in ('user_id','ip')`); n != 0 {
+		t.Fatal("crash reports must not identify the person")
 	}
 }

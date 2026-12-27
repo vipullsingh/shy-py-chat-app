@@ -49,7 +49,7 @@ func (f *feedQuery) sql(extra string, limit, offset int) string {
 
 func (s *service) feedQuery(r *http.Request, v viewer) (*feedQuery, string, error) {
 	q := r.URL.Query()
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	f := &feedQuery{where: []string{liveSQL, audienceSQL}}
 	f.args.add(v.ID)
 
@@ -119,7 +119,7 @@ func (s *service) feedQuery(r *http.Request, v viewer) (*feedQuery, string, erro
 
 // feedPage reads ?cursor and ?limit; the cursor is the number of feed positions already served.
 func (s *service) feedPage(r *http.Request) (pos, limit int) {
-	limit = s.app.Cfg.Limits.FeedPage
+	limit = s.app.Limits().FeedPage
 	if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v > 0 {
 		limit = min(v, 50)
 	}
@@ -168,7 +168,7 @@ func (s *service) feed(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	const isPromoted = `(t.promoted_until is not null and t.promoted_until > now())`
-	every := max(s.app.Cfg.Limits.PromotedEvery, 2)
+	every := max(s.app.Limits().PromotedEvery, 2)
 	var total int // promoted topics this viewer could see
 	if err := s.app.DB.QueryRow(ctx, `select count(*)`+topicFrom+`where `+strings.Join(f.where, " and ")+` and `+isPromoted, f.whereArgs()...).Scan(&total); err != nil {
 		return err

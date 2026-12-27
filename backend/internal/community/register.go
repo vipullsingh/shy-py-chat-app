@@ -15,7 +15,7 @@ import (
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/httpx"
 )
 
-// Implementation numbers; product limits come from app.Cfg.Limits.
+// Implementation numbers; product limits come from app.Limits().
 const (
 	searchMinLen  = 2  // M2: chat search term length
 	searchMaxLen  = 64 //

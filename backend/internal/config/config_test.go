@@ -93,3 +93,20 @@ func TestLimitOverrides(t *testing.T) {
 		t.Fatalf("keys %d, values %d: a limit has a type Values does not handle", len(LimitKeys()), len(l.Values()))
 	}
 }
+
+// Object storage needs a second, private bucket for data-export archives (issue 031).
+func TestS3NeedsAPrivateBucket(t *testing.T) {
+	st := Storage{Kind: "s3", Endpoint: "https://s3.example.com", Region: "ap-south-1", Bucket: "media", AccessKey: "k", SecretKey: "s", BaseURL: "https://cdn.example.com"}
+	c := Config{Env: "dev", Storage: st}
+	if c.Validate() == nil {
+		t.Fatal("s3 without S3_PRIVATE_BUCKET was accepted")
+	}
+	c.Storage.PrivateBucket = "media"
+	if c.Validate() == nil {
+		t.Fatal("the private bucket must not be the public one")
+	}
+	c.Storage.PrivateBucket = "private"
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}

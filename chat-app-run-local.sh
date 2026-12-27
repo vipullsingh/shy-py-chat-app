@@ -113,4 +113,11 @@ export EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL:-http://10.0.2.2:$API_PORT}"
 say "Starting Expo on :$METRO_PORT and opening the app on Android (API: $EXPO_PUBLIC_API_URL)"
 echo "    Sign in with any phone number and code 123456."
 cd "$ROOT/mobile"
-npx expo start --android --port "$METRO_PORT"
+# With a development build installed (npx expo run:android) the app opens in it, with real calls.
+# Without one it opens in Expo Go, where calls are simulated.
+if "$ADB" shell pm list packages 2>/dev/null | tr -d '\r' | grep -qx "package:in.shypy.app"; then
+  npx expo start --android --dev-client --port "$METRO_PORT"
+else
+  echo "    No development build on the emulator: using Expo Go (simulated calls)."
+  npx expo start --android --go --port "$METRO_PORT"
+fi

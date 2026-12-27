@@ -15,7 +15,7 @@ import (
 //
 // A nil Limiter, or one with a limit of zero or less, allows everything.
 type Limiter struct {
-	limit int
+	limit func() int // read on every request, so a changed limit applies at once
 	now   func() time.Time
 
 	mu     sync.Mutex
@@ -23,14 +23,18 @@ type Limiter struct {
 	counts map[string]int
 }
 
-func NewLimiter(perMinute int, now func() time.Time) *Limiter {
+func NewLimiter(perMinute func() int, now func() time.Time) *Limiter {
 	return &Limiter{limit: perMinute, now: now, counts: map[string]int{}}
 }
 
 // Allow counts one request for key. When the key is over its limit it returns
 // a 429 rate_limited error that says how many seconds to wait.
 func (l *Limiter) Allow(key string) error {
-	if l == nil || l.limit <= 0 {
+	if l == nil {
+		return nil
+	}
+	limit := l.limit()
+	if limit <= 0 {
 		return nil
 	}
 	now := l.now()
@@ -40,7 +44,7 @@ func (l *Limiter) Allow(key string) error {
 		l.window, l.counts = minute, map[string]int{}
 	}
 	l.counts[key]++
-	over := l.counts[key] > l.limit
+	over := l.counts[key] > limit
 	l.mu.Unlock()
 	if !over {
 		return nil

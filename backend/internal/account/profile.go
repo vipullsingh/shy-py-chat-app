@@ -187,7 +187,7 @@ func (s *svc) profile(ctx context.Context, u *userRow, viewerID string) (UserPro
 		// A photo that is in review or rejected is shown to nobody but its owner.
 		p.Avatar = core.Avatar{Kind: "illustration", Key: u.AvatarKey, Status: "ok"}
 	}
-	if u.RatingAvg != nil && u.RatingCount >= a.Cfg.Limits.RatingMinCount {
+	if u.RatingAvg != nil && u.RatingCount >= a.Limits().RatingMinCount {
 		p.Rating = u.RatingAvg
 	}
 	if priv.ShowState {
@@ -334,7 +334,7 @@ func (s *svc) me(ctx context.Context, id string) (*Me, error) {
 		m.BirthYear = u.BirthDate.Year()
 	}
 	if u.NicknameChangedAt != nil {
-		if next := u.NicknameChangedAt.AddDate(0, 0, a.Cfg.Limits.NicknameChangeDays); next.After(a.Now()) {
+		if next := u.NicknameChangedAt.AddDate(0, 0, a.Limits().NicknameChangeDays); next.After(a.Now()) {
 			next = next.UTC()
 			m.NicknameChangeAt = &next
 		}
@@ -360,7 +360,7 @@ func (s *svc) me(ctx context.Context, id string) (*Me, error) {
 	}
 	err = a.DB.QueryRow(ctx, `select (select count(*) from faves f join users x on x.id = f.fave_id where f.user_id=$1 and x.status='active')::int,
 		count(*)::int, coalesce(bool_or(v.last_at > now() - interval '1 day'), false)
-		from visits v join users u on u.id = v.visitor_id where `+visibleVisitSQL, id, a.Cfg.Limits.VisitorsDays).
+		from visits v join users u on u.id = v.visitor_id where `+visibleVisitSQL, id, a.Limits().VisitorsDays).
 		Scan(&m.FavesCount, &m.VisitorsCount, &m.NewVisitors)
 	if err != nil {
 		return nil, err
@@ -368,7 +368,7 @@ func (s *svc) me(ctx context.Context, id string) (*Me, error) {
 	m.ProfileChecklist = []ChecklistItem{
 		{"avatar", u.AvatarKey != nil || u.AvatarURL != nil},
 		{"bio", u.Bio != ""},
-		{"interests", len(u.Interests) >= a.Cfg.Limits.InterestsMin},
+		{"interests", len(u.Interests) >= a.Limits().InterestsMin},
 		{"state", u.State != nil},
 		{"photos", len(p.Photos) > 0},
 	}

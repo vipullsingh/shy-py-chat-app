@@ -20,6 +20,7 @@ export function MiniCallBar() {
   const place = useOverlayPlace();
   const current = useCall((s) => s.current);
   const reconnecting = useCallUI((s) => s.reconnecting);
+  const held = useCallUI((s) => s.held);
   const speaking = useCallUI((s) => s.peerSpeaking);
   const now = useNow(1000, !!current);
 
@@ -42,7 +43,7 @@ export function MiniCallBar() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
               <Icon name="phone" size={13} color="goodInk" />
               <Text variant="caption" weight="semibold" color="goodInk" numberOfLines={1} style={{ flexShrink: 1 }}>
-                {reconnecting ? t('call.reconnecting') : `${time} · ${t('mini.tapToReturn')}`}
+                {reconnecting ? t('call.reconnecting') : held ? t('call.onHoldShort') : `${time} · ${t('mini.tapToReturn')}`}
               </Text>
             </View>
           </View>

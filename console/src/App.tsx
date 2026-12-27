@@ -6,6 +6,7 @@ import { Appeals } from './views/Appeals';
 import { Audit } from './views/Audit';
 import { CasePage } from './views/Case';
 import { Clubs } from './views/Clubs';
+import { Crashes } from './views/Crashes';
 import { Legal } from './views/Legal';
 import { Limits } from './views/Limits';
 import { Photos } from './views/Photos';
@@ -20,6 +21,7 @@ const pages: [string, string][] = [
   ['legal', 'Legal notices'],
   ['photos', 'Photo review'],
   ['clubs', 'Clubs'],
+  ['crashes', 'App crashes'],
   ['wordlist', 'Word list'],
   ['limits', 'Limits'],
   ['audit', 'Audit log'],
@@ -74,6 +76,8 @@ export function App() {
           <Wordlist />
         ) : page === 'limits' && isAdmin() ? (
           <Limits />
+        ) : page === 'crashes' ? (
+          <Crashes />
         ) : page === 'audit' && isAdmin() ? (
           <Audit />
         ) : (

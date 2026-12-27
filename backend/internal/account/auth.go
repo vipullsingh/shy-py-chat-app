@@ -39,6 +39,35 @@ func (logSender) SendCode(_ context.Context, channel, target, _ string) error {
 	return errNoSender
 }
 
+// canSend says whether a sign-in code can reach this channel: always in dev
+// (the fixed dev code), otherwise only when the configured Sender supports it.
+// A Sender without a Supports method is taken to support both channels.
+func (s *svc) canSend(channel string) bool {
+	if s.app.Cfg.DevOTPCode != "" {
+		return true
+	}
+	switch d := Deliver.(type) {
+	case logSender:
+		return false
+	case interface{ Supports(string) bool }:
+		return d.Supports(channel)
+	}
+	return true
+}
+
+// signInMethods is what the Welcome screen may offer (O2). The server decides,
+// so a method that cannot work here is never shown: phone codes need an SMS
+// provider, email codes an SMTP server, Google and Apple their client ids.
+func (s *svc) signInMethods() map[string]bool {
+	dev := s.app.Cfg.Dev()
+	return map[string]bool{
+		"phone":  s.canSend("phone"),
+		"email":  s.canSend("email"),
+		"google": dev || len(splitEnv("GOOGLE_CLIENT_IDS")) > 0,
+		"apple":  dev || len(splitEnv("APPLE_CLIENT_IDS")) > 0,
+	}
+}
+
 // refreshIdle is how long an unused refresh token stays valid.
 const refreshIdle = 90 * 24 * time.Hour
 
@@ -141,7 +170,7 @@ func (s *svc) otpStart(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 
 	var until time.Time
 	err = s.app.DB.QueryRow(ctx, `select locked_until from otp_locks where target=$1 and locked_until > now()`, target).Scan(&until)
@@ -236,7 +265,7 @@ func (s *svc) otpVerify(w http.ResponseWriter, r *http.Request) error {
 // expected error (wrong or expired code, lock-out) that must still commit the
 // wrong-attempt counters that led to it.
 func (s *svc) consumeCode(ctx context.Context, tx pgx.Tx, requestID, code string) (channel, target string, fail, err error) {
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	var hash string
 	var expired, consumed bool
 	err = tx.QueryRow(ctx, `select channel, target, code_hash, expires_at <= now(), consumed_at is not null

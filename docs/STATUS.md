@@ -1,7 +1,8 @@
 # ShyPy completion status
 
 Last audit: 2026-12-26, commit `0054b6b`. Area notes and the defect table were brought up to date on 2026-12-27
-after the P0, P1 and P2 fixes; the per-screen scores were not re-counted. Every known issue is listed by priority in [ISSUES.md](ISSUES.md);
+after the P0, P1 and P2 fixes, and again later that day after the code half of the remaining P1 rows was written;
+the per-screen scores were not re-counted. Every known issue is listed by priority in [ISSUES.md](ISSUES.md);
 the order of work is in [SPRINTS.md](SPRINTS.md). Video calls and SMS verification are deferred by the owner.
 
 ## Summary
@@ -12,10 +13,11 @@ the order of work is in [SPRINTS.md](SPRINTS.md). Video calls and SMS verificati
 | Ready to launch Release 1 (Talk) | about 65% | The same, plus real providers, real devices, moderation tooling, hosting and legal |
 
 The code for all four releases exists and is wired to the real API; no screen uses fake data. What is missing is
-almost everything that touches the outside world: no call has run through a LiveKit server, the app has never run
-on a phone, and SMS, push, store billing, and photo moderation have no real implementation. Every issue that could
-be closed in code alone has been; what is left in [ISSUES.md](ISSUES.md) needs a device, an account with a
-provider, or an owner decision.
+almost everything that touches the outside world: the app has not carried a call through a LiveKit server (the server side has been run against one), the app has never run
+on a phone, and SMS, store billing and photo moderation have no real implementation. Push (FCM and APNs), email
+codes (SMTP), Google and Apple sign-in, shared links and the Android call service are now written, but none has
+met its real provider or a device. Every issue that could be closed in code alone has been; what is left in
+[ISSUES.md](ISSUES.md) needs a device, an account with a provider, or an owner decision.
 
 The two overall figures are judgements, not measurements. The per-screen figures below are counted (see Method).
 
@@ -25,15 +27,15 @@ The two overall figures are judgements, not measurements. The per-screen figures
 | --- | --- | --- |
 | PRD, screen specs, API contract | 100% | 47 screen specs generated from the PRD |
 | Design system and mockups | 100% | 47 screens, light and dark |
-| Backend API and rules | about 97% | Tests pass in 7 packages; what is left needs outside providers |
+| Backend API and rules | about 98% | Tests pass in 8 packages; what is left needs outside providers |
 | App screens (47) | 93.5% | Mean of the per-screen scores below; read from code, not run on a device |
 | Verified on a real device | 0% | Web build only, about 20 screens by screenshot |
-| Real voice and video | about 50% | Tokens, client, room close, publish control and the LiveKit webhook are written; none of it has run against a LiveKit server |
-| Third-party providers | about 10% | Only the OAuth token verifier (server side) and the LiveKit client are real |
+| Real voice and video | about 55% | Tokens, client, room close, publish control, the LiveKit webhook, the Android call service and "on hold" (both people see it) are written. The server side passed against a real LiveKit server on 2026-12-27; the app side has not run on a phone, and the iOS "on hold" code has never been compiled |
+| Third-party providers | about 35% | Written against the providers' published interfaces: OAuth token verifier, Google and Apple sign-in SDKs, SMTP codes, FCM and APNs push, S3 storage, LiveKit client. Only the server's LiveKit calls and webhook have run against the real service. Not written: SMS, store billing, photo moderation, the system call screen |
 | Moderator console | about 95% | Queue, cases, appeals, tickets, legal notices, photo review, clubs, limits, word list and audit log; not hosted |
-| Analytics | about 80% | Server records the PRD events with consent; no crash reporting; consent is off by default |
+| Analytics | about 80% | Server records the PRD events with consent; JavaScript crashes are reported to our own API and listed in the console (not yet seen from a released build, native crashes not caught); consent is off by default |
 | India compliance in code | about 80% | Deletion, consent records, export, grievance handling, legal-notice queue and one-year retention done; age verification and the lawyer's review are open |
-| Hosting, CI and release tooling | about 30% | Migrations, logging, health, shutdown, Dockerfile (never run), CI, storage interface and limit overrides exist; nothing is deployed; no `eas.json` |
+| Hosting, CI and release tooling | about 40% | Migrations, logging, health, shutdown, Dockerfile (never run), CI, storage interface, live limits and prices, and `eas.json` exist; nothing is deployed |
 | Automated tests | about 65% | Go tests are good; e2e covers Talk, coins, Plus, promotion, clubs and rooms (75 checks); no mobile tests |
 
 ## By screen
@@ -64,7 +66,7 @@ One is left. The others were fixed and removed from this table; see [ISSUES.md](
 
 ## Method
 
-- **Run:** `go vet` and `go test ./...` (pass, 7 packages), `tsc --noEmit`, lint and the web export (pass), the console
+- **Run:** `go vet` and `go test ./...` (pass, 8 packages), `tsc --noEmit`, lint and the web export (pass), the console
   build (pass), and `npm run e2e` against a local API (75 checks pass).
 - **Read:** each of the 47 screens was compared with `docs/screens/<ID>.md` item by item, and PRD sections 2 and
   10 to 12 were compared with the code. Nothing was run on a device, so a screen scored 100 can still fail there.

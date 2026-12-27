@@ -108,7 +108,7 @@ func (s *service) sendGift(w http.ResponseWriter, r *http.Request) error {
 	}
 	note := strings.TrimSpace(in.Note)
 	if note != "" {
-		if err := core.CheckText(note, core.TextRule{Field: "note", Max: s.app.Cfg.Limits.GiftNoteMax}); err != nil {
+		if err := core.CheckText(note, core.TextRule{Field: "note", Max: s.app.Limits().GiftNoteMax}); err != nil {
 			return err
 		}
 	}
@@ -168,14 +168,14 @@ func (s *service) sendGift(w http.ResponseWriter, r *http.Request) error {
 			where from_id=$1 and to_id=$2 and created_at > now() - interval '24 hours'`, uid, in.ToUserID).Scan(&sent24h); err != nil {
 			return err
 		}
-		if sent24h+g.Coins > s.app.Cfg.Limits.ScamCoinsPerDay {
+		if sent24h+g.Coins > s.app.Limits().ScamCoinsPerDay {
 			paused = true
 			return errGiftsPaused
 		}
 		if err := s.app.CheckSpend(ctx, tx, uid, g.Coins); err != nil {
 			return err
 		}
-		if g.Coins > s.app.Cfg.Limits.ConfirmSpendOver && !in.ConfirmLarge {
+		if g.Coins > s.app.Limits().ConfirmSpendOver && !in.ConfirmLarge {
 			return httpx.ErrD(http.StatusConflict, "confirm_required", "Confirm this gift to send it.", map[string]any{"coins": g.Coins})
 		}
 		var again bool

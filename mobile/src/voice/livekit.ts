@@ -1,5 +1,8 @@
 // LiveKit-backed session. livekit-client is loaded lazily so the app still starts when the native
 // WebRTC module is missing; `platform` hides the native-only audio session calls.
+import i18n from '@/i18n';
+
+import { startCallService, stopCallService } from './callService';
 import { nativeAudio } from './platform';
 import { Emitter, type VoiceQuality, type VoiceSession } from './types';
 
@@ -26,6 +29,7 @@ export class LiveKitVoiceSession extends Emitter implements VoiceSession {
       .on(RoomEvent.Reconnected, () => this.emit('connected', undefined))
       .on(RoomEvent.Disconnected, (reason) => {
         void nativeAudio.stop();
+        stopCallService();
         this.emit('disconnected', { reason: reason === undefined ? undefined : String(reason) });
       })
       .on(RoomEvent.ActiveSpeakersChanged, (speakers) => this.emit('activeSpeakers', { identities: speakers.map((s) => s.identity) }))
@@ -34,6 +38,8 @@ export class LiveKitVoiceSession extends Emitter implements VoiceSession {
       .on(RoomEvent.ParticipantDisconnected, people);
 
     await room.connect(url, token);
+    // Android: a foreground service keeps audio running with the screen locked or the app in the background.
+    startCallService(i18n.t('calls:service.title'), i18n.t('calls:service.text'), i18n.t('calls:service.channel'));
     // Listeners in live rooms have no publish permission: staying silent is then expected.
     try {
       await room.localParticipant.setMicrophoneEnabled(true);
@@ -56,6 +62,7 @@ export class LiveKitVoiceSession extends Emitter implements VoiceSession {
   async disconnect(): Promise<void> {
     const room = this.room;
     this.room = null;
+    stopCallService();
     await room?.disconnect();
     await nativeAudio.stop();
   }

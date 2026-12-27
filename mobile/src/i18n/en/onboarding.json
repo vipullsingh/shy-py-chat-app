@@ -224,6 +224,7 @@
     "legalAnd": " and ",
     "legalPrefix": "By continuing you agree to our ",
     "legalSuffix": ".",
+    "noMethods": "Sign-in is not available right now. Please try again later.",
     "panelDot": "Panel {{n}}: {{title}}",
     "panelHint": "Panel {{n}} of {{total}}. Swipe for the next one.",
     "panels": {

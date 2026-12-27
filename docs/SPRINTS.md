@@ -82,15 +82,17 @@ Rules
 
 ## Sprint 2: real calls on real phones
 
-- [ ] `eas.json`; Android and iOS development builds installed on test phones
+- [ ] `eas.json` (done). A local Android debug build compiled every module but stopped at the C++ step on
+      Windows' path-length limit; Android and iOS development builds installed on test phones are open (issue 011)
 - [ ] LiveKit server running; first real two-phone voice call (C3, C4)
 - [x] Backend closes the LiveKit room when a call ends: hang-up, block, moderation (C4)
 - [x] Backend revokes publish on mute or demotion and ejects on removal in live rooms (K4); written, not yet run
       against a LiveKit server (issue 012)
 - [x] LiveKit webhooks as the source of call liveness, alongside the app WebSocket; written, LiveKit must be set to
       send them (issue 015)
-- [ ] Android foreground service; audio continues with the screen locked on both platforms
-- [ ] C4: on hold during a phone call; Wi-Fi to mobile data handover without a drop
+- [ ] Android foreground service: written (issue 013); audio with the screen locked is untested on both platforms
+- [ ] C4: on hold during a phone call: Android written, iOS open (issue 014); Wi-Fi to mobile data handover without
+      a drop is untested (issue 048)
 - [x] K4: minimised live room bar, like the mini call bar; not yet tried on a device
 - [ ] Device pass over all 47 screens: gestures, permission prompts, keyboard, back button
 - [ ] Hindi and 200% text pass; screen-reader pass; fix hard-coded English labels
@@ -99,16 +101,19 @@ Rules
 ## Sprint 3: real sign-in (Google, Apple), push and ringing
 
 - [x] O3: production must fail, not log, when no code sender is configured; email sender if email codes are kept
-- [ ] O2: hide phone sign-in while SMS is deferred
-- [ ] O2: Google and Apple sign-in SDKs; cancelled sign-in returns without an error
+- [x] O2: hide phone sign-in while SMS is deferred (the server says which methods work; `GET /meta` `signIn`)
+- [ ] O2: Google and Apple sign-in SDKs: wired, a cancelled sign-in returns without an error; the OAuth client ids
+      and a run on a phone are open (issue 018). Email codes are sent by SMTP once an account is set
 - [x] App registers the device and push token (`POST /devices`)
-- [ ] FCM and APNs sender behind `core.App.Push` (issue 021)
+- [ ] FCM and APNs sender behind `core.App.Push`: built and tested against stand-ins; the keys and a real push are
+      open (issue 021)
 - [ ] C3: CallKit and Android telecom incoming-call screen for calls between Faves
 - [x] C2: first request pushed, the rest grouped
 - [ ] P8: Wake me up rings during quiet hours; other pushes do not
 - [x] P9: active devices show model and platform; add and remove sign-in methods (phone and email by code)
 - [ ] Ban evasion check works once push tokens arrive
-- [ ] Universal and app links for shared topics and profiles (H1, H4, P1, P2)
+- [ ] Universal and app links for shared topics and profiles (H1, H4, P1, P2): built; the domain, the signing
+      fingerprints and a device test are open (issue 040)
 - [ ] O1, O2, O5: real store, Terms, Privacy and guidelines URLs
 
 ## Sprint 4: moderation and India compliance
@@ -141,12 +146,13 @@ The PRD puts the moderator console in Release 1.
 - [ ] Dockerfile; deploy API, PostgreSQL and LiveKit in an Indian region, with the database and its backups
       encrypted at rest (this covers birth dates; owner decision 2026-12-26)
 - [ ] Object storage and CDN behind an upload interface: the interface and an S3-compatible store are built
-      (`STORAGE=s3`); a real bucket and CDN are not set up (issue 031)
+      (`STORAGE=s3`), with a private bucket for data exports; real buckets and a CDN are not set up (issue 031)
 - [x] Health check includes the database; general per-IP and per-user rate limiter
-- [ ] Remote config that changes limits and prices without a deploy: limits can be stored from the console or set
-      with `LIMITS_JSON` and apply at the next restart; live reload and prices are open (issue 074)
+- [x] Remote config that changes limits and prices without a deploy: an admin stores limits and price lists from
+      the console; they are in force at once, with no restart
 - [x] Analytics pipeline honouring the analytics consent; emit the PRD event list, no message or topic text
-- [ ] Crash reporting; measure the PRD performance targets; load test accept and call setup
+- [x] Crash reporting for JavaScript errors (own endpoint + console page); native crashes not caught
+- [ ] Measure the PRD performance targets; load test accept and call setup
 - [ ] Emulator and modified-app checks
 - [ ] e2e extended to search, carousel, reports, appeals, settings, deletion; first mobile component tests
 - [x] Feature flags off for clubs, money, video and games, including on the server and the Clubs tab

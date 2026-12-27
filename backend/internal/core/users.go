@@ -101,7 +101,7 @@ func (a *App) Briefs(ctx context.Context, q Querier, ids []string) (map[string]U
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := q.Query(ctx, briefSQL, ids, a.Cfg.Limits.RatingMinCount)
+	rows, err := q.Query(ctx, briefSQL, ids, a.Limits().RatingMinCount)
 	if err != nil {
 		return nil, err
 	}

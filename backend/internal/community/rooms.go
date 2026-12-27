@@ -227,9 +227,9 @@ func (s *svc) seatFree(ctx context.Context, tx pgx.Tx, roomID, role string) (boo
 		return false, err
 	}
 	if role == "speaker" {
-		return n < s.app.Cfg.Limits.RoomSpeakers, nil
+		return n < s.app.Limits().RoomSpeakers, nil
 	}
-	return n < s.app.Cfg.Limits.RoomListeners, nil
+	return n < s.app.Limits().RoomListeners, nil
 }
 
 // roomOutcome is what to do after the transaction commits.
@@ -254,7 +254,7 @@ func (s *svc) settle(ctx context.Context, tx pgx.Tx, rr roomRow) (roomOutcome, e
 	case people == 0:
 		out.empty = true
 	case mods == 0 && rr.Status == "live":
-		if _, err := tx.Exec(ctx, `update rooms set status = 'ending', ends_at = now() + make_interval(secs => $2) where id = $1`, rr.ID, float64(s.app.Cfg.Limits.RoomOrphanSec)); err != nil {
+		if _, err := tx.Exec(ctx, `update rooms set status = 'ending', ends_at = now() + make_interval(secs => $2) where id = $1`, rr.ID, float64(s.app.Limits().RoomOrphanSec)); err != nil {
 			return out, err
 		}
 		out.ending = true
@@ -282,7 +282,7 @@ func (s *svc) after(ctx context.Context, roomID string, out roomOutcome) {
 // in endRoom makes a stale timer harmless (a moderator came back, or the
 // countdown was restarted), and sweepRooms covers a restart.
 func (s *svc) armOrphanTimer(roomID string) {
-	d := time.Duration(s.app.Cfg.Limits.RoomOrphanSec)*time.Second + 250*time.Millisecond
+	d := time.Duration(s.app.Limits().RoomOrphanSec)*time.Second + 250*time.Millisecond
 	time.AfterFunc(d, func() {
 		s.app.Go(func(ctx context.Context) {
 			if err := s.endRoom(ctx, roomID, "no_moderator", true); err != nil {
@@ -410,7 +410,7 @@ func (s *svc) startRoom(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	in.Title = strings.TrimSpace(in.Title)
-	if err := core.CheckText(in.Title, core.TextRule{Field: "title", Min: 1, Max: s.app.Cfg.Limits.RoomTitleMax}); err != nil {
+	if err := core.CheckText(in.Title, core.TextRule{Field: "title", Min: 1, Max: s.app.Limits().RoomTitleMax}); err != nil {
 		return err
 	}
 	if err := s.app.Require(ctx, s.app.DB, uid, "calls"); err != nil {
@@ -655,7 +655,7 @@ func (s *svc) roomAction(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 			if !free {
-				return httpx.Conflict("speakers_full", fmt.Sprintf("A room has up to %d speakers.", s.app.Cfg.Limits.RoomSpeakers))
+				return httpx.Conflict("speakers_full", fmt.Sprintf("A room has up to %d speakers.", s.app.Limits().RoomSpeakers))
 			}
 			return nil
 		}
@@ -912,7 +912,7 @@ func (s *svc) roomChat(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	in.Text = strings.TrimSpace(in.Text)
-	if err := core.CheckText(in.Text, core.TextRule{Min: 1, Max: s.app.Cfg.Limits.CommentMax}); err != nil {
+	if err := core.CheckText(in.Text, core.TextRule{Min: 1, Max: s.app.Limits().CommentMax}); err != nil {
 		return err
 	}
 	if err := s.app.Require(ctx, s.app.DB, uid, "messages"); err != nil {

@@ -97,7 +97,7 @@ func (s *svc) addFave(w http.ResponseWriter, r *http.Request) error {
 	if target == me {
 		return httpx.Validation("userId", "You can't add yourself.")
 	}
-	limit := s.app.Cfg.Limits.FavesMax
+	limit := s.app.Limits().FavesMax
 	added := false
 	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
 		// Lock my row so two taps cannot both pass the limit check.
@@ -176,7 +176,7 @@ type visitor struct {
 func (s *svc) visitors(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	me := uid(r)
-	days := s.app.Cfg.Limits.VisitorsDays
+	days := s.app.Limits().VisitorsDays
 	var total int
 	var plus bool
 	err := s.app.DB.QueryRow(ctx, `select (select count(*) from visits v join users u on u.id = v.visitor_id where `+visibleVisitSQL+`)::int,

@@ -7,6 +7,7 @@ package account
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"time"
@@ -37,6 +38,9 @@ type svc struct {
 	mediaDir  string
 	store     Storage // nil = local disk under mediaDir
 	exportDir string
+	// archives is where data exports are kept when STORAGE=s3: a private
+	// bucket. nil = local disk under exportDir.
+	archives *s3Storage
 }
 
 // Register adds this package's HTTP routes and background jobs.
@@ -45,12 +49,29 @@ func Register(ctx context.Context, a *core.App) {
 	s := &svc{app: a, mediaDir: filepath.Join(a.Cfg.DataDir, "media"), exportDir: filepath.Join(a.Cfg.DataDir, "exports")}
 	if a.Cfg.Storage.Kind == "s3" {
 		s.store = newS3Storage(a.Cfg.Storage)
+		s.archives = newPrivateS3(a.Cfg.Storage)
+	}
+	// Email codes go through SMTP when it is configured, unless a test or
+	// another wiring already replaced the default.
+	if _, unset := Deliver.(logSender); unset && a.Cfg.Mail.Host != "" {
+		sender, err := newSMTPSender(a.Cfg.Mail, func() int { return a.Limits().OTPTTLSec / 60 })
+		if err != nil {
+			slog.Error("email sender not started", "err", err)
+		} else {
+			Deliver = sender
+		}
 	}
 	if Export == nil {
 		Export = archiveExporter{s}
 	}
 	// On the mux directly, like media: the link is opened by a browser, with no sign-in.
 	a.Mux.Handle("GET /v1/exports/{key}", httpx.H(s.exportDownload))
+
+	// Shared links: the files that let a link open the app, and the page shown when it cannot.
+	a.Public("GET /.well-known/apple-app-site-association", s.appleAppSiteAssociation)
+	a.Public("GET /.well-known/assetlinks.json", s.assetLinks)
+	a.Public("GET /t/{id}", s.shareLanding("topic"))
+	a.Public("GET /u/{id}", s.shareLanding("user"))
 
 	// Meta and auth
 	a.Public("GET /v1/meta", s.meta)

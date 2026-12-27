@@ -119,7 +119,7 @@ func (s *service) createRequest(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	if in.Source == "" {
 		in.Source = "profile"
 	}

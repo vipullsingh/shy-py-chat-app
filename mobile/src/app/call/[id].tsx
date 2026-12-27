@@ -42,6 +42,8 @@ export default function C4VoiceCall() {
   const peerSpeaking = useCallUI((s) => s.peerSpeaking);
   const weak = useCallUI((s) => s.weak);
   const reconnecting = useCallUI((s) => s.reconnecting);
+  const held = useCallUI((s) => s.held);
+  const peerHeld = useCallUI((s) => s.peerHeld);
   const reconnectUntil = useCallUI((s) => s.reconnectUntil);
   const video = useCallUI((s) => s.video);
   const game = useCallUI((s) => s.game);
@@ -252,7 +254,11 @@ export default function C4VoiceCall() {
 
   const status = reconnecting
     ? t('call.reconnectingIn', { count: Math.max(0, Math.ceil(((reconnectUntil ?? now) - now) / 1000)) })
-    : weak === 'me'
+    : held
+      ? t('call.onHold')
+      : peerHeld
+      ? t('call.peerOnHold', { name })
+      : weak === 'me'
       ? t('call.weakMe')
       : weak === 'peer'
         ? t('call.weakPeer', { name })

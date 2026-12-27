@@ -183,6 +183,7 @@ export type Ticket = {
   reply: string | null;
   repliedAt: string | null;
 };
+export type Crash = { id: string; message: string; stack: string; fatal: boolean; platform: string; appVersion: string; count: number; firstAt: string; lastAt: string };
 export type AuditEntry = { id: string; actorId: string | null; action: string; target: TargetRef | null; data: unknown; createdAt: string };
 
 export type ReviewPhoto = { id: string; userId: string; nickname: string; purpose: string; url: string; createdAt: string };
@@ -218,7 +219,9 @@ export type AdminClub = {
   leaderActiveAt: string;
 };
 
-export type LimitView = { key: string; value: number; default: number; stored: number | null; pending: boolean };
+export type LimitView = { key: string; value: number; default: number; stored: number | null };
+/** One price list: promote, plusPlans, coinPacks or spendLimits. `value` is the list in force. */
+export type PriceView = { key: string; value: unknown[]; default: unknown[]; stored: boolean };
 
 export const api = {
   startCode: (to: string) =>
@@ -260,10 +263,13 @@ export const api = {
   clubs: (status: string, q: string, cursor?: string | null) =>
     call<List<AdminClub>>('GET', `/admin/clubs?limit=30&status=${status}${q ? `&q=${encodeURIComponent(q)}` : ''}${page(cursor)}`),
   removeClub: (id: string, reason: string) => call<{ id: string; status: string }>('POST', `/admin/clubs/${id}/remove`, { reason }),
-  limits: () => call<{ items: LimitView[]; pending: number }>('GET', '/admin/limits'),
-  setLimits: (limits: Record<string, number | null>) => call<{ items: LimitView[]; pending: number }>('PUT', '/admin/limits', { limits }),
+  limits: () => call<{ items: LimitView[] }>('GET', '/admin/limits'),
+  setLimits: (limits: Record<string, number | null>) => call<{ items: LimitView[] }>('PUT', '/admin/limits', { limits }),
+  prices: () => call<{ items: PriceView[] }>('GET', '/admin/prices'),
+  setPrices: (prices: Record<string, unknown[] | null>) => call<{ items: PriceView[] }>('PUT', '/admin/prices', { prices }),
   wordlist: () => call<{ words: string[]; watch: string[] }>('GET', '/admin/wordlist'),
   saveWordlist: (words: string[], watch: string[]) => call<{ words: string[]; watch: string[] }>('PUT', '/admin/wordlist', { words, watch }),
+  crashes: (cursor?: string | null) => call<List<Crash>>('GET', `/admin/crashes?limit=30${page(cursor)}`),
   audit: (action: string, actor: string, cursor?: string | null) =>
     call<List<AuditEntry>>(
       'GET',

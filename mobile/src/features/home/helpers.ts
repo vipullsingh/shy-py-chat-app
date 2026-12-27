@@ -1,11 +1,11 @@
 // Small helpers shared by the home screens.
 import { router } from 'expo-router';
 import { Platform, Share, type TextStyle } from 'react-native';
-import * as Linking from 'expo-linking';
 
 import { API_URL, ApiError } from '@/api/client';
 import type { Topic, UserBrief } from '@/api/models';
 import i18n from '@/i18n';
+import { shareUrl } from '@/lib/share';
 import { useAuth } from '@/state/auth';
 import { useUI, type TalkTarget } from '@/state/ui';
 
@@ -55,7 +55,7 @@ export function openTalk(user: UserBrief, topic: (Pick<Topic, 'id' | 'text'> & {
 }
 
 export function shareTopic(topic: Pick<Topic, 'id' | 'text'>) {
-  const url = Linking.createURL(`/topic/${topic.id}`);
+  const url = shareUrl('t', topic.id);
   void Share.share({ message: `${topic.text}\n${url}` }).catch(() => {});
 }
 

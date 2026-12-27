@@ -33,7 +33,7 @@ type coinsView struct {
 }
 
 func (s *service) coinPack(productID string) (config.CoinPack, bool) {
-	for _, p := range s.app.Cfg.Coins {
+	for _, p := range s.app.Prices().Coins {
 		if p.ProductID == productID {
 			return p, true
 		}
@@ -42,7 +42,7 @@ func (s *service) coinPack(productID string) (config.CoinPack, bool) {
 }
 
 func (s *service) coinsView(ctx context.Context, uid string) (coinsView, error) {
-	v := coinsView{Packs: s.app.Cfg.Coins}
+	v := coinsView{Packs: s.app.Prices().Coins}
 	if v.Packs == nil {
 		v.Packs = []config.CoinPack{}
 	}
@@ -153,7 +153,7 @@ func (s *service) setCoinLimit(w http.ResponseWriter, r *http.Request) error {
 	var limit *int
 	if in.MonthlyLimit != nil {
 		n, err := in.MonthlyLimit.Int64()
-		if err != nil || n < 0 || n > int64(s.app.Cfg.Limits.SpendLimitMax) {
+		if err != nil || n < 0 || n > int64(s.app.Limits().SpendLimitMax) {
 			return httpx.Validation("monthlyLimit", "Enter a whole number of coins.")
 		}
 		v := int(n)

@@ -567,7 +567,7 @@ func (s *service) adminAppeals(w http.ResponseWriter, r *http.Request) error {
 		a.Restriction, err = scanRestriction(row, &a.ID, &a.CreatedAt, &a.User.ID, &a.User.Nickname, &a.User.Status, &a.CanDecide)
 		a.Text = a.Restriction.Appeal.Text
 		a.CreatedAt = a.CreatedAt.UTC()
-		a.DueAt = a.CreatedAt.AddDate(0, 0, s.app.Cfg.Limits.AppealDecisionDays)
+		a.DueAt = a.CreatedAt.AddDate(0, 0, s.app.Limits().AppealDecisionDays)
 		a.Overdue = s.app.Now().After(a.DueAt)
 		return a, err
 	})
@@ -598,7 +598,7 @@ func (s *service) overdue(ctx context.Context) (overdueCounts, error) {
 		(select count(*) from appeals ap where ap.status='pending' and ap.created_at + make_interval(days => $4::int) < now()),
 		(select count(*) from tickets t where t.status='open' and t.due_at < now()),
 		(select count(*) from legal_notices ln where ln.status='open' and ln.due_at < now())`,
-		priorityHours[1], priorityHours[2], priorityHours[3], s.app.Cfg.Limits.AppealDecisionDays).Scan(&c.Reports, &c.Appeals, &c.Tickets, &c.Legal)
+		priorityHours[1], priorityHours[2], priorityHours[3], s.app.Limits().AppealDecisionDays).Scan(&c.Reports, &c.Appeals, &c.Tickets, &c.Legal)
 	return c, err
 }
 
@@ -638,7 +638,7 @@ func (s *service) adminDecideAppeal(w http.ResponseWriter, r *http.Request) erro
 	if reply == "" {
 		return httpx.Validation("reply", "Give a specific reason.")
 	}
-	if utf8.RuneCountInString(reply) > s.app.Cfg.Limits.AppealMax {
+	if utf8.RuneCountInString(reply) > s.app.Limits().AppealMax {
 		return httpx.Validation("reply", "Too long.")
 	}
 	var x Restriction

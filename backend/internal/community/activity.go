@@ -18,7 +18,7 @@ func (s *svc) listActivity(w http.ResponseWriter, r *http.Request) error {
 	offset, limit := httpx.Page(r)
 	rows, err := s.app.DB.Query(ctx, `select id, kind, actor_ids::text[], actor_count, body, target_type, target_id, read, sticky, created_at
 		from activity where user_id = $1 and created_at > now() - make_interval(days => $2) and ($3 = '' or kind = $3)
-		order by created_at desc, id limit $4 offset $5`, uid, s.app.Cfg.Limits.ActivityDays, r.URL.Query().Get("kind"), limit, offset)
+		order by created_at desc, id limit $4 offset $5`, uid, s.app.Limits().ActivityDays, r.URL.Query().Get("kind"), limit, offset)
 	if err != nil {
 		return err
 	}

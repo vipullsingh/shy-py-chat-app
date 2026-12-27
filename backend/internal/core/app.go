@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -56,6 +57,11 @@ type App struct {
 	// Request limits (httpx.Limiter): per signed-in user, and per IP address on public routes.
 	userLimit, publicLimit *httpx.Limiter
 
+	// live is the limits and prices in force (overrides.go). Read them with
+	// Limits and Prices; Cfg.Limits and Cfg.Prices are only what the process started with.
+	live  atomic.Pointer[liveConfig]
+	cfgMu sync.Mutex // one writer of live at a time
+
 	// media is who LiveKit says is connected to each media room (mediahook.go).
 	media mediaPresence
 
@@ -73,8 +79,9 @@ func New(cfg config.Config, db *pgxpool.Pool) *App {
 	// Signed by LiveKit and sent from one address, so it is not behind the per-address limit.
 	a.Mux.Handle("POST /v1/livekit/webhook", httpx.H(a.liveKitWebhook))
 	a.ControlMedia = a.controlLiveKit
-	a.userLimit = httpx.NewLimiter(cfg.Limits.RateUserPerMin, func() time.Time { return a.Now() })
-	a.publicLimit = httpx.NewLimiter(cfg.Limits.RatePublicPerMin, func() time.Time { return a.Now() })
+	a.live.Store(&liveConfig{limits: cfg.Limits, prices: cfg.Prices})
+	a.userLimit = httpx.NewLimiter(func() int { return a.Limits().RateUserPerMin }, func() time.Time { return a.Now() })
+	a.publicLimit = httpx.NewLimiter(func() int { return a.Limits().RatePublicPerMin }, func() time.Time { return a.Now() })
 	return a
 }
 
@@ -225,7 +232,7 @@ func (a *App) touch(userID string) {
 		// Activity also keeps the "Available to talk" switch alive (auto-off after 30 idle minutes).
 		_, _ = a.DB.Exec(ctx, `update users set last_seen_at = now(),
 			available_until = case when available_until > now() then now() + make_interval(mins => $2) else available_until end
-			where id = $1`, userID, a.Cfg.Limits.AvailableIdleMin)
+			where id = $1`, userID, a.Limits().AvailableIdleMin)
 	})
 }
 

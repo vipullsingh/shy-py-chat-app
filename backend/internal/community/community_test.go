@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vipullsingh/shy-py-chat-app/backend/internal/config"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/coretest"
 )
 
@@ -309,8 +310,8 @@ func TestJoinFlows(t *testing.T) {
 
 	// Club full.
 	a := coretest.App()
-	old := a.Cfg.Limits.ClubMembersMax
-	a.Cfg.Limits.ClubMembersMax = 1
+	old := a.Limits().ClubMembersMax
+	a.EditLimits(func(l *config.Limits) { l.ClubMembersMax = 1 })
 	expect(t, do(t, "POST", "/v1/clubs/"+pub+"/join", u.Token, nil), 409, "club_full")
 	// "Full" is on the brief, so the list can say so before a join attempt (K1, issue 082).
 	sawFull := false
@@ -322,7 +323,7 @@ func TestJoinFlows(t *testing.T) {
 	if !sawFull {
 		t.Fatal("a full club must be marked full in the list")
 	}
-	a.Cfg.Limits.ClubMembersMax = old
+	a.EditLimits(func(l *config.Limits) { l.ClubMembersMax = old })
 
 	// Lists.
 	mine := must(t, do(t, "GET", "/v1/clubs?section=mine", u.Token, nil), 200).Map(t)["items"].([]any)
@@ -575,9 +576,9 @@ func TestInactiveLeaderLeadershipIsOffered(t *testing.T) {
 
 func TestRoomLifecycle(t *testing.T) {
 	a := coretest.App()
-	oldSpeakers, oldOrphan := a.Cfg.Limits.RoomSpeakers, a.Cfg.Limits.RoomOrphanSec
-	a.Cfg.Limits.RoomSpeakers, a.Cfg.Limits.RoomOrphanSec = 2, 1
-	defer func() { a.Cfg.Limits.RoomSpeakers, a.Cfg.Limits.RoomOrphanSec = oldSpeakers, oldOrphan }()
+	oldSpeakers, oldOrphan := a.Limits().RoomSpeakers, a.Limits().RoomOrphanSec
+	a.EditLimits(func(l *config.Limits) { l.RoomSpeakers, l.RoomOrphanSec = 2, 1 })
+	defer a.EditLimits(func(l *config.Limits) { l.RoomSpeakers, l.RoomOrphanSec = oldSpeakers, oldOrphan })
 
 	leader, l1, l2, l3 := coretest.NewUser(t, "Host"), coretest.NewUser(t, "One"), coretest.NewUser(t, "Two"), coretest.NewUser(t, "Three")
 	club := newClub(t, leader, nil)
@@ -756,7 +757,7 @@ func TestMessageRequestFlow(t *testing.T) {
 	}
 	expect(t, open(a, b, ""), 422, "validation")
 	// A first message to a stranger is shorter than a chat message (FirstMessageMax, issue 073).
-	expect(t, open(a, b, strings.Repeat("a", coretest.App().Cfg.Limits.FirstMessageMax+1)), 422, "validation")
+	expect(t, open(a, b, strings.Repeat("a", coretest.App().Limits().FirstMessageMax+1)), 422, "validation")
 	expect(t, open(a, b, "add me on insta id asha_99"), 422, "content_rejected")
 	c := must(t, open(a, b, "Hi! Loved your topic about old songs."), 200).Map(t)
 	id := c["id"].(string)

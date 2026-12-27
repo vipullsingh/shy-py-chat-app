@@ -39,8 +39,9 @@ What has been verified, and how:
   permission prompts, real audio and push are untested.
 - **Voice:** media tokens are issued and the LiveKit client is wired, but no call has been placed through a LiveKit server.
 
-Known gaps in the app: system call screen (CallKit / Android telecom), screenshot blocking in video, video filters,
-real Google/Apple sign-in SDKs, real store purchases and a minimised live room.
+Known gaps in the app: system call screen (CallKit / Android telecom), screenshot blocking in video, video filters
+and real store purchases. Google and Apple sign-in use the providers' SDKs once their client ids are set (below);
+until then only a development build can sign in that way.
 
 ## Before a real launch
 
@@ -48,14 +49,17 @@ These are deliberately behind interfaces with development stand-ins; each needs 
 
 | Piece | Where | Needed |
 | --- | --- | --- |
-| SMS codes | `backend/internal/account` (sender interface) | DLT-registered SMS provider for India |
-| Google / Apple sign-in | `backend/internal/account` (ID-token verifier) | OAuth client IDs |
-| Push and ringing | `core.App.Push` | FCM + APNs keys, CallKit / Android telecom entitlement |
+| SMS codes | `backend/internal/account` (sender interface) | DLT-registered SMS provider for India (deferred; phone sign-in stays hidden until then) |
+| Email codes | `backend/internal/account/mail.go` (SMTP, built) | An SMTP account: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` |
+| Google / Apple sign-in | server: ID-token verifier; app: `mobile/src/features/onboarding/oauthNative.native.ts` (both built) | OAuth client IDs: `GOOGLE_CLIENT_IDS`, `APPLE_CLIENT_IDS` on the server; `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and `GOOGLE_IOS_URL_SCHEME` for the app build |
+| Push | `backend/internal/push` (FCM and APNs senders, built) | A Firebase service-account file (`FCM_CREDENTIALS_FILE`) and `GOOGLE_SERVICES_JSON` for the Android build; an APNs key (`APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID`) |
+| Ringing when the app is closed | not built | CallKit / Android telecom screen, VoIP push entitlement |
+| Shared links | `backend/internal/account/links.go`, `mobile/src/app/+native-intent.tsx` (built) | `shypy.in` sending `/t/`, `/u/` and `/.well-known/` to the API; `APPLE_APP_ID` and `ANDROID_CERT_SHA256` |
 | Store purchases | `backend/internal/money` (`StoreVerifier`) | App Store Server API + Google Play Developer API credentials, product IDs |
 | Photo moderation and CSAM matching | `core.App.CheckImage` | A moderation provider; photos are held "in review" in prod until then |
-| Media storage | `backend/internal/account` uploads | Object storage + CDN in an Indian region |
+| Media storage | `backend/internal/account` uploads and exports (S3 client built) | A public bucket + CDN and a private bucket in an Indian region |
 | Hosting | — | PostgreSQL, the API, and LiveKit in an Indian cloud region. The database and its backups must be encrypted at rest (this is how birth dates are encrypted) |
-| Moderator console (web) | `console/` (queue, cases, appeals, tickets, word list, audit log) | Hosting behind staff-only access, its origin in `CORS_ORIGINS`; club oversight and a legal-notice queue are not built |
+| Moderator console (web) | `console/` (queue, cases, appeals, tickets, word list, audit log) | Hosting behind staff-only access, its origin in `CORS_ORIGINS` |
 | Legal | PRD §10, §12 | Grievance Officer, trademark search, lawyer review of the India table, helpline numbers re-checked |
 
 ## Moderator console
@@ -81,19 +85,40 @@ its origin to `CORS_ORIGINS`.
 Also set `PUBLIC_URL`, and `TRUST_PROXY=true` behind a load balancer so request limits see the real client address.
 
 Later releases are off outside dev until switched on: `FEATURE_CLUBS`, `FEATURE_MONEY`, `FEATURE_VIDEO`,
-`FEATURE_GAMES`. Sign-in codes fail with `send_failed` until an SMS or email sender is wired in.
+`FEATURE_GAMES`. `GET /v1/meta` tells the app which sign-in methods work, and the Welcome screen shows only those:
+email codes need `SMTP_HOST` and `EMAIL_FROM` (plus `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`), Google and Apple need
+`GOOGLE_CLIENT_IDS` and `APPLE_CLIENT_IDS`, and phone codes need an SMS provider, which is not built.
 
 Optional settings:
 
 - `LIMITS_JSON`: change any limit without a build, e.g. `{"clubMinAccountDays":0}`. An admin can also store limits
-  from the console (Limits page); stored values apply at the next restart.
-- `STORAGE=s3` with `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `MEDIA_BASE_URL`
-  (the CDN in front of the bucket): uploads go to object storage instead of local disk.
+  and price lists (coin packs, Plus plans, promotion, spending limits) from the console (Limits page). A stored
+  value is in force at once, and within a minute on every other node; no restart is needed.
+- `STORAGE=s3` with `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `MEDIA_BASE_URL`
+  (the CDN in front of the bucket) and `S3_PRIVATE_BUCKET`: uploads go to the public bucket instead of local disk,
+  and "download my data" archives go to the private one, which must not be public or behind the CDN.
+- Push: `FCM_CREDENTIALS_FILE` (the Firebase service-account JSON) for Android; `APNS_KEY_FILE` (the .p8 key),
+  `APNS_KEY_ID`, `APNS_TEAM_ID`, and `APNS_SANDBOX=true` for development builds, for iOS. `APNS_TOPIC` defaults to
+  `in.shypy.app`. With neither, pushes are only logged.
+- Shared links: `SHARE_BASE_URL` (default `https://shypy.in`), `APPLE_APP_ID` (`<TeamID>.in.shypy.app`) and
+  `ANDROID_CERT_SHA256` (comma-separated signing fingerprints). The share host must send `/t/`, `/u/` and
+  `/.well-known/` to the API.
 - LiveKit webhook: point the LiveKit server's webhook at `PUBLIC_URL/v1/livekit/webhook` with the same API key, so
   a call survives a dropped app connection while the audio is still up.
 - Store refund notices: `PUBLIC_URL/v1/store/notifications/ios` and `/android`, once a store verifier is installed.
 
 `backend/Dockerfile` builds the API image (`docker build -t shypy-api backend`).
+
+## Building the app for a phone
+
+`mobile/eas.json` has three profiles. From `mobile/`: `npx eas-cli@latest build --profile development --platform android`
+makes a development build (an APK you install on a test phone, with real calls); `preview` makes an installable
+release build and `production` a store build. iOS builds need the Apple Developer account. For a local Android
+build with the Android SDK installed: `npx expo run:android`. On Windows this needs long paths turned on
+(`LongPathsEnabled`), or the C++ step fails on a path over 260 characters.
+
+Set at build time when the accounts exist: `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`,
+`EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, `GOOGLE_IOS_URL_SCHEME` and `GOOGLE_SERVICES_JSON` (see `mobile/app.config.js`).
 
 ## Repository layout
 

@@ -59,7 +59,7 @@ func (s *service) callStarted(c callRow) {
 }
 
 func (s *service) connectTimeout() time.Duration {
-	return secs(s.app.Cfg.Limits.ConnectTimeoutSec) + connectGrace
+	return secs(s.app.Limits().ConnectTimeoutSec) + connectGrace
 }
 
 // callFinished runs once a call is known to have ended: it drops the game and
@@ -102,7 +102,7 @@ func (s *service) sweepCalls(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	reconnect := secs(s.app.Cfg.Limits.ReconnectSec)
+	reconnect := secs(s.app.Limits().ReconnectSec)
 	now := time.Now()
 	stillOpen := make(map[string]bool, len(open))
 	for _, c := range open {
@@ -127,7 +127,7 @@ func (s *service) sweepCalls(ctx context.Context) error {
 			// the room the audio is fine: give it longer before ending the call.
 			limit := reconnect
 			if s.app.MediaPresent(c.Room, u) {
-				limit = max(reconnect, secs(s.app.Cfg.Limits.MediaHoldSec))
+				limit = max(reconnect, secs(s.app.Limits().MediaHoldSec))
 			}
 			if now.Sub(since) > limit {
 				if _, _, err := s.endCall(ctx, c.ID, nil, "dropped", ""); err != nil {
@@ -188,7 +188,7 @@ func (s *service) onPresence(userID string, online bool) {
 	s.presenceChanged(userID)
 	if !online {
 		// Reconnect for up to 20 seconds, then the call ends (PRD C4).
-		time.AfterFunc(secs(s.app.Cfg.Limits.ReconnectSec), func() { s.dropIfStillOffline(userID) })
+		time.AfterFunc(secs(s.app.Limits().ReconnectSec), func() { s.dropIfStillOffline(userID) })
 	}
 }
 
@@ -198,7 +198,7 @@ func (s *service) dropIfStillOffline(userID string) {
 	}
 	s.mu.Lock()
 	since, gone := s.offlineSince[userID]
-	if gone && time.Since(since) >= secs(s.app.Cfg.Limits.ReconnectSec) {
+	if gone && time.Since(since) >= secs(s.app.Limits().ReconnectSec) {
 		delete(s.offlineSince, userID)
 	} else {
 		gone = false // they came back and left again: a newer timer owns this
@@ -283,7 +283,7 @@ func (s *service) onFocus(c *realtime.Conn, _ json.RawMessage) {
 	s.app.Go(func(ctx context.Context) {
 		_, _ = s.app.DB.Exec(ctx, `update users set last_seen_at = now(),
 			available_until = case when available_until > now() then now() + make_interval(mins => $2) else available_until end
-			where id = $1`, userID, s.app.Cfg.Limits.AvailableIdleMin)
+			where id = $1`, userID, s.app.Limits().AvailableIdleMin)
 	})
 }
 

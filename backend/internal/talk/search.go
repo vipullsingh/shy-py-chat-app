@@ -43,12 +43,12 @@ func (s *service) search(w http.ResponseWriter, r *http.Request) error {
 	if kind != "topics" && kind != "people" && kind != "clubs" {
 		return httpx.Validation("type", "Search topics, people or clubs.")
 	}
-	if utf8.RuneCountInString(q) > s.app.Cfg.Limits.SearchMaxChars {
+	if utf8.RuneCountInString(q) > s.app.Limits().SearchMaxChars {
 		return httpx.Validation("q", "Too long.")
 	}
 	offset, limit := httpx.Page(r)
 	// Search starts at two characters (PRD H6).
-	if utf8.RuneCountInString(q) < s.app.Cfg.Limits.SearchMinChars {
+	if utf8.RuneCountInString(q) < s.app.Limits().SearchMinChars {
 		return httpx.OK(w, httpx.NewList([]any{}, ""))
 	}
 	if offset == 0 {
@@ -153,13 +153,13 @@ func (s *service) recordSearch(userID, q string) {
 		_, _ = s.app.DB.Exec(ctx, `insert into search_recent(user_id, q) values($1,$2)
 			on conflict (user_id, q) do update set at = now()`, userID, q)
 		_, _ = s.app.DB.Exec(ctx, `delete from search_recent where user_id = $1 and q not in
-			(select q from search_recent where user_id = $1 order by at desc limit $2)`, userID, s.app.Cfg.Limits.RecentSearches)
+			(select q from search_recent where user_id = $1 order by at desc limit $2)`, userID, s.app.Limits().RecentSearches)
 	})
 }
 
 func (s *service) searchSuggest(w http.ResponseWriter, r *http.Request) error {
 	ctx, me := r.Context(), uid(r)
-	recent, err := collect(ctx, s.app.DB, `select q from search_recent where user_id = $1 order by at desc limit $2`, me, s.app.Cfg.Limits.RecentSearches)
+	recent, err := collect(ctx, s.app.DB, `select q from search_recent where user_id = $1 order by at desc limit $2`, me, s.app.Limits().RecentSearches)
 	if err != nil {
 		return err
 	}
@@ -173,10 +173,10 @@ func (s *service) searchSuggest(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	trending := trendingWords(bodies, s.app.Cfg.Limits.TrendingCount)
-	if len(trending) < s.app.Cfg.Limits.TrendingCount {
+	trending := trendingWords(bodies, s.app.Limits().TrendingCount)
+	if len(trending) < s.app.Limits().TrendingCount {
 		cats, err := collect(ctx, s.app.DB, `select category from topics where status = 'active' and audience = 'everyone'
-			and created_at > now() - interval '1 day' group by category order by count(*) desc, category limit $1`, s.app.Cfg.Limits.TrendingCount)
+			and created_at > now() - interval '1 day' group by category order by count(*) desc, category limit $1`, s.app.Limits().TrendingCount)
 		if err != nil {
 			return err
 		}
@@ -185,7 +185,7 @@ func (s *service) searchSuggest(w http.ResponseWriter, r *http.Request) error {
 			seen[t] = true
 		}
 		for _, c := range cats {
-			if c = strings.ReplaceAll(c, "_", " "); !seen[c] && len(trending) < s.app.Cfg.Limits.TrendingCount {
+			if c = strings.ReplaceAll(c, "_", " "); !seen[c] && len(trending) < s.app.Limits().TrendingCount {
 				trending = append(trending, c)
 			}
 		}

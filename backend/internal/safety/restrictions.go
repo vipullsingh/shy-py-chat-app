@@ -114,7 +114,7 @@ func (s *service) postAppeal(w http.ResponseWriter, r *http.Request) error {
 	if text == "" {
 		return httpx.Validation("text", "Tell us why you're appealing.")
 	}
-	if utf8.RuneCountInString(text) > s.app.Cfg.Limits.AppealMax {
+	if utf8.RuneCountInString(text) > s.app.Limits().AppealMax {
 		return httpx.Validation("text", "Too long.")
 	}
 	var owner string

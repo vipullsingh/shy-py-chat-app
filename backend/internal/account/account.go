@@ -255,7 +255,7 @@ func (s *svc) deleteAccount(w http.ResponseWriter, r *http.Request) error {
 				delete_scheduled_for = coalesce(delete_scheduled_for, now() + make_interval(days => $2)),
 				status = case when status = 'active' then 'break' else status end,
 				available_until = null, updated_at = now()
-			where id=$1 returning delete_scheduled_for`, id, s.app.Cfg.Limits.AccountDeleteDays).Scan(&at)
+			where id=$1 returning delete_scheduled_for`, id, s.app.Limits().AccountDeleteDays).Scan(&at)
 		if err != nil {
 			return err
 		}
@@ -306,7 +306,7 @@ func (s *svc) newTicket(ctx context.Context, userID *string, kind, prefix, subje
 		// A grievance must be resolved within GrievanceDays (IT Rules): the deadline is stored with it.
 		tag, err := s.app.DB.Exec(ctx, `insert into tickets(user_id, kind, subject, body, email, ticket, due_at)
 			values($1,$2,$3,$4,$5,$6, case when $2 = 'grievance' then now() + make_interval(days => $7) end)
-			on conflict (ticket) do nothing`, userID, kind, subject, body, email, ticket, s.app.Cfg.Limits.GrievanceDays)
+			on conflict (ticket) do nothing`, userID, kind, subject, body, email, ticket, s.app.Limits().GrievanceDays)
 		if err != nil {
 			return "", err
 		}
@@ -403,7 +403,7 @@ func (s *svc) requireFreshSession(ctx context.Context, userID, message string) e
 	var fresh bool
 	if sid := httpx.SessionID(ctx); core.IsUUID(sid) {
 		err := s.app.DB.QueryRow(ctx, `select created_at > now() - make_interval(mins => $3) from sessions
-			where id=$1 and user_id=$2 and revoked_at is null`, sid, userID, s.app.Cfg.Limits.ReauthMinutes).Scan(&fresh)
+			where id=$1 and user_id=$2 and revoked_at is null`, sid, userID, s.app.Limits().ReauthMinutes).Scan(&fresh)
 		if err != nil && !core.IsNoRows(err) {
 			return err
 		}

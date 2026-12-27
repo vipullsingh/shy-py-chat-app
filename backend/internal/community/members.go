@@ -297,7 +297,7 @@ func (s *svc) afterBan(clubID, clubName, target, reason string, rooms []string) 
 
 func (s *svc) cleanReason(reason string) (string, error) {
 	reason = strings.TrimSpace(reason)
-	if err := core.CheckText(reason, core.TextRule{Field: "reason", Min: 1, Max: s.app.Cfg.Limits.ClubBanReasonMax}); err != nil {
+	if err := core.CheckText(reason, core.TextRule{Field: "reason", Min: 1, Max: s.app.Limits().ClubBanReasonMax}); err != nil {
 		return "", err
 	}
 	return reason, nil
@@ -362,8 +362,8 @@ func (s *svc) patchMember(w http.ResponseWriter, r *http.Request) error {
 					if err := tx.QueryRow(ctx, `select count(*) from club_members where club_id = $1 and status = 'member' and role = 'admin'`, c.ID).Scan(&admins); err != nil {
 						return err
 					}
-					if admins >= s.app.Cfg.Limits.ClubAdminsMax {
-						return httpx.Conflict("admins_full", fmt.Sprintf("A club can have up to %d admins.", s.app.Cfg.Limits.ClubAdminsMax))
+					if admins >= s.app.Limits().ClubAdminsMax {
+						return httpx.Conflict("admins_full", fmt.Sprintf("A club can have up to %d admins.", s.app.Limits().ClubAdminsMax))
 					}
 				}
 				if _, err := tx.Exec(ctx, `update club_members set role = $3 where club_id = $1 and user_id = $2`, c.ID, target, *in.Role); err != nil {
@@ -484,7 +484,7 @@ func (s *svc) moveLeadership(ctx context.Context, tx pgx.Tx, clubID, from, to st
 		return err
 	}
 	old := "admin"
-	if admins >= s.app.Cfg.Limits.ClubAdminsMax {
+	if admins >= s.app.Limits().ClubAdminsMax {
 		old = "member"
 	}
 	if _, err := tx.Exec(ctx, `update club_members set role = $3 where club_id = $1 and user_id = $2`, clubID, from, old); err != nil {
@@ -517,7 +517,7 @@ func (s *svc) answerLeadershipOffer(w http.ResponseWriter, r *http.Request) erro
 	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
 		var offered, inactive bool
 		if err := tx.QueryRow(ctx, `select leader_id, coalesce(leader_offer_to = $2, false), leader_active_at < now() - make_interval(days => $3)
-			from clubs where id = $1 and status = 'active' for update`, c.ID, uid, s.app.Cfg.Limits.LeaderInactiveDays).Scan(&from, &offered, &inactive); err != nil {
+			from clubs where id = $1 and status = 'active' for update`, c.ID, uid, s.app.Limits().LeaderInactiveDays).Scan(&from, &offered, &inactive); err != nil {
 			return err
 		}
 		if !offered || !inactive {
@@ -647,8 +647,8 @@ func (s *svc) inviteToClub(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	if len(in.UserIDs) == 0 || len(in.UserIDs) > s.app.Cfg.Limits.ClubInviteMax {
-		return httpx.Validation("userIds", fmt.Sprintf("Invite 1 to %d people at a time.", s.app.Cfg.Limits.ClubInviteMax))
+	if len(in.UserIDs) == 0 || len(in.UserIDs) > s.app.Limits().ClubInviteMax {
+		return httpx.Validation("userIds", fmt.Sprintf("Invite 1 to %d people at a time.", s.app.Limits().ClubInviteMax))
 	}
 	for _, id := range in.UserIDs {
 		if !core.IsUUID(id) {

@@ -9,7 +9,7 @@ import (
 
 func TestLimiterCountsPerKeyPerMinute(t *testing.T) {
 	now := time.Unix(1_800_000_030, 0) // 30 seconds into a minute
-	l := NewLimiter(3, func() time.Time { return now })
+	l := NewLimiter(func() int { return 3 }, func() time.Time { return now })
 	for i := 0; i < 3; i++ {
 		if err := l.Allow("a"); err != nil {
 			t.Fatalf("request %d refused: %v", i+1, err)
@@ -39,7 +39,7 @@ func TestLimiterCountsPerKeyPerMinute(t *testing.T) {
 
 func TestLimiterOffWhenZeroOrNil(t *testing.T) {
 	var none *Limiter
-	off := NewLimiter(0, time.Now)
+	off := NewLimiter(func() int { return 0 }, time.Now)
 	for i := 0; i < 1000; i++ {
 		if none.Allow("a") != nil || off.Allow("a") != nil {
 			t.Fatal("a disabled limiter refused a request")

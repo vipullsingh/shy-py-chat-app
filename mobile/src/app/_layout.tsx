@@ -16,6 +16,7 @@ import { TalkRequestSheet } from '@/features/calls/TalkRequestSheet';
 import { GiftPickerSheet } from '@/features/money/GiftPickerSheet';
 import { BlockDialog } from '@/features/safety/BlockDialog';
 import { ReportSheet } from '@/features/safety/ReportSheet';
+import { installCrashReporter } from '@/lib/crash';
 import { useAuthGate } from '@/lib/gate';
 import { useDeviceRegistration } from '@/lib/device';
 import { useSocketLifecycle } from '@/realtime/socket';
@@ -24,6 +25,7 @@ import { queryClient } from '@/state/query';
 import { ThemeProvider, useTheme } from '@/theme';
 import { OfflineBanner, ToastHost } from '@/ui';
 
+installCrashReporter();
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function App() {

@@ -11,6 +11,7 @@ import { AdultsOnly, isUnderage } from '@/features/onboarding/AdultsOnly';
 import { LINKS } from '@/features/onboarding/links';
 import { OAuthCancelled, signInWithProvider, type OAuthProvider } from '@/features/onboarding/oauth';
 import { UpdateGate } from '@/features/onboarding/UpdateGate';
+import { useMeta } from '@/features/onboarding/useMeta';
 import i18n, { currentLanguage, LANGUAGES, setLanguage, type AppLanguage } from '@/i18n';
 import { useOnline } from '@/lib/online';
 import { useAuth } from '@/state/auth';
@@ -94,6 +95,15 @@ export default function O2Welcome() {
   const [busy, setBusy] = useState<OAuthProvider | null>(null);
   const [failed, setFailed] = useState(false);
   const [adultsOnly, setAdultsOnly] = useState(false);
+  // The server says which sign-in methods work (GET /meta). Until it answers, phone codes stay
+  // hidden: they need an SMS provider, which is not set up yet.
+  const methods = useMeta().data?.signIn ?? { phone: false, email: true, google: true, apple: true };
+  const offered = [
+    methods.phone ? ('phone' as const) : null,
+    methods.google ? ('google' as const) : null,
+    methods.apple && Platform.OS === 'ios' ? ('apple' as const) : null,
+    methods.email ? ('email' as const) : null,
+  ].filter((m) => m !== null);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const [lang, setLang] = useState<AppLanguage>(currentLanguage);
   // The saved language loads a moment after launch: keep the switch in step with it.
@@ -189,10 +199,19 @@ export default function O2Welcome() {
             </Text>
           </View>
         ) : null}
-        <Button label={t('welcome.phone')} icon="phone" onPress={() => openCode('phone')} disabled={!!busy} />
-        <Button kind="outline" height={48} label={t('welcome.google')} icon="globe" loading={busy === 'google'} disabled={!online || (!!busy && busy !== 'google')} onPress={() => void oauth('google')} />
-        {Platform.OS === 'ios' ? <Button kind="outline" height={48} label={t('welcome.apple')} icon="user" loading={busy === 'apple'} disabled={!online || (!!busy && busy !== 'apple')} onPress={() => void oauth('apple')} /> : null}
-        <Button kind="ghost" height={44} full label={t('welcome.email')} icon="mail" onPress={() => openCode('email')} disabled={!!busy} />
+        {offered.map((method, i) => {
+          // One primary button: the first method on offer. The rest are quieter.
+          const kind = i === 0 ? 'primary' : method === 'email' ? 'ghost' : 'outline';
+          const height = i === 0 ? undefined : method === 'email' ? 44 : 48;
+          if (method === 'phone' || method === 'email')
+            return <Button key={method} kind={kind} height={height} full={kind === 'ghost' ? true : undefined} label={t(`welcome.${method}`)} icon={method === 'phone' ? 'phone' : 'mail'} onPress={() => openCode(method)} disabled={!!busy} />;
+          return <Button key={method} kind={kind} height={height} label={t(`welcome.${method}`)} icon={method === 'google' ? 'globe' : 'user'} loading={busy === method} disabled={!online || (!!busy && busy !== method)} onPress={() => void oauth(method)} />;
+        })}
+        {offered.length === 0 ? (
+          <Text variant="label" color="ink2" align="center">
+            {t('welcome.noMethods')}
+          </Text>
+        ) : null}
         <Text variant="caption" color="ink2" align="center">
           {t('welcome.legalPrefix')}
           <Text variant="caption" weight="bold" color="primaryText" accessibilityRole="link" onPress={() => openLink(LINKS.terms)}>

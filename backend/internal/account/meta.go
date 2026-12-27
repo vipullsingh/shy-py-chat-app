@@ -123,6 +123,8 @@ func envOr(key, def string) string {
 func (s *svc) meta(w http.ResponseWriter, _ *http.Request) error {
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	return httpx.OK(w, map[string]any{
+		"signIn":          s.signInMethods(),
+		"shareBaseUrl":    s.app.Cfg.Links.BaseURL,
 		"minVersion":      map[string]string{"ios": envOr("MIN_VERSION_IOS", "1.0.0"), "android": envOr("MIN_VERSION_ANDROID", "1.0.0")},
 		"languages":       languages,
 		"states":          states,

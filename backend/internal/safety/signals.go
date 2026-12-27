@@ -28,7 +28,7 @@ type behaviour struct {
 }
 
 func (s *service) detectBehaviour(ctx context.Context) error {
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	rows, err := s.app.DB.Query(ctx, `
 		with calls_by as (
 			select p.uid, count(*) as calls,

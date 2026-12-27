@@ -19,6 +19,8 @@ export type EndReason = 'hangup' | 'failed' | 'report';
 
 // Realtime payloads.
 export type CallRingingEvent = { call: Call };
+/** The other person took an ordinary phone call (held: true) or came back (false). */
+export type CallHoldEvent = { callId: string; fromUserId: string; held: boolean };
 export type CallVideoEvent = { callId: string; action: VideoAction; fromUserId: string };
 export type CallGameEvent = { callId: string; game: GameState | null };
 export type CallChatEvent = { callId: string; fromUserId: string; text: string; at: string };
@@ -42,6 +44,7 @@ export const callsApi = {
   join: (id: string) => api.post<CallJoin>(`/calls/${id}/join`),
   connected: (id: string) => api.post<Call>(`/calls/${id}/connected`),
   end: (id: string, reason: EndReason = 'hangup') => api.post<Call>(`/calls/${id}/end`, { reason }),
+  hold: (id: string, held: boolean) => api.post<void>(`/calls/${id}/hold`, { held }),
   video: (id: string, action: VideoAction) => api.post<void>(`/calls/${id}/video`, { action }),
   game: (id: string, action: GameAction, game?: GameKey) => api.post<{ game: GameState | null }>(`/calls/${id}/game`, { action, game }),
   chat: (id: string, text: string) => api.post<void>(`/calls/${id}/chat`, { text }),

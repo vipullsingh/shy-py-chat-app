@@ -245,7 +245,7 @@ func (s *svc) openConversation(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Validation("userId", "Choose a person.")
 	}
 	text := strings.TrimSpace(in.Text)
-	l := s.app.Cfg.Limits
+	l := s.app.Limits()
 	if _, ok, err := s.app.Brief(ctx, s.app.DB, in.UserID); err != nil {
 		return err
 	} else if !ok {
@@ -443,7 +443,7 @@ func (s *svc) patchConversation(w http.ResponseWriter, r *http.Request) error {
 	if _, err := s.convRow(ctx, s.app.DB, id, uid, false); err != nil {
 		return err
 	}
-	pinMax := s.app.Cfg.Limits.PinnedChatsMax
+	pinMax := s.app.Limits().PinnedChatsMax
 	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `insert into conversation_state(conversation_id, user_id) values($1,$2) on conflict do nothing`, id, uid); err != nil {
 			return err

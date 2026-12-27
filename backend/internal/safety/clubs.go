@@ -60,7 +60,7 @@ func (s *service) adminClubs(w http.ResponseWriter, r *http.Request) error {
 			c.created_at, c.leader_active_at
 		from clubs c join users u on u.id = c.leader_id
 		where c.status = $1 and ($2 = '' or c.name ilike $2)
-		order by open_reports desc, c.member_count desc, c.id offset $3 limit $4`, status, like, offset, limit+1, s.app.Cfg.Limits.ClubRecordDays)
+		order by open_reports desc, c.member_count desc, c.id offset $3 limit $4`, status, like, offset, limit+1, s.app.Limits().ClubRecordDays)
 	if err != nil {
 		return err
 	}

@@ -123,7 +123,7 @@ func (s *service) adminAddLegal(w http.ResponseWriter, r *http.Request) error {
 		}
 		received = *in.ReceivedAt
 	}
-	due := received.Add(time.Duration(s.app.Cfg.Limits.LegalNoticeHours) * time.Hour)
+	due := received.Add(time.Duration(s.app.Limits().LegalNoticeHours) * time.Hour)
 	var out legalNotice
 	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `insert into legal_notices(reference, authority, summary, target_type, target_id, received_at, due_at, created_by)

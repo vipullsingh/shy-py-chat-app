@@ -2,11 +2,14 @@ package account
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -89,16 +92,19 @@ func (e archiveExporter) Queue(ctx context.Context, userID, ticket string) error
 
 func (s *svc) exportPath(key string) string { return filepath.Join(s.exportDir, key+".zip") }
 
+// archiveKey is the archive's name in the private bucket.
+func archiveKey(key string) string { return key + ".zip" }
+
 // buildExport writes the archive and marks the export ready, or failed.
 func (s *svc) buildExport(ctx context.Context, id, userID, key string) {
 	size, err := s.writeExport(ctx, userID, key)
 	if err != nil {
 		slog.Error("data export failed", "export", id, "err", err)
-		_ = os.Remove(s.exportPath(key))
+		s.removeExports([]string{key})
 		_, _ = s.app.DB.Exec(ctx, `update exports set status = 'failed' where id = $1`, id)
 		return
 	}
-	days := s.app.Cfg.Limits.ExportDays
+	days := s.app.Limits().ExportDays
 	if _, err := s.app.DB.Exec(ctx, `update exports set status = 'ready', size = $2, ready_at = now(),
 		expires_at = now() + make_interval(days => $3) where id = $1`, id, size, days); err != nil {
 		slog.Error("data export: mark ready", "export", id, "err", err)
@@ -113,7 +119,17 @@ func (s *svc) buildExport(ctx context.Context, id, userID, key string) {
 	s.app.Notify(ctx, core.Notice{UserID: userID, Kind: "account", Text: text, Target: &core.Target{Type: "export", ID: id}})
 }
 
+// writeExport builds the archive and stores it: in the private bucket when
+// object storage is on, else on local disk. It returns the archive's size.
 func (s *svc) writeExport(ctx context.Context, userID, key string) (int64, error) {
+	var buf bytes.Buffer
+	if err := s.zipExport(ctx, userID, &buf); err != nil {
+		return 0, err
+	}
+	if s.archives != nil {
+		_, err := s.archives.Put(ctx, archiveKey(key), buf.Bytes(), "application/zip")
+		return int64(buf.Len()), err
+	}
 	if err := os.MkdirAll(s.exportDir, 0o700); err != nil {
 		return 0, err
 	}
@@ -121,31 +137,39 @@ func (s *svc) writeExport(ctx context.Context, userID, key string) (int64, error
 	if err != nil {
 		return 0, err
 	}
-	defer f.Close()
-	zw := zip.NewWriter(f)
-	w, err := zw.Create("README.txt")
-	if err != nil {
+	if _, err := f.Write(buf.Bytes()); err != nil {
+		f.Close()
 		return 0, err
 	}
+	return int64(buf.Len()), f.Close()
+}
+
+// zipExport writes the person's archive to out.
+func (s *svc) zipExport(ctx context.Context, userID string, dst io.Writer) error {
+	zw := zip.NewWriter(dst)
+	w, err := zw.Create("README.txt")
+	if err != nil {
+		return err
+	}
 	if _, err := w.Write([]byte(exportReadme)); err != nil {
-		return 0, err
+		return err
 	}
 	for _, file := range exportFiles {
 		rows, err := s.app.DB.Query(ctx, file.sql, userID)
 		if err != nil {
-			return 0, fmt.Errorf("%s: %w", file.name, err)
+			return fmt.Errorf("%s: %w", file.name, err)
 		}
 		var items []json.RawMessage
 		for rows.Next() {
 			var raw []byte
 			if err := rows.Scan(&raw); err != nil {
 				rows.Close()
-				return 0, fmt.Errorf("%s: %w", file.name, err)
+				return fmt.Errorf("%s: %w", file.name, err)
 			}
 			items = append(items, json.RawMessage(raw))
 		}
 		if rows.Close(); rows.Err() != nil {
-			return 0, fmt.Errorf("%s: %w", file.name, rows.Err())
+			return fmt.Errorf("%s: %w", file.name, rows.Err())
 		}
 		var out any = items
 		if items == nil {
@@ -159,22 +183,15 @@ func (s *svc) writeExport(ctx context.Context, userID, key string) (int64, error
 		}
 		w, err := zw.Create(file.name)
 		if err != nil {
-			return 0, err
+			return err
 		}
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(out); err != nil {
-			return 0, err
+			return err
 		}
 	}
-	if err := zw.Close(); err != nil {
-		return 0, err
-	}
-	info, err := f.Stat()
-	if err != nil {
-		return 0, err
-	}
-	return info.Size(), nil
+	return zw.Close()
 }
 
 // exportData asks for a copy of the user's data, or returns the one that is
@@ -222,7 +239,19 @@ func (s *svc) exportDownload(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="shypy-data.zip"`)
 	w.Header().Set("Cache-Control", "no-store")
-	http.ServeFile(w, r, s.exportPath(key))
+	if s.archives == nil {
+		http.ServeFile(w, r, s.exportPath(key))
+		return nil
+	}
+	body, err := s.archives.Get(r.Context(), archiveKey(key))
+	if errors.Is(err, errNoFile) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	defer body.Close()
+	_, _ = io.Copy(w, body) // the status is already sent; a broken download cannot become an error answer
 	return nil
 }
 
@@ -255,8 +284,17 @@ func (s *svc) expireExports(ctx context.Context) error {
 
 func (s *svc) removeExports(keys []string) {
 	for _, k := range keys {
-		if reExportKey.MatchString(k) {
-			_ = os.Remove(s.exportPath(k))
+		if !reExportKey.MatchString(k) {
+			continue
 		}
+		if s.archives == nil {
+			_ = os.Remove(s.exportPath(k))
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		if err := s.archives.Delete(ctx, archiveKey(k)); err != nil {
+			slog.Error("data export: delete archive", "err", err)
+		}
+		cancel()
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vipullsingh/shy-py-chat-app/backend/internal/config"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/core"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/coretest"
 )
@@ -749,9 +750,9 @@ func TestFaves(t *testing.T) {
 	wantErr(t, do(t, "GET", "/faves?tab=nope", me.Token, nil), 422, "validation")
 
 	// The limit (500 by default) is enforced by the server.
-	old := a.Cfg.Limits.FavesMax
-	a.Cfg.Limits.FavesMax = 1
-	defer func() { a.Cfg.Limits.FavesMax = old }()
+	old := a.Limits().FavesMax
+	a.EditLimits(func(l *config.Limits) { l.FavesMax = 1 })
+	defer a.EditLimits(func(l *config.Limits) { l.FavesMax = old })
 	coretest.Must(t, do(t, "PUT", "/faves/"+x.ID, me.Token, nil), 204)
 	if d := wantErr(t, do(t, "PUT", "/faves/"+y.ID, me.Token, nil), 429, "limit_reached"); d["limit"] != float64(1) {
 		t.Fatalf("details = %v", d)
@@ -1163,7 +1164,7 @@ func TestDeleteAccountCancelAndErase(t *testing.T) {
 		t.Error("stale availability must be switched off")
 	}
 	// Registration details are kept apart for the retention period, then purged.
-	days := a.Cfg.Limits.RetentionDays
+	days := a.Limits().RetentionDays
 	if got := scalar[int](t, `select round(extract(epoch from purge_after - erased_at) / 86400)::int from retained_records
 		where user_id=$1 and identities @> jsonb_build_array(jsonb_build_object('kind','phone','value',$2::text))`, s.ID, phone); got != days {
 		t.Errorf("retained for %d days, want %d", got, days)

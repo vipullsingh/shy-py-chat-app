@@ -146,7 +146,7 @@ func (s *service) createComment(w http.ResponseWriter, r *http.Request) error {
 	if err := s.app.Require(ctx, s.app.DB, me, "posting"); err != nil {
 		return err
 	}
-	if err := core.CheckText(in.Text, core.TextRule{Field: "text", Min: 1, Max: s.app.Cfg.Limits.CommentMax}); err != nil {
+	if err := core.CheckText(in.Text, core.TextRule{Field: "text", Min: 1, Max: s.app.Limits().CommentMax}); err != nil {
 		return err
 	}
 

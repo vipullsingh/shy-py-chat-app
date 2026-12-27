@@ -45,13 +45,13 @@ func (s *svc) sweepRooms(ctx context.Context) error {
 // so the sender may ask again and never learns which it was.
 func (s *svc) expireMessageRequests(ctx context.Context) error {
 	_, err := s.app.DB.Exec(ctx, `delete from conversations where status in ('request','declined') and created_at < now() - make_interval(days => $1)`,
-		s.app.Cfg.Limits.MessageRequestTTLDays)
+		s.app.Limits().MessageRequestTTLDays)
 	return err
 }
 
 // trimActivity keeps 90 days of Activity.
 func (s *svc) trimActivity(ctx context.Context) error {
-	_, err := s.app.DB.Exec(ctx, `delete from activity where created_at < now() - make_interval(days => $1)`, s.app.Cfg.Limits.ActivityDays)
+	_, err := s.app.DB.Exec(ctx, `delete from activity where created_at < now() - make_interval(days => $1)`, s.app.Limits().ActivityDays)
 	return err
 }
 
@@ -91,7 +91,7 @@ func (s *svc) purgeDeletedClubs(ctx context.Context) error {
 // lead as many clubs as their plan allows are skipped. A leader who comes back
 // ends the offer.
 func (s *svc) offerLeadership(ctx context.Context) error {
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	// The leader is active again: withdraw any offer and forget who declined.
 	if _, err := s.app.DB.Exec(ctx, `update clubs set leader_offer_to = null, leader_offer_at = null, leader_offer_declined = '{}'
 		where (leader_offer_to is not null or leader_offer_declined <> '{}') and leader_active_at >= now() - make_interval(days => $1)`, lim.LeaderInactiveDays); err != nil {

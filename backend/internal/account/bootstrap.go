@@ -55,7 +55,7 @@ func (s *svc) activeRestriction(ctx context.Context, userID string) (*Restrictio
 func (s *svc) bootstrap(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	id := uid(r)
-	cfg := s.app.Cfg
+	cfg, prices := s.app.Cfg, s.app.Prices()
 	step, err := s.effectiveStep(ctx, s.app.DB, id)
 	if err != nil {
 		return err
@@ -87,11 +87,11 @@ func (s *svc) bootstrap(w http.ResponseWriter, r *http.Request) error {
 		"me":             me,
 		"onboardingStep": step,
 		"config": map[string]any{
-			"limits":      cfg.Limits,
-			"promote":     cfg.Promote,
-			"plusPlans":   cfg.Plus,
-			"coinPacks":   cfg.Coins,
-			"spendLimits": cfg.SpendLimits,
+			"limits":      s.app.Limits(),
+			"promote":     prices.Promote,
+			"plusPlans":   prices.Plus,
+			"coinPacks":   prices.Coins,
+			"spendLimits": prices.SpendLimits,
 			"features":    cfg.Features,
 		},
 		"restriction":  restriction,

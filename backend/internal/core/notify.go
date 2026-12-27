@@ -139,7 +139,7 @@ func (a *App) PushIfAllowed(ctx context.Context, userID, prefKey, title, body st
 		}
 		// At most N pushes a day, not counting talk requests and messages.
 		if prefKey != "talkRequests" && prefKey != "messages" && prefKey != "messageRequests" {
-			if err := a.Use(ctx, a.DB, userID, "push", a.Cfg.Limits.PushPerDay, false, ""); err != nil {
+			if err := a.Use(ctx, a.DB, userID, "push", a.Limits().PushPerDay, false, ""); err != nil {
 				return
 			}
 		}

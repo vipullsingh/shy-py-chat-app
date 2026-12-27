@@ -146,7 +146,7 @@ func (s *svc) listClubMessages(w http.ResponseWriter, r *http.Request) error {
 	offset, limit := httpx.Page(r)
 	visitor := c.role() == ""
 	if visitor {
-		offset, limit = 0, s.app.Cfg.Limits.ClubVisitorMessages
+		offset, limit = 0, s.app.Limits().ClubVisitorMessages
 	}
 	list, err := s.clubMessages(ctx, uid, `cm.club_id = $2 order by cm.created_at desc, cm.id limit $3 offset $4`, c.ID, limit, offset)
 	if err != nil {
@@ -277,7 +277,7 @@ func (s *svc) postClubMessage(w http.ResponseWriter, r *http.Request) error {
 	if err := s.app.Require(ctx, s.app.DB, uid, "messages"); err != nil {
 		return err
 	}
-	body, media, err := s.content(ctx, uid, &in, s.app.Cfg.Limits.ClubVoiceMaxSec)
+	body, media, err := s.content(ctx, uid, &in, s.app.Limits().ClubVoiceMaxSec)
 	if err != nil {
 		return err
 	}
@@ -287,8 +287,8 @@ func (s *svc) postClubMessage(w http.ResponseWriter, r *http.Request) error {
 		if mentioned, stripped, err = s.mentions(ctx, id, in.Text); err != nil {
 			return err
 		}
-		if n := utf8.RuneCountInString(in.Text); n < 1 || n > s.app.Cfg.Limits.MessageMax {
-			return httpx.Validation("text", fmt.Sprintf("Write 1 to %d characters.", s.app.Cfg.Limits.MessageMax))
+		if n := utf8.RuneCountInString(in.Text); n < 1 || n > s.app.Limits().MessageMax {
+			return httpx.Validation("text", fmt.Sprintf("Write 1 to %d characters.", s.app.Limits().MessageMax))
 		}
 		// Safety check on the text without the mentions; an empty rest (only mentions) is fine.
 		if err := core.CheckText(stripped, core.TextRule{}); err != nil {

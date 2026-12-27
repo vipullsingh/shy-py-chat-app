@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -53,16 +54,35 @@ func (d diskStorage) Delete(_ context.Context, key string) error {
 }
 
 // s3Storage talks to an S3-compatible bucket with path-style requests signed
-// with AWS Signature Version 4. It needs no SDK: two calls, PUT and DELETE.
+// with AWS Signature Version 4. It needs no SDK: three calls, PUT, GET and DELETE.
 type s3Storage struct {
 	cfg    config.Storage
+	bucket string
+	public bool // the media bucket behind the CDN; false for the private bucket
 	client *http.Client
 	now    func() time.Time
 }
 
+// newS3Storage is the public media bucket.
 func newS3Storage(cfg config.Storage) *s3Storage {
-	return &s3Storage{cfg: cfg, client: &http.Client{Timeout: 30 * time.Second}, now: time.Now}
+	return &s3Storage{cfg: cfg, bucket: cfg.Bucket, public: true, client: &http.Client{Timeout: 30 * time.Second}, now: time.Now}
 }
+
+// newPrivateS3 is the bucket for files only the API may read (data exports).
+func newPrivateS3(cfg config.Storage) *s3Storage {
+	return &s3Storage{cfg: cfg, bucket: cfg.PrivateBucket, client: &http.Client{Timeout: 60 * time.Second}, now: time.Now}
+}
+
+// Get opens a file. The caller closes it. A missing file is errNoFile.
+func (s *s3Storage) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	res, err := s.request(ctx, http.MethodGet, key, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	return res.Body, nil
+}
+
+var errNoFile = errors.New("storage: no such file")
 
 func (s *s3Storage) Put(ctx context.Context, key string, data []byte, contentType string) (string, error) {
 	if err := s.do(ctx, http.MethodPut, key, data, contentType); err != nil {
@@ -76,30 +96,45 @@ func (s *s3Storage) Delete(ctx context.Context, key string) error {
 }
 
 func (s *s3Storage) do(ctx context.Context, method, key string, body []byte, contentType string) error {
-	// Keys are hex names with an extension (reMediaKey), so the path needs no escaping.
-	path := "/" + s.cfg.Bucket + "/" + key
+	res, err := s.request(ctx, method, key, body, contentType)
+	if err != nil {
+		if method == http.MethodDelete && errors.Is(err, errNoFile) {
+			return nil
+		}
+		return err
+	}
+	return res.Body.Close()
+}
+
+// request sends one signed request and returns the answer when it succeeded.
+func (s *s3Storage) request(ctx context.Context, method, key string, body []byte, contentType string) (*http.Response, error) {
+	// Keys are hex names with an extension (reMediaKey, reExportKey), so the path needs no escaping.
+	path := "/" + s.bucket + "/" + key
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(s.cfg.Endpoint, "/")+path, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	if method == http.MethodPut {
+	if method == http.MethodPut && s.public {
 		// Keys never change content, so a CDN and the app may cache for good.
 		req.Header.Set("Cache-Control", "public, max-age=31536000, immutable")
 	}
 	s.sign(req, path, body)
 	res, err := s.client.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer res.Body.Close()
-	if res.StatusCode >= 300 && !(method == http.MethodDelete && res.StatusCode == http.StatusNotFound) {
+	if res.StatusCode >= 300 {
+		defer res.Body.Close()
+		if res.StatusCode == http.StatusNotFound {
+			return nil, errNoFile
+		}
 		msg, _ := io.ReadAll(io.LimitReader(res.Body, 512))
-		return fmt.Errorf("storage %s: %s: %s", method, res.Status, strings.TrimSpace(string(msg)))
+		return nil, fmt.Errorf("storage %s: %s: %s", method, res.Status, strings.TrimSpace(string(msg)))
 	}
-	return nil
+	return res, nil
 }
 
 // sign adds the Signature Version 4 headers. Signed headers: host,

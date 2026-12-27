@@ -27,7 +27,7 @@ var (
 // phone numbers or banned words; it need not be unique).
 func (s *svc) cleanNickname(raw string) (string, error) {
 	nick := strings.Join(strings.Fields(raw), " ")
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	if err := core.CheckText(nick, core.TextRule{Field: "nickname", Min: lim.NicknameMin, Max: lim.NicknameMax}); err != nil {
 		return "", err
 	}
@@ -53,7 +53,7 @@ func validateLanguages(langs []core.Lang, max int) error {
 
 // cleanInterests allows none (skipped) or InterestsMin–InterestsMax known interests.
 func (s *svc) cleanInterests(in []string) ([]string, error) {
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	out := []string{}
 	for _, i := range in {
 		if !validInterest(i) {
@@ -155,7 +155,7 @@ func (s *svc) patchMe(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	up := &update{}
 
 	if v, ok, null, err := field[string](raw, "nickname"); err != nil {
@@ -336,7 +336,7 @@ func (s *svc) addPhoto(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	limit := s.app.Cfg.Limits.PhotosMax
+	limit := s.app.Limits().PhotosMax
 	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
 		// The user row lock makes the count check safe against a double tap.
 		var n, pos int
@@ -394,7 +394,7 @@ func (s *svc) setAvailability(w http.ResponseWriter, r *http.Request) error {
 		}
 		err := s.app.DB.QueryRow(ctx, `with old as (select coalesce(available_until > now(), false) as was from users where id=$1)
 			update users set available_until = now() + make_interval(mins => $2), last_seen_at = now() where id=$1
-			returning available_until, (select was from old)`, id, s.app.Cfg.Limits.AvailableIdleMin).Scan(&expires, &wasOn)
+			returning available_until, (select was from old)`, id, s.app.Limits().AvailableIdleMin).Scan(&expires, &wasOn)
 		if err != nil {
 			return err
 		}
@@ -418,7 +418,7 @@ func (s *svc) announceAvailability(ctx context.Context, id string, on bool) {
 		return
 	}
 	rows, err := a.DB.Query(ctx, `select f.user_id::text from faves f join users u on u.id = f.user_id
-		where f.fave_id = $1 and u.status = 'active' and `+core.NotBlockedSQL("f.user_id", "$1")+` limit $2`, id, a.Cfg.Limits.FavesMax)
+		where f.fave_id = $1 and u.status = 'active' and `+core.NotBlockedSQL("f.user_id", "$1")+` limit $2`, id, a.Limits().FavesMax)
 	if err != nil {
 		return
 	}
