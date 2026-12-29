@@ -8,6 +8,8 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+.tools/
+.logs/
 backend/.data/
 backend/bin/
 backend/*.exe

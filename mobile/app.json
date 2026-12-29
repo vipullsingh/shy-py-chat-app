@@ -88,7 +88,7 @@
         {
           "photosPermission": "ShyPy lets you pick a profile photo or a photo to send.",
           "cameraPermission": "ShyPy uses the camera for profile photos, only when you ask.",
-          "microphonePermission": false
+          "microphonePermission": "ShyPy needs the microphone for voice calls and live rooms."
         }
       ],
       "@livekit/react-native-expo-plugin",

@@ -866,6 +866,17 @@ func TestCallConnectEndAndRate(t *testing.T) {
 	if theirs.EndReason == nil || *theirs.EndReason != "peer_hangup" {
 		t.Fatalf("peer view = %+v", theirs)
 	}
+	// A block is known only to the person who blocked: the other sees an ordinary hang-up (PRD R2).
+	exec(t, `update calls set end_reason='blocked', ended_by=$2 where id=$1`, id, a.ID)
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/calls/"+id, b.Token, nil), 200).JSON(t, &c)
+	if c.EndReason == nil || *c.EndReason != "peer_hangup" {
+		t.Fatalf("the blocked person sees end reason %v", c.EndReason)
+	}
+	coretest.Must(t, coretest.Do(t, "GET", "/v1/calls/"+id, a.Token, nil), 200).JSON(t, &c)
+	if c.EndReason == nil || *c.EndReason != "blocked" {
+		t.Fatalf("the blocker sees end reason %v", c.EndReason)
+	}
+	exec(t, `update calls set end_reason='hangup' where id=$1`, id)
 	// Hanging up closes the media room, so a token that is still valid carries no audio.
 	coretest.App().Wait()
 	if !coretest.RoomClosed(join.Media.Room) {
@@ -971,7 +982,7 @@ func TestCallSweeps(t *testing.T) {
 	exec(t, `update talk_requests set closed_at = now() - interval '2 hours' where from_id=$1`, a.ID)
 	join = startCall(t, a, b, true)
 	coretest.Must(t, coretest.Do(t, "POST", "/v1/calls/"+join.Call.ID+"/game", a.Token, map[string]any{"action": "invite", "game": "questions"}), 200)
-	exec(t, `update calls set status='ended', ended_at=now(), end_reason='blocked' where id=$1`, join.Call.ID)
+	exec(t, `update calls set status='ended', ended_at=now(), end_reason='blocked', ended_by=$2 where id=$1`, join.Call.ID, a.ID)
 	if err := svc.sweepCalls(ctx); err != nil {
 		t.Fatal(err)
 	}

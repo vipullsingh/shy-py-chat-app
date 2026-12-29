@@ -120,7 +120,7 @@ func (s *service) callGame(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if !s.app.Cfg.Features.Games {
-		return httpx.ErrNotFound
+		return httpx.Err(http.StatusForbidden, "feature_off", "This isn't available yet.")
 	}
 	c, err := s.participantCall(ctx, s.app.DB, r)
 	if err != nil {

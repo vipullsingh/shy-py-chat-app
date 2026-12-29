@@ -10,8 +10,18 @@ import i18n from '@/i18n';
 
 import { localServerMessage } from './serverMessage';
 
-const DEFAULT_URL = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_URL).replace(/\/+$/, '');
+// Without EXPO_PUBLIC_API_URL the API is expected on the machine that serves the bundle, so the same
+// start works on an emulator, a simulator and a real phone on the same Wi-Fi. The Android emulator
+// reaches that machine at 10.0.2.2 when the bundle came through a loopback address.
+function defaultUrl(): string {
+  const port = process.env.EXPO_PUBLIC_API_PORT || '8080';
+  const loopback = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
+  // On the web the page's own address is that machine (a phone's browser opens http://<computer>:8082).
+  const devHost = Platform.OS === 'web' ? (globalThis.location?.hostname ?? '') : (Constants.expoConfig?.hostUri ?? '').split(':')[0];
+  const host = !devHost || devHost === 'localhost' || devHost === '127.0.0.1' ? loopback : devHost;
+  return `http://${host}:${port}`;
+}
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL || defaultUrl()).replace(/\/+$/, '');
 export const API_BASE = `${API_URL}/v1`;
 const APP_VERSION = Constants.expoConfig?.version ?? '';
 

@@ -345,6 +345,7 @@ type ClubBrief struct {
 	MyRole      *string   `json:"myRole"`
 	MyStatus    *string   `json:"myStatus"`
 	Muted       bool      `json:"muted"`
+	Full        bool      `json:"full"`
 }
 
 // clubs lists clubs as the viewer ($1) sees them. where filters on c (the
@@ -373,7 +374,8 @@ func (s *svc) clubs(ctx context.Context, viewer, where string, args ...any) ([]C
 		if roomID != nil && title != nil {
 			c.Live = &ClubLive{RoomID: *roomID, Title: *title, Listeners: listeners}
 		}
-		if status != nil && slices.Contains([]string{"member", "requested", "banned"}, *status) {
+		c.Full = c.MemberCount >= s.app.Limits().ClubMembersMax
+		if status != nil && slices.Contains([]string{"member", "requested", "invited", "banned"}, *status) {
 			c.MyStatus = status
 			if *status == "member" {
 				c.MyRole = role

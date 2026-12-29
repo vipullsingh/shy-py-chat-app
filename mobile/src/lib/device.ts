@@ -1,6 +1,7 @@
 // Registers this phone with the server (P8/P9): its model for the "active devices" list and, when
 // notifications are allowed, its native push token (APNs or FCM) so pushes can reach it.
 // Expo Go on Android and the web have no remote push: the device is still registered, without a token.
+import { isRunningInExpoGo } from 'expo';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
@@ -10,8 +11,12 @@ import { Platform } from 'react-native';
 import { api } from '@/api/client';
 import { useAuth } from '@/state/auth';
 
+// expo-notifications throws on Android in Expo Go as soon as a push token API is touched, so those
+// calls are skipped there (and on the web, which has no native push).
+const PUSH_AVAILABLE = Platform.OS !== 'web' && !(Platform.OS === 'android' && isRunningInExpoGo());
+
 async function pushToken(): Promise<string> {
-  if (Platform.OS === 'web' || !Device.isDevice) return '';
+  if (!PUSH_AVAILABLE || !Device.isDevice) return '';
   try {
     const permission = await Notifications.getPermissionsAsync();
     if (!permission.granted) return '';
@@ -50,7 +55,7 @@ export function useDeviceRegistration() {
   useEffect(() => {
     if (!signedIn) return;
     void registerDevice();
-    if (Platform.OS === 'web') return;
+    if (!PUSH_AVAILABLE) return;
     const sub = Notifications.addPushTokenListener((token) => {
       if (typeof token.data === 'string') void registerDevice(token.data);
     });

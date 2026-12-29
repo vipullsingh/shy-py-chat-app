@@ -281,7 +281,7 @@ func (s *svc) banMember(ctx context.Context, tx pgx.Tx, clubID, actor, actorRole
 func (s *svc) afterBan(clubID, clubName, target, reason string, rooms []string) {
 	s.app.Go(func(ctx context.Context) {
 		text, textHI := "You were banned from "+clubName+".", "आपको "+clubName+" से प्रतिबंधित कर दिया गया है।"
-		if reason != "" {
+		if reason = strings.TrimRight(strings.TrimSpace(reason), ".।"); reason != "" {
 			text += " Reason: " + reason + "."
 			textHI += " कारण: " + reason + "।"
 		}

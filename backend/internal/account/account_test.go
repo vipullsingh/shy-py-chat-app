@@ -595,6 +595,12 @@ func TestOtherProfileHonoursPrivacy(t *testing.T) {
 	if me := ok(t, "GET", "/me", owner.Token, nil); len(me["photos"].([]any)) != 2 || me["avatar"].(map[string]any)["status"] != "in_review" {
 		t.Fatalf("owner sees %v", me["photos"])
 	}
+	// The same holds wherever the person is shown as a row or a card.
+	exec(t, `insert into faves(user_id, fave_id) values($1,$2)`, viewer.ID, owner.ID)
+	row := items(t, ok(t, "GET", "/faves?tab=mine", viewer.Token, nil))[0].(map[string]any)["user"].(map[string]any)
+	if av := row["avatar"].(map[string]any); av["kind"] != "illustration" || av["url"] != nil || av["key"] != "moon" {
+		t.Fatalf("a list row shows the unapproved photo: %v", av)
+	}
 }
 
 func TestBlockedOrUnavailableProfilesAre404(t *testing.T) {

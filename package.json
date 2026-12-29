@@ -5,6 +5,7 @@
   "scripts": {
     "api": "cd backend && go run ./cmd/api",
     "app": "cd mobile && npx expo start",
+    "livekit": "node tools/livekit.mjs",
     "console": "cd console && npm run dev",
     "test": "cd backend && go vet ./... && go test ./... && cd ../mobile && npx tsc --noEmit",
     "test:api": "cd backend && go vet ./... && go test ./...",

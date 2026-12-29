@@ -15,7 +15,7 @@ Overall status is in [STATUS.md](STATUS.md); the sprint order is in [SPRINTS.md]
 | --- | --- | --- |
 | P0 | Breaks a product rule (privacy, safety, 18+) or security. Fix before any outside user | 0 |
 | P1 | Release 1 (Talk) cannot go to a closed beta without it | 17 |
-| P2 | Works, but wrong or incomplete. Fix before public launch | 5 |
+| P2 | Works, but wrong or incomplete. Fix before public launch | 11 |
 | Clubs | Only matters when `FEATURE_CLUBS` is turned on (Release 2) | 1 |
 | Money | Only matters when `FEATURE_MONEY` is turned on (Release 3) | 5 |
 | Deferred | Parked by the owner on 2026-12-26: video calls and SMS verification | 8 |
@@ -125,6 +125,12 @@ Hindi wording is mine and needs a Hindi speaker's review; none of the app change
 | --- | --- | --- | --- | --- | --- | --- |
 | 067 | safety | Ban-evasion check matches on push token and model, which the app never sends (works after 020) | `backend/internal/safety/restrictions.go:151` | Verify after 020 | S | review |
 | 071 | India | The helpline numbers are unverified. There is now one list, used by both the report flow and the help screens | `backend/internal/core/moderation.go` | Verify each number before every release | S | yes |
+| 106 | all | Found by the contract audit (2026-12-28). Some numbers are literals in handlers, not limits an admin can change: support ticket subject (120) and text (2000), deletion reason (500), upload sizes (10 MB image, 12 MB voice), Carousel cards per call (10) | `backend/internal/account/account.go:29`, `backend/internal/account/uploads.go:25`, `backend/internal/talk/carousel.go` | Move them into `config.Limits` | S | yes |
+| 107 | console | Three staff actions answer 409 (as if already handled) for an id that does not exist, instead of 404: ticket reply, photo decision, closing a legal notice | `backend/internal/safety/tickets.go:104`, `backend/internal/safety/photos.go:84`, `backend/internal/safety/legal.go:168` | Tell not-found from closed | S | review |
+| 108 | P7, P9, S1 | The app's API types have drifted from the contract: `Bootstrap` has `minVersion` (not sent) and lacks `rulesVersion`, `badges`, `deletion`; `PrivacySettings` lacks `showState` and `acceptGifts`, and no screen offers the `acceptGifts` switch; `Consent` lacks `required`; adding a sign-in method supports only the code form; the restore and spending-limit results are typed too narrowly | `mobile/src/api/types.ts:51`, `mobile/src/api/settings.ts`, `mobile/src/api/money.ts` | Bring the types in line; add the gifts switch to P7 | M | review |
+| 109 | H7 | Carousel cards are thinner than the profile the contract promises: received gifts and shared clubs are always empty, and `relation.blockedByMe` and `privateProfile` are never set | `backend/internal/talk/carousel.go:25` | Fill them, or say in the contract that a card is a short profile | S | review |
+| 110 | safety | Rejecting a topic that a watch word held (`remove_content`) also gives its author a 7-day warning. The PRD does not say whether a held topic that never went live should count against the person | `backend/internal/safety/admin.go:334` | Owner decision | S | review |
+| 111 | all | Some times may be sent with the server's zone offset rather than in UTC (tickets, legal notices, photo review, received gifts): the handlers do not convert them. Not confirmed by running it; any RFC 3339 reader still parses them | `backend/internal/safety/tickets.go:59`, `backend/internal/safety/legal.go:49` | Check the output on a server not set to UTC; convert | S | review |
 
 ## Clubs (Release 2): fix before `FEATURE_CLUBS` is turned on
 
@@ -167,6 +173,7 @@ Not to be worked on until the owner reopens them. `FEATURE_VIDEO` is off outside
 
 ## Not yet audited
 
-These were not checked, so they may hold more issues: `docs/api.md` against the handlers; Hindi and English string
+`docs/api.md` was checked against the handlers on 2026-12-28 (every route, then request and response shapes by
+reading; faults fixed that day, the rest are issues 106 to 111). Still not checked, so they may hold more issues: Hindi and English string
 files key by key (key counts match); layouts at 200% text and with a screen reader; anything that only shows up
 on a real device.

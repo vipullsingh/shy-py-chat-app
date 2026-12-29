@@ -13,9 +13,9 @@ npm start                   # then press a (Android), i (iOS) or w (web)
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `EXPO_PUBLIC_API_URL` | `http://localhost:8080` (`http://10.0.2.2:8080` on the Android emulator) | Base URL of the Go API, without `/v1` |
+| `EXPO_PUBLIC_API_URL` | port 8080 (or `EXPO_PUBLIC_API_PORT`) on the computer that runs `expo start` | Base URL of the Go API, without `/v1` |
 
-On a real phone, set `EXPO_PUBLIC_API_URL` to your computer's LAN address, for example `http://192.168.1.20:8080`.
+A real phone on the same Wi-Fi needs no setting: the app uses the address it loaded the bundle from. Set `EXPO_PUBLIC_API_URL` only when the API runs somewhere else.
 
 ## Real calls need a development build
 

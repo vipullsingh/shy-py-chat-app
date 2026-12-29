@@ -506,7 +506,7 @@ func (s *service) promoteTopic(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if !s.app.Cfg.Features.Money {
-		return httpx.ErrNotFound
+		return httpx.Err(http.StatusForbidden, "feature_off", "This isn't available yet.")
 	}
 	cost := -1
 	for _, o := range s.app.Prices().Promote {

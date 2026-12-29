@@ -154,7 +154,8 @@ The PRD puts the moderator console in Release 1.
 - [x] Crash reporting for JavaScript errors (own endpoint + console page); native crashes not caught
 - [ ] Measure the PRD performance targets; load test accept and call setup
 - [ ] Emulator and modified-app checks
-- [ ] e2e extended to search, carousel, reports, appeals, settings, deletion; first mobile component tests
+- [x] e2e extended to search, carousel, reports, appeals, settings, deletion
+- [ ] First mobile component tests
 - [x] Feature flags off for clubs, money, video and games, including on the server and the Clubs tab
 - [ ] Store listings, screenshots, review notes and demo account
 - [ ] Closed beta with real users; fix what it finds

@@ -199,6 +199,10 @@ func (s *service) callViews(ctx context.Context, rows []callRow, viewerID string
 			if reason == "hangup" && (c.EndedBy == nil || *c.EndedBy != viewerID) {
 				reason = "peer_hangup"
 			}
+			// A block is known only to the person who blocked (PRD R2): to the other it is an ordinary hang-up.
+			if reason == "blocked" && (c.EndedBy == nil || *c.EndedBy != viewerID) {
+				reason = "peer_hangup"
+			}
 			v.EndReason = &reason
 		}
 		out = append(out, v)
@@ -494,7 +498,7 @@ func (s *service) callVideo(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if !s.app.Cfg.Features.Video {
-		return httpx.ErrNotFound
+		return httpx.Err(http.StatusForbidden, "feature_off", "This isn't available yet.")
 	}
 	c, err := s.participantCall(ctx, s.app.DB, r)
 	if err != nil {

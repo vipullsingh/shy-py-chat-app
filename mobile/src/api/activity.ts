@@ -5,7 +5,7 @@ import type { Activity } from './models';
 export type ActivityKind = Activity['kind'];
 
 export const activityApi = {
-  /** `kind` may list several kinds separated by commas. */
+  /** `kind` is one kind; leave it out for everything. */
   list: (params: { kind?: string; cursor?: string | null } = {}) => api.get<Page<Activity>>('/activity', params),
   /** Mark as read. All items when `ids` is omitted (sticky moderation notices stay until opened). */
   read: (ids?: string[]) => api.post<void>('/activity/read', ids ? { ids } : {}),

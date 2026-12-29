@@ -7,6 +7,20 @@
 //
 // The Google client ids the app uses at run time are EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID and
 // EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID (see src/features/onboarding/oauthNative.native.ts).
+const { withGradleProperties } = require('expo/config-plugins');
+
+// Windows without long-path support cannot build object files whose path passes 260 characters
+// (react-native-gesture-handler's are about 340 under a normal project folder). Expo lifts CMake's
+// limit to 1024 on the assumption that long paths are on; 0 gives CMake its own Windows limit back,
+// so it shortens those file names itself.
+const withShortNativePaths = (config) =>
+  withGradleProperties(config, (cfg) => {
+    const key = 'expo.android.cmakeObjectPathMax';
+    cfg.modResults = cfg.modResults.filter((item) => !(item.type === 'property' && item.key === key));
+    cfg.modResults.push({ type: 'property', key, value: '0' });
+    return cfg;
+  });
+
 module.exports = ({ config }) => {
   const plugins = [...(config.plugins ?? [])];
   const android = { ...config.android };
@@ -16,5 +30,6 @@ module.exports = ({ config }) => {
   if (process.env.GOOGLE_SERVICES_JSON) {
     android.googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
   }
-  return { ...config, plugins, android };
+  const next = { ...config, plugins, android };
+  return process.platform === 'win32' ? withShortNativePaths(next) : next;
 };

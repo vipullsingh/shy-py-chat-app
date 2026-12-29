@@ -36,7 +36,7 @@ The two overall figures are judgements, not measurements. The per-screen figures
 | Analytics | about 80% | Server records the PRD events with consent; JavaScript crashes are reported to our own API and listed in the console (not yet seen from a released build, native crashes not caught); consent is off by default |
 | India compliance in code | about 80% | Deletion, consent records, export, grievance handling, legal-notice queue and one-year retention done; age verification and the lawyer's review are open |
 | Hosting, CI and release tooling | about 40% | Migrations, logging, health, shutdown, Dockerfile (never run), CI, storage interface, live limits and prices, and `eas.json` exist; nothing is deployed |
-| Automated tests | about 65% | Go tests are good; e2e covers Talk, coins, Plus, promotion, clubs and rooms (75 checks); no mobile tests |
+| Automated tests | about 65% | Go tests are good; e2e covers Talk, coins, Plus, promotion, clubs and rooms, search, the Carousel, settings, a report with its moderation case and appeal, and scheduling an account deletion (139 checks); no mobile tests |
 
 ## By screen
 
@@ -67,7 +67,7 @@ One is left. The others were fixed and removed from this table; see [ISSUES.md](
 ## Method
 
 - **Run:** `go vet` and `go test ./...` (pass, 8 packages), `tsc --noEmit`, lint and the web export (pass), the console
-  build (pass), and `npm run e2e` against a local API (75 checks pass).
+  build (pass), and `npm run e2e` against a local API (139 checks pass with `E2E_STAFF=1`).
 - **Read:** each of the 47 screens was compared with `docs/screens/<ID>.md` item by item, and PRD sections 2 and
   10 to 12 were compared with the code. Nothing was run on a device, so a screen scored 100 can still fail there.
 - **Not checked:** `docs/api.md` against the handlers; Hindi and English files key by key (key counts match);

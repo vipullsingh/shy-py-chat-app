@@ -4,7 +4,13 @@
 // they connect, hang up, chat, send a gift, promote a topic, subscribe to Plus, run a club with a live
 // room, and finally one blocks the other. Clubs need accounts a week old: to cover them, start the API
 // with LIMITS_JSON={"clubMinAccountDays":0}.
+// It also covers search, the Carousel, settings, a report and scheduling an account deletion. With
+// E2E_STAFF=1 it makes two moderators (`go run ./cmd/staff`, which needs Go and reaches the database through
+// DATABASE_URL, by default the dev database) and runs a case and its appeal through them.
 // Exits non-zero on the first failed expectation.
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
 const BASE = (process.argv[2] ?? 'http://localhost:8080') + '/v1';
 const WS = BASE.replace(/^http/, 'ws');
 let step = 0;
@@ -51,7 +57,24 @@ async function signUp(nickname, illustration) {
   ok(r.status === 200 && r.json.onboardingStep === 'done', `${nickname}: onboarding done`, r.json);
   const boot = await call('GET', '/bootstrap', token);
   ok(boot.json.me?.nickname === nickname && boot.json.config?.limits, `${nickname}: bootstrap returns profile and config`, boot.json);
-  return { token, id: boot.json.me.id, nickname, events: [] };
+  return { token, id: boot.json.me.id, nickname, phone, events: [] };
+}
+
+/** Sign in again: a role given by cmd/staff is read at sign-in. */
+async function signInAgain(user) {
+  let r = await call('POST', '/auth/otp/start', null, { channel: 'phone', phone: user.phone });
+  if (r.code === 'resend_too_soon') {
+    // A second code for the same number has to wait (about 30 seconds in dev).
+    await new Promise((done) => setTimeout(done, Math.max(0, new Date(r.json.error.details.retryAt) - Date.now()) + 500));
+    r = await call('POST', '/auth/otp/start', null, { channel: 'phone', phone: user.phone });
+  }
+  r = await call('POST', '/auth/otp/verify', null, { requestId: r.json.requestId, code: r.json.devCode });
+  ok(r.status === 200 && r.json.accessToken && !r.json.isNew, `${user.nickname}: signed in again`, r.json);
+  user.token = r.json.accessToken;
+}
+
+function makeStaff(user, role) {
+  execFileSync('go', ['run', './cmd/staff', user.id, role], { cwd: fileURLToPath(new URL('../backend', import.meta.url)), stdio: 'pipe' });
 }
 
 function connect(user) {
@@ -224,6 +247,113 @@ if (features.clubs) {
     ok(r.status >= 400, 'an ended room cannot be joined', r.json);
   }
 }
+
+// Search (H3)
+r = await call('GET', '/search?type=topics&q=' + 'chai', arjun.token);
+ok(r.status === 200 && r.json.items.some((t) => t.id === topic.id), "search finds Meera's topic by a word in it", r.json);
+r = await call('GET', '/search?type=people&q=Meera', arjun.token);
+ok(r.status === 200 && r.json.items.some((u) => u.id === meera.id), 'search finds Meera by nickname', r.json);
+ok(!JSON.stringify(r.json).includes('+91'), 'and shows no phone number');
+r = await call('GET', '/search/suggest', arjun.token);
+ok(r.status === 200 && r.json.recent.includes('Meera'), 'the search is remembered as recent', r.json);
+r = await call('PATCH', '/settings/privacy', meera.token, { appearInSearch: false });
+ok(r.status === 200 && r.json.appearInSearch === false, 'Meera leaves search', r.json);
+r = await call('GET', '/search?type=people&q=Meera', arjun.token);
+ok(r.status === 200 && !r.json.items.some((u) => u.id === meera.id), 'and search no longer finds her', r.json);
+await call('PATCH', '/settings/privacy', meera.token, { appearInSearch: true });
+r = await call('GET', '/search?type=nothing&q=x', arjun.token);
+ok(r.status === 422, 'an unknown search type is refused', r.json);
+
+// Carousel (H7)
+await call('PUT', '/me/availability', arjun.token, { available: false });
+r = await call('GET', '/carousel', arjun.token);
+ok(r.status === 409 && r.code === 'switch_off', 'the Carousel needs the available switch', r.json);
+r = await call('PUT', '/me/availability', arjun.token, { available: true });
+ok(r.status === 200 && r.json.available, 'Arjun turns it on', r.json);
+await call('PUT', '/me/availability', meera.token, { available: true });
+r = await call('GET', '/carousel', arjun.token);
+ok(r.status === 200 && r.json.cards.some((c) => c.id === meera.id), 'the Carousel shows Meera', r.json);
+r = await call('POST', '/carousel/skip', arjun.token, { userId: meera.id });
+ok(r.status === 204, 'Arjun skips her', r.json);
+r = await call('GET', '/carousel', arjun.token);
+ok(r.status === 200 && !r.json.cards.some((c) => c.id === meera.id), 'and she is not shown again', r.json);
+
+// Settings (P7, P8)
+r = await call('PATCH', '/settings/notifications', meera.token, { quietHours: { enabled: true, start: '25:00', end: '07:00', tz: 'Asia/Kolkata' } });
+ok(r.status === 422, 'quiet hours with an impossible time are refused', r.json);
+r = await call('PATCH', '/settings/notifications', meera.token, { comments: false, quietHours: { enabled: true, start: '22:30', end: '06:30', tz: 'Asia/Kolkata' } });
+ok(r.status === 200 && r.json.comments === false && r.json.quietHours.start === '22:30', 'notification settings are saved', r.json);
+r = await call('PATCH', '/settings/app', meera.token, { language: 'hi' });
+r = await call('GET', '/settings/app', meera.token);
+ok(r.status === 200 && r.json.language === 'hi', 'the app language is saved', r.json);
+r = await call('PATCH', '/settings/privacy', meera.token, { whoCanTalk: 'none' });
+ok(r.status === 200 && r.json.whoCanTalk === 'none', 'Meera turns talk requests off', r.json);
+r = await call('POST', '/talk-requests', arjun.token, { toUserId: meera.id, source: 'profile' });
+ok(r.status >= 400 && r.status < 500, 'and Arjun cannot ask her to talk', r.json);
+await call('PATCH', '/settings/privacy', meera.token, { whoCanTalk: 'everyone' });
+
+// Reports, moderation and appeal (R1, R3)
+const kabir = await signUp('Kabir', meta.json.illustrations[2 % meta.json.illustrations.length]);
+await connect(kabir);
+r = await call('POST', '/topics', kabir.token, { text: 'Anyone up for a slow chat about old Hindi film songs tonight?', language: 'hi', category: 'music', audience: 'everyone', callsAllowed: true });
+ok(r.status === 200, 'Kabir posts a topic', r.json);
+const kabirTopic = r.json;
+r = await call('POST', '/reports', arjun.token, { target: { type: 'topic', id: kabirTopic.id }, reason: 'harassment', details: 'e2e report' });
+ok(r.status === 200 && r.json.id, 'Arjun reports it', r.json);
+const reportId = r.json.id;
+r = await call('POST', '/reports', kabir.token, { target: { type: 'topic', id: kabirTopic.id }, reason: 'harassment' });
+ok(r.status >= 400 && r.status < 500, 'nobody can report their own content', r.json);
+r = await call('GET', '/admin/queue', arjun.token);
+ok(r.status === 403, 'a member cannot open the moderation queue', r.json);
+if (process.env.E2E_STAFF === '1') {
+  const mod1 = await signUp('ModOne', meta.json.illustrations[0]);
+  const mod2 = await signUp('ModTwo', meta.json.illustrations[0]);
+  makeStaff(mod1, 'moderator');
+  makeStaff(mod2, 'moderator');
+  await signInAgain(mod1);
+  await signInAgain(mod2);
+  r = await call('GET', '/admin/queue', mod1.token);
+  ok(r.status === 200 && r.json.items.some((c) => c.id === reportId), 'a moderator sees the report in the queue', r.json);
+  r = await call('POST', `/admin/cases/${reportId}/action`, mod1.token, { action: 'limit', features: ['posting'], days: 3, templateKey: 'harassment', note: 'e2e' });
+  ok(r.status === 200, 'the moderator limits posting for 3 days', r.json);
+  ok(await waitFor(kabir, 'restriction.applied'), 'Kabir is told in real time');
+  r = await call('GET', '/restriction', kabir.token);
+  ok(r.status === 200 && r.json?.level === 'limit' && r.json.features.includes('posting'), 'Kabir sees the restriction', r.json);
+  const restriction = r.json;
+  ok(!JSON.stringify(restriction).includes(arjun.id) && !JSON.stringify(restriction).includes('Arjun'), 'which does not say who reported');
+  r = await call('POST', '/topics', kabir.token, { text: 'Trying to post while limited, this should not go through.', language: 'hi', category: 'music', audience: 'everyone', callsAllowed: true });
+  ok(r.status === 403 && r.code === 'restricted', 'and cannot post', r.json);
+  r = await call('POST', `/restriction/${restriction.id}/appeal`, kabir.token, { text: 'I think this was a mistake: the topic is about film songs.' });
+  ok(r.status === 200 || r.status === 204, 'Kabir appeals', r.json);
+  r = await call('POST', `/restriction/${restriction.id}/appeal`, kabir.token, { text: 'Once more.' });
+  ok(r.status === 409 && r.code === 'already_appealed', 'only one appeal per action', r.json);
+  r = await call('GET', '/admin/appeals', mod2.token);
+  const appeal = r.json.items?.find((a) => a.restriction?.id === restriction.id || a.restrictionId === restriction.id);
+  ok(r.status === 200 && appeal, 'the appeal is in the moderators\' list', r.json);
+  r = await call('POST', `/admin/appeals/${appeal.id}`, mod1.token, { decision: 'upheld', reply: 'Same moderator.' });
+  ok(r.status === 403 && r.code === 'same_moderator', 'the moderator who acted cannot decide the appeal', r.json);
+  r = await call('POST', `/admin/appeals/${appeal.id}`, mod2.token, { decision: 'overturned', reply: 'The topic does not break the rules.' });
+  ok(r.status === 200 || r.status === 204, 'a different moderator overturns it', r.json);
+  r = await call('GET', '/restriction', kabir.token);
+  ok(r.status === 200 && r.json === null, 'Kabir is no longer restricted', r.json);
+  makeStaff(mod1, 'user');
+  makeStaff(mod2, 'user');
+} else {
+  ok(true, 'moderation and appeals skipped (set E2E_STAFF=1 to cover them)');
+}
+
+// Account deletion (P9)
+r = await call('POST', '/account/delete', kabir.token, { reason: 'e2e' });
+ok(r.status === 200 && r.json.scheduledFor, 'Kabir schedules his account for deletion', r.json);
+r = await call('GET', '/bootstrap', kabir.token);
+ok(r.json.deletion?.scheduledFor, 'the app is told a deletion is pending', r.json.deletion);
+r = await call('GET', '/feed?tab=new', arjun.token);
+ok(!r.json.items.some((t) => t.id === kabirTopic.id), 'his topic leaves the feed meanwhile', r.json);
+r = await call('POST', '/account/delete/cancel', kabir.token);
+ok(r.status === 204, 'Kabir cancels the deletion', r.json);
+r = await call('GET', '/bootstrap', kabir.token);
+ok(r.json.deletion === null, 'and nothing is pending any more', r.json.deletion);
+kabir.ws.close();
 
 // Privacy and blocking
 r = await call('GET', `/users/${meera.id}`, arjun.token);

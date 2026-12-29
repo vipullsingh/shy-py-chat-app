@@ -117,6 +117,10 @@ func (a *App) Briefs(ctx context.Context, q Querier, ids []string) (map[string]U
 		if status != "active" {
 			continue
 		}
+		if b.Avatar.Kind == "photo" && b.Avatar.Status != "ok" {
+			// A photo that is in review or rejected is shown to nobody but its owner (who sees it in Me).
+			b.Avatar = Avatar{Kind: "illustration", Key: b.Avatar.Key, Status: "ok"}
+		}
 		b.Online = showOnline && a.Hub.Online(b.ID)
 		out[b.ID] = b
 	}

@@ -44,3 +44,4 @@ example
 
 # Gradle output of local modules
 modules/*/android/build/
+modules/*/android/.gradle/

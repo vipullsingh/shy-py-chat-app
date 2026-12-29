@@ -26,6 +26,7 @@ type clubBrief struct {
 	MyRole      *string   `json:"myRole"`
 	MyStatus    *string   `json:"myStatus"`
 	Muted       bool      `json:"muted"`
+	Full        bool      `json:"full"`
 }
 type clubLive struct {
 	RoomID    string `json:"roomId"`
@@ -131,6 +132,7 @@ func (s *service) search(w http.ResponseWriter, r *http.Request) error {
 					c.Live.Listeners = *listeners
 				}
 			}
+			c.Full = c.MemberCount >= s.app.Limits().ClubMembersMax
 			items = append(items, c)
 		}
 		if err := rows.Err(); err != nil {

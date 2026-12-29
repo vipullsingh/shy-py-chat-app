@@ -195,7 +195,7 @@ func (s *svc) actOnClubReport(w http.ResponseWriter, r *http.Request) error {
 		s.app.Hub.Publish("club:"+c.ID, "club.message.removed", map[string]string{"id": removedMessage, "clubId": c.ID})
 	}
 	if bannedUser != "" {
-		s.afterBan(c.ID, c.Name, bannedUser, "Reported content", rooms)
+		s.afterBan(c.ID, c.Name, bannedUser, banReason, rooms)
 	}
 	return httpx.NoContent(w)
 }

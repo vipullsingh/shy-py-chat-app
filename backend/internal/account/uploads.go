@@ -155,7 +155,7 @@ func (s *svc) ownUpload(ctx context.Context, userID, uploadID string, purposes .
 		return "", "", err
 	}
 	if status == "rejected" {
-		return "", "", httpx.ContentRejected("This photo breaks our community rules.")
+		return "", "", httpx.ErrD(http.StatusUnprocessableEntity, "content_rejected", "This photo breaks our community rules.", map[string]string{"reasonCode": "other"})
 	}
 	return url, status, nil
 }

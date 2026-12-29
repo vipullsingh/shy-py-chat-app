@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs ShyPy locally: Go API (dev mode, embedded PostgreSQL, OTP 123456) + Expo app on an Android emulator.
+# Runs ShyPy locally: LiveKit media server + Go API (dev mode, embedded PostgreSQL, OTP 123456) + Expo app
+# on an Android emulator.
 #
 #   ./chat-app-run-local.sh                # from Git Bash, at the repo root
 #   AVD=Resizable_Experimental_API_35 ./chat-app-run-local.sh
@@ -36,7 +37,16 @@ export ANDROID_HOME="$SDK"
 
 # ---- cleanup -------------------------------------------------------------------------------------
 API_PID=""
+LIVEKIT_PID=""
 cleanup() {
+  if [ -n "$LIVEKIT_PID" ] && kill -0 "$LIVEKIT_PID" 2>/dev/null; then
+    say "Stopping LiveKit"
+    if [ -n "$EXE" ] && [ -r "/proc/$LIVEKIT_PID/winpid" ]; then
+      taskkill //PID "$(cat "/proc/$LIVEKIT_PID/winpid")" //T //F >/dev/null 2>&1 || true
+    else
+      kill "$LIVEKIT_PID" 2>/dev/null || true
+    fi
+  fi
   if [ -n "$API_PID" ] && kill -0 "$API_PID" 2>/dev/null; then
     say "Stopping API"
     if [ -n "$EXE" ] && [ -r "/proc/$API_PID/winpid" ]; then
@@ -49,6 +59,22 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
+
+# ---- 0. media server -----------------------------------------------------------------------------
+# Calls and live rooms carry real audio through LiveKit (first run downloads it into .tools/).
+# The app needs a development build for that; in Expo Go calls stay simulated.
+if port_busy 7880; then
+  say "LiveKit already running on :7880, reusing it"
+else
+  say "Starting LiveKit media server on :7880 (log: .logs/livekit.log)"
+  (cd "$ROOT" && API_PORT="$API_PORT" exec node tools/livekit.mjs) >"$LOGS/livekit.log" 2>&1 &
+  LIVEKIT_PID=$!
+  for i in $(seq 1 90); do
+    port_busy 7880 && break
+    kill -0 "$LIVEKIT_PID" 2>/dev/null || { tail -n 20 "$LOGS/livekit.log" >&2; echo "    LiveKit did not start: calls will have no audio (see .logs/livekit.log)."; LIVEKIT_PID=""; break; }
+    sleep 1
+  done
+fi
 
 # ---- 1. backend ----------------------------------------------------------------------------------
 if api_up; then
@@ -107,10 +133,11 @@ if [ -z "${METRO_PORT:-}" ]; then
   while port_busy "$METRO_PORT"; do METRO_PORT=$((METRO_PORT + 1)); done
 fi
 
-# The emulator reaches this machine at 10.0.2.2.
-export EXPO_PUBLIC_API_URL="${EXPO_PUBLIC_API_URL:-http://10.0.2.2:$API_PORT}"
+# The app finds the API on the machine that serves the bundle (emulator and real phone on the same
+# Wi-Fi alike), so only the port is passed. Set EXPO_PUBLIC_API_URL to point it somewhere else.
+export EXPO_PUBLIC_API_PORT="$API_PORT"
 
-say "Starting Expo on :$METRO_PORT and opening the app on Android (API: $EXPO_PUBLIC_API_URL)"
+say "Starting Expo on :$METRO_PORT and opening the app on Android (API: ${EXPO_PUBLIC_API_URL:-this machine, port $API_PORT})"
 echo "    Sign in with any phone number and code 123456."
 cd "$ROOT/mobile"
 # With a development build installed (npx expo run:android) the app opens in it, with real calls.

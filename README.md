@@ -20,8 +20,8 @@ npm run app      # Expo dev server; press w for web, a for Android
 Real voice and video need a LiveKit server and a development build (not Expo Go):
 
 ```bash
-docker run --rm -p 7880:7880 -p 7881:7881 -p 7882:7882/udp livekit/livekit-server --dev   # key devkey / secret "secret"
-cd mobile && npx expo run:android
+npm run livekit                      # media server on :7880 with the API's dev key (first run downloads it into .tools/)
+cd mobile && npx expo run:android    # builds and installs the development build
 ```
 
 Without them the app uses a simulated voice session so every flow still works end to end.
@@ -31,9 +31,11 @@ Without them the app uses a simulated voice session so every flow still works en
 What has been verified, and how:
 
 - **Backend:** `go test ./...` passes for all six packages (rules such as atomic acceptance under 16 concurrent accepts,
-  the append-only coin ledger, limits, blocks, moderation). `npm run e2e` drives a live server with two users through
-  sign-up, topic, request, acceptance, call, chat, gift, promotion, Plus and block: 56 checks, or 75 with a club
-  and a live room when the API is started with `LIMITS_JSON={"clubMinAccountDays":0}`.
+  the append-only coin ledger, limits, blocks, moderation). `npm run e2e` drives a live server through
+  sign-up, topic, request, acceptance, call, chat, gift, promotion, Plus, search, the Carousel, settings, a report,
+  account deletion and block: 91 checks, 110 with a club and a live room when the API is started with
+  `LIMITS_JSON={"clubMinAccountDays":0}`, and 139 with `E2E_STAFF=1`, which makes two moderators and runs a
+  moderation case and its appeal.
 - **App:** typechecks, lints and exports for web and Android. The web build was loaded signed in against the live
   server and about 20 screens were checked by screenshot. **Not yet run on a phone or emulator**, so gestures, system
   permission prompts, real audio and push are untested.
@@ -69,10 +71,11 @@ to the API at `VITE_API_URL` (default `http://localhost:8080`) and uses the colo
 
 Staff sign in with the same one-time code as the app; access comes from the account's role, which the server checks
 on every call. A moderator works the queues; only an admin can change the word list, read the audit log or refund a
-purchase. There is no screen for granting roles, on purpose. Give an account the role in the database:
+purchase. There is no screen for granting roles, on purpose. Give an account the role from the server, with
+`DATABASE_URL` set (without it the command uses the dev database):
 
-```sql
-update users set role = 'moderator' where id = '<user id>';   -- or 'admin'; takes effect at their next sign-in
+```bash
+cd backend && go run ./cmd/staff <user id> moderator   # or admin, or user to take it away; takes effect at their next sign-in
 ```
 
 Outside dev, build it with `npm run build` in `console/`, host `console/dist` where only staff can reach it, and add

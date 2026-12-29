@@ -456,6 +456,19 @@ func TestClubReportsQueueNeverHidesFromShyPy(t *testing.T) {
 	rid = must(t, do(t, "GET", p+"/reports", leader.Token, nil), 200).Map(t)["items"].([]any)[0].(obj)["id"].(string)
 	must(t, do(t, "POST", p+"/reports/"+rid, leader.Token, obj{"action": "mute_1d"}), 204)
 	expect(t, do(t, "POST", p+"/messages", mem.Token, obj{"kind": "text", "text": "still here"}), 403, "muted")
+	// Ban from the queue: the member is told what the report was about, not a stock phrase.
+	exec(t, `insert into reports(reporter_id, target_type, target_id, target_user_id, club_id, reason, club_status) values($1,'profile',$2::text,$2::uuid,$3,'harassment','open')`, reporter.ID, mem.ID, club)
+	rid = must(t, do(t, "GET", p+"/reports", leader.Token, nil), 200).Map(t)["items"].([]any)[0].(obj)["id"].(string)
+	must(t, do(t, "POST", p+"/reports/"+rid, leader.Token, obj{"action": "ban"}), 204)
+	coretest.App().Wait()
+	var notice string
+	scan(t, &notice, `select body from activity where user_id = $1 and kind = 'moderation' order by created_at desc limit 1`, mem.ID)
+	if !strings.Contains(notice, "Reason: Reported for harassment or hate. You can appeal") {
+		t.Fatalf("ban notice = %q", notice)
+	}
+	if got := must(t, do(t, "GET", p, mem.Token, nil), 200).Map(t); got["banReason"] != "Reported for harassment or hate." {
+		t.Fatalf("banReason = %v", got["banReason"])
+	}
 }
 
 func TestDeleteAndTransferClub(t *testing.T) {
