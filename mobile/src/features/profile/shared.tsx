@@ -1,7 +1,7 @@
 // Helpers shared by the Profile, Money and Safety areas: query keys, the Plus gate, error handling,
 // formatting, and a few small building blocks composed from '@/ui'.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -74,7 +74,7 @@ export function useMeta() {
 }
 
 /** Navigate with a plain string path (typed routes are off). */
-export const go = (path: string) => router.push(path as never);
+export const go = (path: Href) => router.push(path);
 
 /**
  * Open the ShyPy Plus offer (S1), highlighting the benefit that matches `reason`.

@@ -231,7 +231,7 @@ function leave() {
 
 /** Where to go when a call is over: C7 for calls long enough to rate, otherwise back where the user was. */
 export function afterCall(call: Call, mode: 'replace' | 'push') {
-  const rate = `/call/rate?id=${encodeURIComponent(call.id)}`;
+  const rate = `/call/rate?id=${encodeURIComponent(call.id)}` as const;
   if (mode === 'replace') {
     if (ratable(call)) router.replace(rate);
     else leave();

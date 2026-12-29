@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 
 import { useCall } from '@/state/call';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Avatar, Icon, IconButton, Text } from '@/ui';
 
 import { toggleMute } from './callManager';
@@ -32,7 +32,7 @@ export function MiniCallBar() {
 
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: place.bottom, zIndex: 20 }}>
-      <View style={{ minHeight: BAR_STEP - 8, borderRadius: 20, backgroundColor: c.goodSoft, borderWidth: 1.5, borderColor: c.good, flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 4 }}>
+      <View style={{ minHeight: BAR_STEP - 8, borderRadius: 20, backgroundColor: c.goodSoft, borderWidth: border.thin, borderColor: c.good, flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 4 }}>
         <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={t('mini.returnA11y', { name: current.peer.nickname, time })} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, opacity: pressed ? 0.7 : 1 })}>
           <Avatar name={current.peer.nickname} uri={current.peer.avatarUrl} size={36} ring={speaking && !reconnecting} />
           <View style={{ flex: 1 }}>

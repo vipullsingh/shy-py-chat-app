@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import type { UserProfile } from '@/api/models';
@@ -13,21 +13,19 @@ import { settingsApi } from '@/api/settings';
 import { ChipSection, GiftsReceived, LanguageChips, ProfileHero, Stats, TopicsAndClubs, shareProfile, useRatingStat } from '@/features/profile/ProfileParts';
 import { explain, fmtNum, go, qk, showError, useMeta, useMoneyEnabled, useSlow } from '@/features/profile/shared';
 import { afterUnblock } from '@/features/safety/actions';
+import { useAfterSheet } from '@/lib/afterSheet';
 import { useOnline } from '@/lib/online';
 import { useSocketEvent } from '@/realtime/socket';
 import { toast, useUI } from '@/state/ui';
 import { useTheme } from '@/theme';
 import { Avatar, Button, Card, Chip, Cover, Dialog, EmptyState, ErrorRetry, Field, Icon, IconButton, ListRow, Screen, SectionLabel, Sheet, Skeleton, Text, TopBar } from '@/ui';
 
-// A second modal cannot open while the first is still closing on iOS.
-const afterSheet = (fn: () => void) => setTimeout(fn, Platform.OS === 'ios' ? 420 : 60);
-
 function Loading() {
   const { t } = useTranslation();
   return (
     <View accessible accessibilityLabel={t('common:loading')} style={{ gap: 16 }}>
       <Skeleton height={104} radius={0} />
-      <View style={{ paddingHorizontal: 20, gap: 14 }}>
+      <View style={{ paddingHorizontal: 16, gap: 14 }}>
         <Skeleton width={88} height={88} radius={44} style={{ marginTop: -60 }} />
         <Skeleton width="50%" height={24} />
         <Skeleton height={64} radius={22} />
@@ -68,6 +66,7 @@ function Compose({ user, visible, onClose }: { user: UserProfile; visible: boole
   const { t } = useTranslation('profile');
   const online = useOnline();
   const client = useQueryClient();
+  const afterSheet = useAfterSheet();
   const [text, setText] = useState('');
   const send = useMutation({
     mutationFn: () => profileApi.startConversation(user.id, text.trim()),
@@ -112,6 +111,7 @@ function Profile({ user }: { user: UserProfile }) {
   const meta = useMeta();
   const client = useQueryClient();
   const [menu, setMenu] = useState(false);
+  const afterSheet = useAfterSheet();
   const rel = user.relation;
   // Faves (P4) links here with ?compose=1 to go straight to the chat or the first message.
   const { compose: wantsCompose } = useLocalSearchParams<{ compose?: string }>();
@@ -196,7 +196,7 @@ function Profile({ user }: { user: UserProfile }) {
         <ProfileHero user={user} title={user.age != null ? `${name}, ${user.age}` : name} lines={[user.state, user.gender ? t(`gender.${user.gender}`, { defaultValue: user.gender }) : null]} status={status} />
 
         {rel.favedMe || rel.isFave ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 20 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16 }}>
             {rel.isFave ? <Chip label={t('p2.inYourFaves')} icon="heart" tone="soft" height={30} /> : null}
             {rel.favedMe ? <Chip label={t('p2.favedYou')} icon="heart" tone="muted" height={30} /> : null}
           </View>
@@ -216,7 +216,7 @@ function Profile({ user }: { user: UserProfile }) {
           <>
             <Stats items={[rating, ...(user.callCount != null ? [{ label: t('stat.calls'), value: fmtNum(user.callCount) }] : [])]} />
 
-            <View style={{ paddingHorizontal: 20, gap: 14 }}>
+            <View style={{ paddingHorizontal: 16, gap: 14 }}>
               {user.bio ? <Text>{user.bio}</Text> : null}
               <LanguageChips languages={user.languages} />
               <ChipSection title={user.sharedInterests.length ? t('p2.sharedInterests', { count: user.sharedInterests.length }) : undefined} items={user.sharedInterests} tone="soft" />
@@ -235,7 +235,7 @@ function Profile({ user }: { user: UserProfile }) {
             </View>
 
             {photos.length ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 20 }}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
                 {photos.map((p, i) => (
                   <View key={p.id} accessible accessibilityRole="image" accessibilityLabel={t('p2.photo', { n: i + 1, name })}>
                     <Cover seed={p.id} uri={p.url} width={104} height={136} radius={18} />

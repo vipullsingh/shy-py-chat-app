@@ -73,7 +73,7 @@ export default function P7Privacy() {
   const statesValue = (p: PrivacySettings) => (p.topicStates.mode === 'all' || !p.topicStates.states?.length ? t('privacy.statesAllValue') : t(`privacy.statesValue.${p.topicStates.mode}`, { count: p.topicStates.states.length }));
 
   return (
-    <Screen header={<TopBar title={t('privacy.title')} back />} scroll contentStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 20 }}>
+    <Screen header={<TopBar title={t('privacy.title')} back />} scroll contentStyle={{ paddingHorizontal: 16, paddingTop: 8, gap: 20 }}>
       <QueryGate query={privacy.query} skeleton={<SkeletonList count={8} height={54} style={{ padding: 0 }} />}>
         {(p) => (
           <>

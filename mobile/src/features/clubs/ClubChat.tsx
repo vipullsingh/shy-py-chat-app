@@ -20,7 +20,7 @@ import { VoiceNote } from '@/features/chats/VoiceNote';
 import { useOnline } from '@/lib/online';
 import { socket, useSocketEvent } from '@/realtime/socket';
 import { toast, useConfig, useLimit, useUI } from '@/state';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Avatar, EmptyState, ErrorRetry, Icon, SkeletonList, Tag, Text } from '@/ui';
 
 import { patchClubMessage, removeClubMessage, upsertClubMessage, useClubMessages } from './data';
@@ -75,7 +75,7 @@ const MessageRow = memo(function MessageRow({ msg, own, role, quote, onLongPress
       accessibilityRole="button"
       accessibilityLabel={[own ? t('chat.you') : name, msg.kind === 'text' ? (msg.text ?? '') : t(`chat.kind.${msg.kind}`), clockTime(msg.createdAt)].join(', ')}
       accessibilityHint={t('chat.messageHint')}
-      style={bare ? undefined : { maxWidth: 270, borderRadius: 16, paddingHorizontal: msg.kind === 'photo' ? 6 : 14, paddingVertical: msg.kind === 'photo' ? 6 : 9, backgroundColor: own ? c.primary : c.surface, borderWidth: own ? 0 : 1, borderColor: c.line }}>
+      style={bare ? undefined : { maxWidth: 270, borderRadius: 16, paddingHorizontal: msg.kind === 'photo' ? 6 : 14, paddingVertical: msg.kind === 'photo' ? 6 : 9, backgroundColor: own ? c.primary : c.surface, borderWidth: own ? 0 : border.hairline, borderColor: c.line }}>
       {quote ? <ReplyQuote title={quote.title} text={quote.text} own={own && !bare} /> : null}
       {content}
     </Pressable>
@@ -84,7 +84,7 @@ const MessageRow = memo(function MessageRow({ msg, own, role, quote, onLongPress
   const reactionRow = reactions.length ? (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: -6, marginHorizontal: 8 }}>
       {reactions.map((r) => (
-        <View key={r.emoji} style={{ flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, paddingHorizontal: 7, borderRadius: 11, backgroundColor: r.mine ? c.primarySoft : c.surface, borderWidth: 1, borderColor: r.mine ? c.primary : c.line }}>
+        <View key={r.emoji} style={{ flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, paddingHorizontal: 7, borderRadius: 11, backgroundColor: r.mine ? c.primarySoft : c.surface, borderWidth: border.hairline, borderColor: r.mine ? c.primary : c.line }}>
           <Text size={12} allowFontScaling={false}>
             {r.emoji}
           </Text>

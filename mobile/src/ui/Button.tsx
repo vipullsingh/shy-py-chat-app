@@ -1,6 +1,6 @@
 import { ActivityIndicator, Pressable, View, type ViewStyle } from 'react-native';
 
-import { useTheme } from '@/theme';
+import { border, control, fontSize, screen, useTheme } from '@/theme';
 
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
@@ -12,7 +12,8 @@ export type ButtonProps = {
   onPress?: () => void;
   kind?: ButtonKind;
   icon?: IconName;
-  /** Height in points. 52 (default) for main actions, 44 or 36 for inline ones. */
+  /** Minimum height in points. `control.button` (default) for main actions, `control.buttonSmall` or 32 for inline ones.
+   * The button grows past it when the label needs more room at large text sizes. */
   height?: number;
   loading?: boolean;
   disabled?: boolean;
@@ -24,21 +25,21 @@ export type ButtonProps = {
   testID?: string;
 };
 
-export function Button({ label, onPress, kind = 'primary', icon, height = 52, loading, disabled, full, accessibilityLabel, accessibilityHint, style, testID }: ButtonProps) {
-  const { c, isDark } = useTheme();
+export function Button({ label, onPress, kind = 'primary', icon, height = control.button, loading, disabled, full, accessibilityLabel, accessibilityHint, style, testID }: ButtonProps) {
+  const { c } = useTheme();
   const kinds: Record<ButtonKind, { bg: string; fg: string; border?: string }> = {
     primary: { bg: c.primary, fg: c.primaryInk },
     soft: { bg: c.primarySoft, fg: c.primaryText },
     outline: { bg: c.surface, fg: c.ink, border: c.line },
     ghost: { bg: 'transparent', fg: c.primaryText },
-    danger: { bg: c.danger, fg: isDark ? '#2A0710' : '#FFFFFF' },
+    danger: { bg: c.danger, fg: c.dangerOn },
     dangerSoft: { bg: c.dangerSoft, fg: c.dangerInk },
     glass: { bg: 'rgba(255,255,255,0.14)', fg: '#FFFFFF' },
   };
   const k = kinds[kind];
   const inactive = disabled || loading;
-  const size = height >= 48 ? 16 : 14;
-  const stretch = full ?? height >= 48;
+  const size = height >= control.button ? fontSize.body : fontSize.label;
+  const stretch = full ?? height >= control.button;
   // Solid buttons sit on a hard "sticker" shadow instead of a soft blur (design/src/kit.mjs btn).
   const sticker = (kind === 'primary' || kind === 'danger') && height >= 44;
   return (
@@ -53,21 +54,27 @@ export function Button({ label, onPress, kind = 'primary', icon, height = 52, lo
       hitSlop={height < 44 ? (44 - height) / 2 : undefined}
       style={({ pressed }) => [
         {
-          height,
+          // minHeight, not height: at 200% text a 36pt button needs ~38pt, and a fixed
+          // height clips the label instead of growing.
+          minHeight: height,
+          paddingVertical: 6,
           borderRadius: height / 2,
           backgroundColor: k.bg,
-          borderWidth: sticker || k.border ? 1.5 : 0,
+          borderWidth: sticker || k.border ? border.thin : 0,
           borderColor: sticker ? c.shadow : k.border,
-          marginBottom: sticker ? 4 : 0,
-          boxShadow: sticker ? `0px 4px 0px ${c.shadow}` : undefined,
-          paddingHorizontal: height >= 48 ? 20 : 14,
+          marginBottom: sticker ? 3 : 0,
+          boxShadow: sticker ? `0px 3px 0px ${c.shadow}` : undefined,
+          paddingHorizontal: height >= control.button ? 16 : 12,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: 8,
+          gap: 6,
           alignSelf: stretch ? 'stretch' : 'flex-start',
           opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
-          transform: sticker && pressed ? [{ translateY: 2 }] : undefined,
+          // Always an array. A transform that goes from an array to undefined crashes the New
+          // Architecture prop diff in dev builds: undefined becomes null, and processTransform
+          // calls null.forEach (react-native/Libraries/ReactNative/.../ReactNativeAttributePayload.js).
+          transform: [{ translateY: sticker && pressed ? 2 : 0 }],
         },
         style,
       ]}>
@@ -75,8 +82,8 @@ export function Button({ label, onPress, kind = 'primary', icon, height = 52, lo
         <ActivityIndicator color={k.fg} />
       ) : (
         <>
-          {icon ? <Icon name={icon} size={size + 6} color={k.fg} /> : null}
-          <Text numberOfLines={1} style={{ fontSize: size, lineHeight: size * 1.35, fontWeight: '600', color: k.fg }}>
+          {icon ? <Icon name={icon} size={size + 4} color={k.fg} /> : null}
+          <Text weight="semibold" numberOfLines={1} style={{ fontSize: size, lineHeight: size * 1.35, color: k.fg }}>
             {label}
           </Text>
         </>
@@ -101,9 +108,10 @@ export type IconButtonProps = {
 };
 
 /** A round icon-only button with a 44pt target. */
-export function IconButton({ icon, label, onPress, size = 24, color, bg, dot, disabled, style }: IconButtonProps) {
+export function IconButton({ icon, label, onPress, size = control.icon, color, bg, dot, disabled, style }: IconButtonProps) {
   const { c } = useTheme();
-  const box = Math.max(44, size + 20);
+  // Never below the 44pt touch target, however small the glyph is.
+  const box = Math.max(screen.touchTarget, size + 16);
   return (
     <Pressable
       onPress={disabled ? undefined : onPress}
@@ -112,7 +120,7 @@ export function IconButton({ icon, label, onPress, size = 24, color, bg, dot, di
       accessibilityState={{ disabled: !!disabled }}
       style={({ pressed }) => [{ width: box, height: box, borderRadius: box / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }, style]}>
       <Icon name={icon} size={size} color={color ?? c.ink} />
-      {dot ? <View style={{ position: 'absolute', top: 8, right: 8, width: 10, height: 10, borderRadius: 5, backgroundColor: c.danger, borderWidth: 1.5, borderColor: c.bg }} /> : null}
+      {dot ? <View style={{ position: 'absolute', top: 8, right: 8, width: 9, height: 9, borderRadius: 4.5, backgroundColor: c.danger, borderWidth: border.thin, borderColor: c.bg }} /> : null}
     </Pressable>
   );
 }

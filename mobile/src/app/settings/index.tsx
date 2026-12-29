@@ -39,7 +39,7 @@ export default function P6Settings() {
   };
 
   return (
-    <Screen header={<TopBar title={t('settings.title')} back />} scroll contentStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 20 }}>
+    <Screen header={<TopBar title={t('settings.title')} back />} scroll contentStyle={{ paddingHorizontal: 16, paddingTop: 8, gap: 20 }}>
       <ListGroup>
         <ListRow icon="user" title={t('settings.account')} onPress={() => go('/settings/account')} />
         <ListRow icon="lock" title={t('settings.privacy')} onPress={() => go('/settings/privacy')} />

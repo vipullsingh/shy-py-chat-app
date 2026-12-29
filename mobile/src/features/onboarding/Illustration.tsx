@@ -3,7 +3,7 @@
 import { View, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-import { avatarColors, useTheme } from '@/theme';
+import { avatarColors, border, useTheme } from '@/theme';
 import { Avatar } from '@/ui';
 
 /** 24 x 24 line art, drawn with 2 px round strokes like the icon set. */
@@ -34,13 +34,13 @@ export function IllustrationAvatar({ artKey, size = 48, ring, online, label, sty
   const dot = Math.max(10, size * 0.28);
   return (
     <View style={[{ width: size + pad * 2, height: size + pad * 2, alignItems: 'center', justifyContent: 'center' }, style]} accessible accessibilityRole="image" accessibilityLabel={label ?? artKey}>
-      {ring ? <View style={{ position: 'absolute', inset: 0, borderRadius: size, borderWidth: 2.5, borderColor: typeof ring === 'string' ? ring : c.good }} /> : null}
+      {ring ? <View style={{ position: 'absolute', inset: 0, borderRadius: size, borderWidth: border.ring, borderColor: typeof ring === 'string' ? ring : c.good }} /> : null}
       <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
         <Svg width={size * 0.58} height={size * 0.58} viewBox="0 0 24 24">
           <Path d={art} stroke={fg} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" />
         </Svg>
       </View>
-      {online ? <View style={{ position: 'absolute', right: pad, bottom: pad, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: c.good, borderWidth: 2, borderColor: c.surface }} /> : null}
+      {online ? <View style={{ position: 'absolute', right: pad, bottom: pad, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: c.good, borderWidth: border.control, borderColor: c.surface }} /> : null}
     </View>
   );
 }

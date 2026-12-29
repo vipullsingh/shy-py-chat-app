@@ -6,7 +6,7 @@ import { Pressable, View } from 'react-native';
 import type { Lang } from '@/api/models';
 import { GiftArt, useGiftCatalogue } from '@/features/money/GiftArt';
 import { ILLUSTRATION_KEYS, IllustrationAvatar } from '@/features/onboarding/Illustration';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Button, Chip, Coin, ErrorRetry, ListRow, SectionLabel, Sheet, Skeleton, Text } from '@/ui';
 
 import { explain, fmtNum, useMeta } from './shared';
@@ -31,7 +31,7 @@ export function AvatarSheet({ visible, onClose, current, onPhoto, onIllustration
       <SectionLabel style={{ marginTop: 16 }}>{t('edit.avatarIllustration')}</SectionLabel>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingBottom: 12 }}>
         {keys.map((key) => (
-          <Pressable key={key} onPress={() => onIllustration(key)} accessibilityRole="button" accessibilityLabel={t('edit.illustration', { name: key })} accessibilityState={{ selected: current === key }} style={{ padding: 3, borderRadius: 40, borderWidth: 2.5, borderColor: current === key ? c.primary : 'transparent' }}>
+          <Pressable key={key} onPress={() => onIllustration(key)} accessibilityRole="button" accessibilityLabel={t('edit.illustration', { name: key })} accessibilityState={{ selected: current === key }} style={{ padding: 3, borderRadius: 40, borderWidth: border.ring, borderColor: current === key ? c.primary : 'transparent' }}>
             <IllustrationAvatar artKey={key} size={56} />
           </Pressable>
         ))}
@@ -162,7 +162,13 @@ export function WishlistSheet({ visible, onClose, value, onChange }: { visible: 
           {catalogue.data.map((g) => {
             const on = value.includes(g.id);
             return (
-              <Pressable key={g.id} onPress={() => toggle(g.id)} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: full && !on }} accessibilityLabel={g.name} style={{ width: '30%', flexGrow: 1, maxWidth: '32%', minHeight: 108, borderRadius: 16, borderWidth: on ? 2 : 1, borderColor: on ? c.primary : c.line, backgroundColor: on ? c.primarySoft : c.surface, alignItems: 'center', justifyContent: 'center', padding: 6, gap: 4, opacity: full && !on ? 0.45 : 1 }}>
+              <Pressable
+                key={g.id}
+                onPress={() => toggle(g.id)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on, disabled: full && !on }}
+                accessibilityLabel={g.name}
+                style={{ width: '30%', flexGrow: 1, maxWidth: '32%', minHeight: 108, borderRadius: 16, borderWidth: on ? border.control : border.hairline, borderColor: on ? c.primary : c.line, backgroundColor: on ? c.primarySoft : c.surface, alignItems: 'center', justifyContent: 'center', padding: 6, gap: 4, opacity: full && !on ? 0.45 : 1 }}>
                 <GiftArt gift={g} size={44} />
                 <Text variant="caption" weight={on ? 'bold' : 'medium'} align="center" numberOfLines={2}>
                   {g.name}

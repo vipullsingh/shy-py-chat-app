@@ -31,7 +31,7 @@ export function MessageRequestDialog({ user, onClose }: { user: { id: string; ni
     try {
       const conversation = await callsApi.messageRequest(user.id, text.trim());
       close();
-      if (conversation?.status === 'active' && conversation.id) router.push('/chat/' + conversation.id);
+      if (conversation?.status === 'active' && conversation.id) router.push(`/chat/${conversation.id}`);
       else toast(t('message.sent', { name: user.nickname }), 'success');
     } catch (e) {
       const code = e instanceof ApiError ? e.code : '';

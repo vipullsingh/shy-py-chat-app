@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, View, type ViewStyle } from 'react-native';
 
-import { useTheme } from '@/theme';
+import { border, control, fontSize, screen, useTheme } from '@/theme';
 
 import { IconButton } from './Button';
 import type { IconName } from './Icon';
@@ -19,12 +19,12 @@ export type SegmentsProps<T extends string> = {
 export function Segments<T extends string>({ options, value, onChange, style }: SegmentsProps<T>) {
   const { c } = useTheme();
   return (
-    <View accessibilityRole="tablist" style={[{ flexDirection: 'row', minHeight: 40, borderRadius: 20, backgroundColor: c.surface2, padding: 4 }, style]}>
+    <View accessibilityRole="tablist" style={[{ flexDirection: 'row', minHeight: control.segment, borderRadius: control.segment / 2, backgroundColor: c.surface2, padding: 3 }, style]}>
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Pressable key={o.value} onPress={() => onChange(o.value)} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="tab" accessibilityLabel={o.label} accessibilityState={{ selected: on }} style={{ flex: 1, minHeight: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.surface : 'transparent' }}>
-            <Text variant="label" size={14} weight={on ? 'bold' : 'medium'} color={on ? 'primaryText' : 'ink2'} numberOfLines={1}>
+          <Pressable key={o.value} onPress={() => onChange(o.value)} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="tab" accessibilityLabel={o.label} accessibilityState={{ selected: on }} style={{ flex: 1, minHeight: control.segment - 6, borderRadius: (control.segment - 6) / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.surface : 'transparent' }}>
+            <Text variant="label" weight={on ? 'bold' : 'medium'} color={on ? 'primaryText' : 'ink2'} numberOfLines={1}>
               {o.label}
             </Text>
           </Pressable>
@@ -45,7 +45,7 @@ export type TabsProps<T extends string> = {
 export function Tabs<T extends string>({ options, value, onChange, style }: TabsProps<T>) {
   const { c } = useTheme();
   return (
-    <View accessibilityRole="tablist" style={[{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: c.line }, style]}>
+    <View accessibilityRole="tablist" style={[{ flexDirection: 'row', borderBottomWidth: border.hairline, borderBottomColor: c.line }, style]}>
       {options.map((o) => {
         const on = o.value === value;
         const label = o.count !== undefined ? `${o.label} (${o.count})` : o.label;
@@ -54,7 +54,7 @@ export function Tabs<T extends string>({ options, value, onChange, style }: Tabs
             <Text weight={on ? 'bold' : 'medium'} color={on ? 'primaryText' : 'ink2'} numberOfLines={1}>
               {label}
             </Text>
-            <View style={{ position: 'absolute', bottom: -1, width: 56, height: 3, borderRadius: 1.5, backgroundColor: on ? c.primary : 'transparent' }} />
+            <View style={{ position: 'absolute', bottom: -1, width: 48, height: 3, borderRadius: 1.5, backgroundColor: on ? c.primary : 'transparent' }} />
           </Pressable>
         );
       })}
@@ -83,19 +83,19 @@ export type TopBarProps = {
   style?: ViewStyle;
 };
 
-/** 56pt top bar. Put it at the top of a <Screen>. */
+/** The standard top bar (`control.topBar` high). Put it at the top of a <Screen>. */
 export function TopBar({ title, sub, back, close, onBack, large, right, children, color, style }: TopBarProps) {
   const { c } = useTheme();
   const col = color ?? c.ink;
   const goBack = onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')));
   return (
-    <View style={[{ minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingLeft: back || close ? 4 : 20, paddingRight: 6 }, style]}>
+    <View style={[{ minHeight: control.topBar, flexDirection: 'row', alignItems: 'center', paddingLeft: back || close ? 4 : screen.margin, paddingRight: 6 }, style]}>
       {back || close ? <IconButton icon={close ? 'close' : 'back'} label={close ? 'Close' : 'Back'} onPress={goBack} color={col} /> : null}
       <View style={{ flex: 1, justifyContent: 'center' }}>
         {children ?? (
           <>
             {title ? (
-              <Text variant={large ? 'display' : 'heading'} size={large ? 26 : 18} weight={large ? 'black' : 'bold'} style={{ color: col }} numberOfLines={1} accessibilityRole="header">
+              <Text variant={large ? 'display' : 'heading'} size={large ? fontSize.display - 2 : undefined} weight={large ? 'black' : 'bold'} style={{ color: col }} numberOfLines={1} accessibilityRole="header">
                 {title}
               </Text>
             ) : null}

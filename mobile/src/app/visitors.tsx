@@ -31,7 +31,7 @@ function Total({ total, days }: { total: number; days: number }) {
 function Footnote() {
   const { t } = useTranslation('profile');
   return (
-    <Text variant="caption" color="ink3" align="center" style={{ paddingHorizontal: 20, marginTop: 16 }}>
+    <Text variant="caption" color="ink3" align="center" style={{ paddingHorizontal: 16, marginTop: 16 }}>
       {t('visitors.rule')}
     </Text>
   );
@@ -131,7 +131,7 @@ export default function P5Visitors() {
           refreshControl={<RefreshControl refreshing={list.isRefetching && !list.isFetchingNextPage} onRefresh={() => void list.refetch()} tintColor={c.primary} colors={[c.primary]} />}
           ListHeaderComponent={<Total total={first.total} days={days} />}
           ListFooterComponent={
-            <View style={{ paddingHorizontal: 20 }}>
+            <View style={{ paddingHorizontal: 16 }}>
               <LoadMore visible={!!list.hasNextPage} loading={list.isFetchingNextPage} onPress={() => void list.fetchNextPage()} />
               <Footnote />
             </View>

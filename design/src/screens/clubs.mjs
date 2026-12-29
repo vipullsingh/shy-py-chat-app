@@ -1,5 +1,5 @@
 // Clubs screens K1-K6 (PRD section 6).
-import { W, H, M, T, rect, circle, line, txt, para, wrap, textW, icon, iconDisc, avatar, avatarColors, cover, btn, link, chip, flow, tag, tagW, toggle, field, tabs, card, sectionLabel, group, statusBar, homeIndicator, topBar, tabBar } from '../kit.mjs';
+import { W, H, M, T, COIN, rect, circle, line, txt, para, wrap, textW, icon, iconDisc, avatar, avatarColors, cover, btn, link, chip, flow, tag, tagW, toggle, field, tabs, card, sectionLabel, group, statusBar, homeIndicator, topBar, tabBar } from '../kit.mjs';
 
 const CW = W - 2 * M;
 const CLUB = 'Hinglish Hangout';
@@ -151,7 +151,7 @@ export const K4 = () => {
     const [cx, cy] = pos(i);
     if (o.speaking) s += circle(cx, cy, 39, { stroke: T.good, sw: 2, opacity: 0.35 });
     s += avatar(cx, cy, 30, name, { ring: o.speaking ? T.good : undefined });
-    if (o.mod) s += circle(cx + 23, cy - 23, 11, { fill: T.accent, stroke: T.bg, sw: 2 }) + icon('crown', cx + 16, cy - 30, 14, '#4A2D00');
+    if (o.mod) s += circle(cx + 23, cy - 23, 11, { fill: T.accent, stroke: T.bg, sw: 2 }) + icon('crown', cx + 16, cy - 30, 14, COIN.softInk);
     if (o.muted) s += circle(cx + 23, cy + 23, 11, { fill: T.surface, stroke: T.line }) + icon('micoff', cx + 16, cy + 16, 14, T.danger);
     s += txt(cx, cy + 54, name, { size: 12.5, weight: 600, anchor: 'middle' });
     if (o.mod) s += txt(cx, cy + 69, 'Moderator', { size: 10.5, fill: T.ink2, anchor: 'middle' });

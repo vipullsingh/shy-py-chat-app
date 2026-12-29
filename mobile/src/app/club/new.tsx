@@ -15,7 +15,7 @@ import { OptionList, OptionSheet } from '@/features/clubs/OptionSheet';
 import { languageName, useMeta } from '@/features/onboarding/useMeta';
 import { useOnline } from '@/lib/online';
 import { queryClient, toast, useIsPlus, useLimit } from '@/state';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Button, Card, Checkbox, Cover, Dialog, Field, Icon, IconButton, Screen, SectionLabel, Skeleton, Text, TopBar } from '@/ui';
 
 const STEPS = ['basics', 'access', 'rules'] as const;
@@ -32,7 +32,7 @@ function Stepper({ step }: { step: number }) {
         return (
           <View key={key} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
             {i > 0 ? <View style={{ position: 'absolute', top: 13, right: '50%', width: '100%', height: 2, backgroundColor: on ? c.primary : c.line }} /> : null}
-            <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, borderColor: on ? c.primary : c.ink3, backgroundColor: on ? c.primary : c.surface, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: border.thin, borderColor: on ? c.primary : c.ink3, backgroundColor: on ? c.primary : c.surface, alignItems: 'center', justifyContent: 'center' }}>
               {i < step ? (
                 <Icon name="check" size={16} color={c.primaryInk} strokeWidth={2.6} />
               ) : (
@@ -171,7 +171,7 @@ export default function K3CreateClub() {
                 </View>
               </View>
             ) : (
-              <View style={{ minHeight: 96, borderRadius: 18, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.ink3, backgroundColor: c.surface, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }}>
+              <View style={{ minHeight: 96, borderRadius: 18, borderWidth: border.thin, borderStyle: 'dashed', borderColor: c.ink3, backgroundColor: c.surface, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 }}>
                 <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
                   <Icon name="image" size={22} color={c.primaryText} />
                 </View>
@@ -261,7 +261,7 @@ export default function K3CreateClub() {
             <SectionLabel>{t('create.customRules', { count: custom.length, max: maxCustom })}</SectionLabel>
             <View style={{ gap: 8 }}>
               {custom.map((rule, i) => (
-                <View key={`${i}-${rule}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 16, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, paddingLeft: 14 }}>
+                <View key={`${i}-${rule}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 16, borderWidth: border.hairline, borderColor: c.line, backgroundColor: c.surface, paddingLeft: 14 }}>
                   <Text style={{ flex: 1, paddingVertical: 10 }}>{rule}</Text>
                   <IconButton icon="close" label={t('create.removeRule', { rule })} size={18} color={c.ink2} onPress={() => setCustom(custom.filter((_, j) => j !== i))} />
                 </View>

@@ -15,6 +15,7 @@ import { TopicCard } from '@/features/home/TopicCard';
 import { useFeed } from '@/features/home/useFeed';
 import { useSlow } from '@/features/home/useSlow';
 import { UpdateGate } from '@/features/onboarding/UpdateGate';
+import { useTabBarSpace } from '@/lib/layout';
 import { useOnline } from '@/lib/online';
 import { prefs } from '@/lib/storage';
 import { useSocketEvent } from '@/realtime/socket';
@@ -22,12 +23,13 @@ import { useConfig } from '@/state/auth';
 import { useBadges } from '@/state/badges';
 import { useCall } from '@/state/call';
 import { queryClient } from '@/state/query';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { CoinPill, EmptyState, ErrorRetry, Icon, IconButton, Logo, Screen, Segments, Skeleton, SkeletonList, Text } from '@/ui';
 
 const COACH_KEY = 'shypy.coach.newTopic';
 
 export default function H1Feed() {
+  const tabSpace = useTabBarSpace();
   const { c } = useTheme();
   const { t } = useTranslation('home');
   const online = useOnline();
@@ -95,9 +97,13 @@ export default function H1Feed() {
     <View>
       <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingLeft: 20, paddingRight: 8 }}>
         <Logo size={30} />
-        <Text variant="title" size={22} style={{ marginLeft: 8, flex: 1 }} accessibilityRole="header">
-          ShyPy
-        </Text>
+        {/* The wordmark is brand art beside fixed-width chrome (two 44pt buttons and the coin
+            pill), so it is capped and clipped to one line rather than pushed off the row. */}
+        <View style={{ flex: 1, marginLeft: 8, justifyContent: 'center' }}>
+          <Text variant="title" size={22} numberOfLines={1} maxFontSizeMultiplier={1.4} accessibilityRole="header">
+            ShyPy
+          </Text>
+        </View>
         <IconButton icon="search" label={t('feed.search')} onPress={() => router.push('/search')} />
         <IconButton icon="filter" label={filterCount ? t('feed.filtersOn', { count: filterCount }) : t('feed.filters')} dot={filterCount > 0} onPress={() => router.push('/filters')} />
         {moneyOn ? (
@@ -129,7 +135,7 @@ export default function H1Feed() {
         data={feed.topics}
         keyExtractor={(topic) => topic.id}
         renderItem={({ item }) => <TopicCard topic={item} />}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 112, gap: 12, flexGrow: 1 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: tabSpace + 64, gap: 12, flexGrow: 1 }}
         showsVerticalScrollIndicator={false}
         onEndReachedThreshold={0.6}
         onEndReached={() => {
@@ -175,7 +181,7 @@ export default function H1Feed() {
         </Pressable>
       ) : null}
 
-      <View pointerEvents="box-none" style={{ position: 'absolute', right: 16, bottom: inCall ? 84 : 16, alignItems: 'flex-end', gap: 10 }}>
+      <View pointerEvents="box-none" style={{ position: 'absolute', right: 16, bottom: tabSpace + 8 + (inCall ? 68 : 0), alignItems: 'flex-end', gap: 10 }}>
         {coach ? (
           <Pressable onPress={dismissCoach} accessibilityRole="button" accessibilityLabel={`${t('feed.coach.title')}. ${t('feed.coach.body')}`} accessibilityHint={t('feed.coach.dismiss')} style={{ maxWidth: 260, padding: 14, borderRadius: 18, borderBottomRightRadius: 4, backgroundColor: c.ink, gap: 2 }}>
             <Text weight="bold" style={{ color: c.bg }}>
@@ -193,7 +199,7 @@ export default function H1Feed() {
           onPress={newTopic}
           accessibilityRole="button"
           accessibilityLabel={t('feed.newTopic')}
-          style={({ pressed }) => ({ minHeight: 56, paddingHorizontal: 18, borderRadius: 28, backgroundColor: c.primary, borderWidth: 1.5, borderColor: c.shadow, boxShadow: `0px 4px 0px ${c.shadow}`, flexDirection: 'row', alignItems: 'center', gap: 8, transform: pressed ? [{ translateY: 2 }] : undefined })}>
+          style={({ pressed }) => ({ minHeight: 56, paddingHorizontal: 18, borderRadius: 28, backgroundColor: c.primary, borderWidth: border.thin, borderColor: c.shadow, boxShadow: `0px 4px 0px ${c.shadow}`, flexDirection: 'row', alignItems: 'center', gap: 8, transform: [{ translateY: pressed ? 2 : 0 }] })}>
           <Icon name="plus" size={24} color={c.primaryInk} strokeWidth={2.6} />
           <Text weight="bold" style={{ color: c.primaryInk }}>
             {t('feed.newTopic')}

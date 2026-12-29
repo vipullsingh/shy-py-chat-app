@@ -15,7 +15,7 @@ import { UserAvatar } from '@/features/home/UserAvatar';
 import { useSlow } from '@/features/home/useSlow';
 import { useOnline } from '@/lib/online';
 import { useConfig } from '@/state/auth';
-import { useTheme } from '@/theme';
+import { border, fontFamily, useTheme } from '@/theme';
 import { Chip, Cover, EmptyState, ErrorRetry, Icon, IconButton, RatingText, Screen, SectionLabel, Skeleton, SkeletonList, Tabs, Tag, Text } from '@/ui';
 
 const MIN_CHARS = 2;
@@ -107,7 +107,7 @@ export default function H6Search() {
   const header = (
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingLeft: 4, paddingRight: 16, gap: 2 }}>
       <IconButton icon="back" label={t('common:back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))} />
-      <View style={{ flex: 1, minHeight: 44, borderRadius: radius.field, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 8 }}>
+      <View style={{ flex: 1, minHeight: 44, borderRadius: radius.field, backgroundColor: c.surface, borderWidth: border.hairline, borderColor: c.line, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 8 }}>
         <Icon name="search" size={20} color={c.ink3} />
         <TextInput
           value={text}
@@ -122,7 +122,7 @@ export default function H6Search() {
           returnKeyType="search"
           maxLength={80}
           maxFontSizeMultiplier={2}
-          style={[{ flex: 1, color: c.ink, fontSize: 15, minHeight: 42, paddingVertical: 0 }, noOutline]}
+          style={[{ flex: 1, color: c.ink, fontFamily: fontFamily.regular, fontSize: 15, minHeight: 42, paddingVertical: 0 }, noOutline]}
         />
         {text ? (
           <Pressable onPress={() => setText('')} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('search.clear')}>

@@ -2,11 +2,12 @@
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FlatList, Platform, Pressable, RefreshControl, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 
 import type { Page } from '@/api/client';
 import { profileApi, type FaveRow } from '@/api/profile';
 import { LoadMore, explain, fmtNum, go, qk, showError, useMeQuery, useSlow } from '@/features/profile/shared';
+import { useAfterSheet } from '@/lib/afterSheet';
 import { useOnline } from '@/lib/online';
 import { useSocketEvent } from '@/realtime/socket';
 import { useLimit } from '@/state/auth';
@@ -16,7 +17,6 @@ import { Avatar, Button, Dialog, EmptyState, ErrorRetry, Icon, IconButton, ListR
 
 type Tab = 'mine' | 'fans';
 type Pages = InfiniteData<Page<FaveRow>, string | null>;
-const afterSheet = (fn: () => void) => setTimeout(fn, Platform.OS === 'ios' ? 420 : 60);
 
 function Row({ row, onTalk, onMenu, disabled }: { row: FaveRow; onTalk: () => void; onMenu: () => void; disabled: boolean }) {
   const { t } = useTranslation('profile');
@@ -58,6 +58,7 @@ export default function P4Faves() {
   const favesMax = useLimit('favesMax', 500);
   const [tab, setTab] = useState<Tab>('mine');
   const [menu, setMenu] = useState<FaveRow | null>(null);
+  const afterSheet = useAfterSheet();
   const [confirm, setConfirm] = useState<FaveRow | null>(null);
 
   const list = useInfiniteQuery({
@@ -133,7 +134,7 @@ export default function P4Faves() {
           refreshControl={<RefreshControl refreshing={list.isRefetching && !list.isFetchingNextPage} onRefresh={() => void list.refetch()} tintColor={c.primary} colors={[c.primary]} />}
           contentContainerStyle={{ paddingVertical: 8, paddingBottom: 32 }}
           ListFooterComponent={
-            <View style={{ paddingHorizontal: 20, gap: 8 }}>
+            <View style={{ paddingHorizontal: 16, gap: 8 }}>
               <LoadMore visible={!!list.hasNextPage} loading={list.isFetchingNextPage} onPress={() => void list.fetchNextPage()} />
               <Text variant="caption" color="ink3" align="center" style={{ marginTop: 12 }}>
                 {tab === 'mine' && mineCount != null ? t('faves.limit', { count: fmtNum(mineCount), max: fmtNum(favesMax) }) : t('faves.fansNote')}

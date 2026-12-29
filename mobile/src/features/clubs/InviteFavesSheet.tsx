@@ -10,7 +10,7 @@ import { showError } from '@/features/chats/errors';
 import { avatarUri } from '@/features/chats/format';
 import { useOnline } from '@/lib/online';
 import { toast } from '@/state/ui';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Avatar, Button, EmptyState, ErrorRetry, Icon, Sheet, SkeletonList, Text } from '@/ui';
 
 export function InviteFavesSheet({ clubId, clubName, visible, onClose }: { clubId: string; clubName: string; visible: boolean; onClose: () => void }) {
@@ -66,7 +66,7 @@ export function InviteFavesSheet({ clubId, clubName, visible, onClose }: { clubI
                 <Text weight="medium" style={{ flex: 1 }} numberOfLines={1}>
                   {user.nickname}
                 </Text>
-                <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: on ? c.primary : c.ink3, backgroundColor: on ? c.primary : c.surface, alignItems: 'center', justifyContent: 'center' }}>{on ? <Icon name="check" size={16} color={c.primaryInk} strokeWidth={2.6} /> : null}</View>
+                <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: border.thin, borderColor: on ? c.primary : c.ink3, backgroundColor: on ? c.primary : c.surface, alignItems: 'center', justifyContent: 'center' }}>{on ? <Icon name="check" size={16} color={c.primaryInk} strokeWidth={2.6} /> : null}</View>
               </Pressable>
             );
           })}

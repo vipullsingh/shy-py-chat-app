@@ -61,7 +61,7 @@ export default function P6BlockedPeople() {
           ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: c.line, marginLeft: 80 }} />}
           contentContainerStyle={{ paddingVertical: 8, paddingBottom: 32 }}
           renderItem={({ item }) => (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, minHeight: 68 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 68 }}>
               <Avatar name={item.user.nickname} uri={item.user.avatar.url} size={48} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text weight="bold" numberOfLines={1}>
@@ -75,7 +75,7 @@ export default function P6BlockedPeople() {
             </View>
           )}
           ListFooterComponent={
-            <View style={{ paddingHorizontal: 20 }}>
+            <View style={{ paddingHorizontal: 16 }}>
               <LoadMore visible={!!list.hasNextPage} loading={list.isFetchingNextPage} onPress={() => void list.fetchNextPage()} />
               <Text variant="caption" color="ink3" align="center" style={{ marginTop: 16 }}>
                 {t('blocked.note')}

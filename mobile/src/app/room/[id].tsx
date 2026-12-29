@@ -18,7 +18,7 @@ import { BarButton, ListenerDot, OpenSeat, setRoomVolume, SpeakerTile } from '@/
 import { useOnline } from '@/lib/online';
 import { socket, useSocketEvent } from '@/realtime/socket';
 import { queryClient, toast, useCall, useConfig, useLimit, useUI } from '@/state';
-import { useTheme } from '@/theme';
+import { border, fontFamily, useTheme } from '@/theme';
 import { Avatar, Button, Dialog, EmptyState, ErrorRetry, Icon, IconButton, Screen, SectionLabel, Sheet, Skeleton, Tag, Text } from '@/ui';
 import { createVoiceSession, type VoiceSession } from '@/voice';
 
@@ -432,7 +432,7 @@ export default function K4LiveRoom() {
           </View>
         </View>
       ) : null}
-      <View accessible accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20, paddingBottom: 6 }}>
+      <View accessible accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingBottom: 6 }}>
         <Icon name={status.icon} size={14} color={statusColor} />
         <Text variant="caption" weight="semibold" style={{ color: statusColor, flex: 1 }}>
           {status.text}
@@ -488,7 +488,7 @@ export default function K4LiveRoom() {
       </View>
 
       {/* Live chat */}
-      <View style={{ flex: 1, minHeight: 120, marginHorizontal: 16, marginTop: 4, marginBottom: 10, borderRadius: 22, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, overflow: 'hidden' }}>
+      <View style={{ flex: 1, minHeight: 120, marginHorizontal: 16, marginTop: 4, marginBottom: 10, borderRadius: 22, borderWidth: border.hairline, borderColor: c.line, backgroundColor: c.surface, overflow: 'hidden' }}>
         <FlatList
           data={lines}
           inverted
@@ -552,14 +552,14 @@ export default function K4LiveRoom() {
             onSubmitEditing={sendChat}
             submitBehavior="submit"
             maxFontSizeMultiplier={2}
-            style={{ flex: 1, minHeight: 44, borderRadius: 22, backgroundColor: c.surface2, paddingHorizontal: 16, color: c.ink, fontSize: 14 }}
+            style={{ flex: 1, minHeight: 44, borderRadius: 22, backgroundColor: c.surface2, paddingHorizontal: 16, color: c.ink, fontFamily: fontFamily.regular, fontSize: 14 }}
           />
           <IconButton icon="send" label={t('common:send')} onPress={sendChat} disabled={!draft.trim() || !online} bg={c.primarySoft} color={c.primaryText} size={20} />
         </View>
       </View>
 
       {/* Bottom bar */}
-      <View style={{ flexDirection: 'row', backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 14, paddingHorizontal: 6, paddingBottom: insets.bottom + 12 }}>
+      <View style={{ flexDirection: 'row', backgroundColor: c.surface, borderTopWidth: border.hairline, borderTopColor: c.line, paddingTop: 14, paddingHorizontal: 6, paddingBottom: insets.bottom + 12 }}>
         <BarButton icon={isSpeaker && me.muted ? 'micoff' : 'mic'} label={isSpeaker && me.muted ? t('room.unmute') : t('room.mute')} state={isSpeaker && !me.muted ? 'on' : 'idle'} disabled={!isSpeaker || busy} onPress={toggleMute} a11y={isSpeaker ? undefined : t('room.muteListenerA11y')} />
         <BarButton icon="hand" label={me.handRaised ? t('room.lowerHand') : t('room.raiseHand')} state={me.handRaised ? 'active' : 'idle'} disabled={isSpeaker || busy || !online} onPress={() => void act(me.handRaised ? 'lower_hand' : 'raise_hand')} />
         <BarButton icon="smile" label={t('room.react')} onPress={() => setSheet('react')} disabled={!online} />
@@ -645,7 +645,13 @@ export default function K4LiveRoom() {
           {VOLUMES.map((v) => {
             const on = volume === v;
             return (
-              <Pressable key={v} onPress={() => changeVolume(v)} accessibilityRole="radio" accessibilityLabel={v === 0 ? t('room.volumeOff') : t('room.volumePercent', { percent: v * 100 })} accessibilityState={{ selected: on }} style={{ flex: 1, minHeight: 56, borderRadius: 18, borderWidth: on ? 1.5 : 1, borderColor: on ? c.primary : c.line, backgroundColor: on ? c.primarySoft : c.surface, alignItems: 'center', justifyContent: 'center', gap: 2 }}>
+              <Pressable
+                key={v}
+                onPress={() => changeVolume(v)}
+                accessibilityRole="radio"
+                accessibilityLabel={v === 0 ? t('room.volumeOff') : t('room.volumePercent', { percent: v * 100 })}
+                accessibilityState={{ selected: on }}
+                style={{ flex: 1, minHeight: 56, borderRadius: 18, borderWidth: on ? border.thin : border.hairline, borderColor: on ? c.primary : c.line, backgroundColor: on ? c.primarySoft : c.surface, alignItems: 'center', justifyContent: 'center', gap: 2 }}>
                 <Icon name={v === 0 ? 'micoff' : 'speaker'} size={18} color={on ? c.primaryText : c.ink2} />
                 <Text variant="micro" weight={on ? 'bold' : 'medium'} color={on ? 'primaryText' : 'ink2'}>
                   {v === 0 ? t('common:off') : `${v * 100}%`}

@@ -1,7 +1,7 @@
 import { Children, type ReactNode } from 'react';
 import { Pressable, View, type ViewProps, type ViewStyle } from 'react-native';
 
-import { useTheme } from '@/theme';
+import { border, control, useTheme } from '@/theme';
 
 import { Avatar } from './Avatar';
 import { Tag, type TagTone } from './chips';
@@ -12,14 +12,14 @@ import { Text } from './Text';
 export type CardProps = ViewProps & {
   onPress?: () => void;
   onLongPress?: () => void;
-  /** Inner padding (default 16). */
+  /** Inner padding (default 14). */
   padding?: number;
   /** 'accent' is the promoted-topic look, 'soft' and 'muted' are borderless tints. */
   tone?: 'default' | 'accent' | 'soft' | 'muted' | 'good' | 'danger';
   accessibilityLabel?: string;
 };
 
-export function Card({ onPress, onLongPress, padding = 16, tone = 'default', style, children, accessibilityLabel, ...rest }: CardProps) {
+export function Card({ onPress, onLongPress, padding = 14, tone = 'default', style, children, accessibilityLabel, ...rest }: CardProps) {
   const { c, radius } = useTheme();
   const tones: Record<NonNullable<CardProps['tone']>, { bg: string; border?: string }> = {
     default: { bg: c.surface, border: c.line },
@@ -30,7 +30,7 @@ export function Card({ onPress, onLongPress, padding = 16, tone = 'default', sty
     danger: { bg: c.dangerSoft },
   };
   const k = tones[tone];
-  const box: ViewStyle = { borderRadius: radius.card, backgroundColor: k.bg, borderWidth: k.border ? 1 : 0, borderColor: k.border, padding };
+  const box: ViewStyle = { borderRadius: radius.card, backgroundColor: k.bg, borderWidth: k.border ? border.hairline : 0, borderColor: k.border, padding };
   if (!onPress && !onLongPress)
     return (
       <View {...rest} style={[box, style]}>
@@ -62,11 +62,11 @@ export function ListGroup({ label, children, style }: { label?: string; children
   return (
     <View style={style}>
       {label ? <SectionLabel>{label}</SectionLabel> : null}
-      <View style={{ borderRadius: radius.card, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, overflow: 'hidden' }}>
+      <View style={{ borderRadius: radius.card, backgroundColor: c.surface, borderWidth: border.hairline, borderColor: c.line, overflow: 'hidden' }}>
         {rows.map((row, i) => (
           <View key={i}>
             {row}
-            {i < rows.length - 1 ? <View style={{ height: 1, backgroundColor: c.line, marginLeft: 16 }} /> : null}
+            {i < rows.length - 1 ? <View style={{ height: 1, backgroundColor: c.line, marginLeft: 14 }} /> : null}
           </View>
         ))}
       </View>
@@ -103,8 +103,8 @@ export function ListRow({ title, sub, icon, avatar, value, tag, tagTone = 'gold'
   const press = isToggle ? () => onToggle?.(!toggle) : onPress;
   const body = (
     <>
-      {icon ? <Icon name={icon} size={22} color={danger ? c.dangerInk : c.ink2} /> : null}
-      {avatar ? <Avatar name={avatar.name} uri={avatar.uri} online={avatar.online} size={36} /> : null}
+      {icon ? <Icon name={icon} size={control.icon} color={danger ? c.dangerInk : c.ink2} /> : null}
+      {avatar ? <Avatar name={avatar.name} uri={avatar.uri} online={avatar.online} size={32} /> : null}
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text weight="medium" color={danger ? 'dangerInk' : 'ink'} style={{ flexShrink: 1 }}>
@@ -119,7 +119,7 @@ export function ListRow({ title, sub, icon, avatar, value, tag, tagTone = 'gold'
         ) : null}
       </View>
       {value ? (
-        <Text variant="label" weight="regular" size={14} color="ink2" numberOfLines={1} style={{ maxWidth: '45%' }}>
+        <Text variant="label" weight="regular" color="ink2" numberOfLines={1} style={{ maxWidth: '45%' }}>
           {value}
         </Text>
       ) : null}
@@ -128,7 +128,7 @@ export function ListRow({ title, sub, icon, avatar, value, tag, tagTone = 'gold'
       {!isToggle && onPress && chevron !== false ? <Icon name="chev" size={18} color={c.ink3} /> : null}
     </>
   );
-  const box: ViewStyle = { minHeight: sub ? 64 : 54, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 14, opacity: disabled ? 0.5 : 1 };
+  const box: ViewStyle = { minHeight: sub ? control.rowSub : control.row, paddingHorizontal: 14, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: disabled ? 0.5 : 1 };
   if (!press) return <View style={box}>{body}</View>;
   return (
     <Pressable

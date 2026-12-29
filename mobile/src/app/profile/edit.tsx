@@ -12,11 +12,12 @@ import { settingsApi } from '@/api/settings';
 import { AvatarSheet, InterestsSheet, LanguagesSheet, WISHLIST_MAX, WishlistSheet, pickImage } from '@/features/profile/EditSheets';
 import { AVATAR_SHAPES, ProfileAvatar } from '@/features/profile/ProfileAvatar';
 import { OptionSheet, QueryGate, daysUntil, explain, openPlus, qk, setMeCache, showError, useMeQuery, useMeta, useMoneyEnabled, usePlus } from '@/features/profile/shared';
+import { useAfterSheet } from '@/lib/afterSheet';
 import { useOnline } from '@/lib/online';
 import { useLimit } from '@/state/auth';
 import { queryClient } from '@/state/query';
 import { toast } from '@/state/ui';
-import { avatarPalette, useTheme } from '@/theme';
+import { avatarPalette, border, useTheme } from '@/theme';
 import { Button, Card, Cover, Dialog, Field, Icon, ListGroup, ListRow, Screen, SectionLabel, SkeletonList, Tag, Text, TopBar } from '@/ui';
 
 type Gender = Me['genderRaw'];
@@ -95,7 +96,7 @@ function Photos({ me }: { me: Me }) {
           <View key={p.id} style={{ width: 96, gap: 4 }}>
             <Pressable onPress={() => setRemove(p.id)} accessibilityRole="button" accessibilityLabel={t('edit.photoLabel', { n: i + 1 }) + (p.status === 'in_review' ? `, ${t('edit.inReview')}` : p.status === 'rejected' ? `, ${t('edit.rejected')}` : '')} accessibilityHint={t('edit.photoRemoveHint')}>
               <Cover seed={p.id} uri={p.url} width={96} height={120} radius={16} blur={p.status === 'rejected'} />
-              <View style={{ position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.line }}>
+              <View style={{ position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', borderWidth: border.hairline, borderColor: c.line }}>
                 <Icon name="close" size={14} color={c.ink} />
               </View>
               {p.status !== 'ok' ? <Tag label={p.status === 'in_review' ? t('edit.inReview') : t('edit.rejected')} tone={p.status === 'in_review' ? 'accent' : 'danger'} icon={p.status === 'in_review' ? 'clock' : 'warn'} style={{ position: 'absolute', left: 6, bottom: 6 }} /> : null}
@@ -108,7 +109,13 @@ function Photos({ me }: { me: Me }) {
           </View>
         ))}
         {photos.length < max ? (
-          <Pressable onPress={() => add.mutate()} disabled={!online || add.isPending} accessibilityRole="button" accessibilityLabel={t('edit.addPhoto')} accessibilityState={{ disabled: !online || add.isPending, busy: add.isPending }} style={{ width: 96, height: 120, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.ink3, alignItems: 'center', justifyContent: 'center', gap: 6, opacity: !online || add.isPending ? 0.5 : 1 }}>
+          <Pressable
+            onPress={() => add.mutate()}
+            disabled={!online || add.isPending}
+            accessibilityRole="button"
+            accessibilityLabel={t('edit.addPhoto')}
+            accessibilityState={{ disabled: !online || add.isPending, busy: add.isPending }}
+            style={{ width: 96, height: 120, borderRadius: 16, borderWidth: border.thin, borderStyle: 'dashed', borderColor: c.ink3, alignItems: 'center', justifyContent: 'center', gap: 6, opacity: !online || add.isPending ? 0.5 : 1 }}>
             <Icon name={add.isPending ? 'clock' : 'plus'} size={24} color={c.ink2} />
             <Text variant="caption" color="ink2" align="center">
               {add.isPending ? t('edit.uploading') : t('edit.addPhoto')}
@@ -151,6 +158,7 @@ function Form({ me, showGender }: { me: Me; showGender: boolean }) {
   const [draft, setDraft] = useState<Draft>(base);
   const [avatar, setAvatar] = useState<{ input: AvatarInput; preview: string | null; key: string | null; inReview?: boolean } | null>(null);
   const [sheet, setSheet] = useState<'avatar' | 'gender' | 'state' | 'languages' | 'interests' | 'wishlist' | null>(null);
+  const afterSheet = useAfterSheet();
   const [leave, setLeave] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [failed, setFailed] = useState<string | null>(null);
@@ -243,7 +251,7 @@ function Form({ me, showGender }: { me: Me; showGender: boolean }) {
     <Screen
       header={<TopBar title={t('edit.title')} back onBack={() => (dirty ? setLeave(true) : close())} />}
       scroll
-      contentStyle={{ paddingHorizontal: 20, gap: 20, paddingTop: 8 }}
+      contentStyle={{ paddingHorizontal: 16, gap: 20, paddingTop: 8 }}
       footer={<Button label={failed ? t('edit.saveAgain') : t('common:save')} loading={save.isPending} disabled={!dirty || !online || nicknameShort || uploadAvatar.isPending} onPress={() => save.mutate()} />}>
       {failed ? (
         <Card tone="danger" style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }} accessibilityLiveRegion="polite">
@@ -316,7 +324,7 @@ function Form({ me, showGender }: { me: Me; showGender: boolean }) {
             {AVATAR_SHAPES.map((shape) => {
               const on = (draft.avatarShape ?? 'circle') === shape;
               return (
-                <Pressable key={shape} onPress={() => set({ avatarShape: shape === 'circle' ? null : shape })} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={t(`edit.shapes.${shape}`)} style={{ padding: 5, borderRadius: 16, borderWidth: 2, borderColor: on ? c.primary : c.line, backgroundColor: on ? c.primarySoft : c.surface }}>
+                <Pressable key={shape} onPress={() => set({ avatarShape: shape === 'circle' ? null : shape })} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={t(`edit.shapes.${shape}`)} style={{ padding: 5, borderRadius: 16, borderWidth: border.control, borderColor: on ? c.primary : c.line, backgroundColor: on ? c.primarySoft : c.surface }}>
                   <ProfileAvatar name={previewName} shape={shape} size={44} />
                 </Pressable>
               );
@@ -326,13 +334,18 @@ function Form({ me, showGender }: { me: Me; showGender: boolean }) {
             {t('edit.colour')}
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            <Pressable onPress={() => set({ profileColor: null })} accessibilityRole="radio" accessibilityState={{ selected: !draft.profileColor }} accessibilityLabel={t('edit.colourDefault')} style={{ width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: !draft.profileColor ? c.primary : c.line, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface2 }}>
+            <Pressable
+              onPress={() => set({ profileColor: null })}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: !draft.profileColor }}
+              accessibilityLabel={t('edit.colourDefault')}
+              style={{ width: 48, height: 48, borderRadius: 24, borderWidth: border.control, borderColor: !draft.profileColor ? c.primary : c.line, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface2 }}>
               <Icon name={!draft.profileColor ? 'check' : 'close'} size={20} color={c.ink2} />
             </Pressable>
             {palette.map((hex, i) => {
               const on = draft.profileColor?.toUpperCase() === hex;
               return (
-                <Pressable key={hex} onPress={() => set({ profileColor: hex })} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={t('edit.colourN', { n: i + 1 })} style={{ width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: on ? c.primary : c.line, alignItems: 'center', justifyContent: 'center', backgroundColor: hex }}>
+                <Pressable key={hex} onPress={() => set({ profileColor: hex })} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={t('edit.colourN', { n: i + 1 })} style={{ width: 48, height: 48, borderRadius: 24, borderWidth: border.control, borderColor: on ? c.primary : c.line, alignItems: 'center', justifyContent: 'center', backgroundColor: hex }}>
                   {on ? <Icon name="check" size={22} color={avatarPalette[i][1]} strokeWidth={2.6} /> : null}
                 </Pressable>
               );
@@ -357,7 +370,7 @@ function Form({ me, showGender }: { me: Me; showGender: boolean }) {
         onPhoto={() => {
           setSheet(null);
           // Let the sheet close before the system picker opens.
-          setTimeout(() => uploadAvatar.mutate(), 350);
+          afterSheet(() => uploadAvatar.mutate());
         }}
         onIllustration={(key) => {
           setAvatar({ input: { kind: 'illustration', key }, preview: null, key });

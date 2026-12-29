@@ -36,7 +36,7 @@ export function IncomingCallOverlay() {
       <View style={{ flex: 1, backgroundColor: night.bottom }}>
         <LinearGradient colors={[night.top, night.bottom]} style={{ position: 'absolute', inset: 0 }} />
         {ring ? (
-          <View style={{ flex: 1, paddingTop: insets.top + 48, paddingBottom: insets.bottom + 32, paddingHorizontal: 20, alignItems: 'center' }}>
+          <View style={{ flex: 1, paddingTop: insets.top + 48, paddingBottom: insets.bottom + 32, paddingHorizontal: 16, alignItems: 'center' }}>
             <Text variant="label" style={{ color: night.ink2, letterSpacing: 0.6, textTransform: 'uppercase' }}>
               {ring.type === 'video' ? t('ring.video') : t('ring.voice')}
             </Text>

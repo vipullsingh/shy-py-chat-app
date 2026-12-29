@@ -1,7 +1,7 @@
 import { useState, type ComponentRef, type Ref } from 'react';
 import { Pressable, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
 
-import { useTheme } from '@/theme';
+import { border, control, fontFamily, useTheme } from '@/theme';
 
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
@@ -22,7 +22,7 @@ export type FieldProps = Omit<TextInputProps, 'style'> & {
   counter?: boolean;
   /** Render as a button that opens a picker instead of a keyboard. */
   onPress?: () => void;
-  /** Minimum height. 52 single line, taller for multiline. */
+  /** Minimum height. `control.field` single line, `control.fieldMultiline` for multiline. */
   height?: number;
   style?: ViewStyle;
   inputRef?: Ref<ComponentRef<typeof TextInput>>;
@@ -31,9 +31,9 @@ export type FieldProps = Omit<TextInputProps, 'style'> & {
 export function Field({ label, error, help, icon, rightIcon, onRightPress, rightLabel, counter, onPress, height, style, inputRef, multiline, value, maxLength, onFocus, onBlur, placeholder, ...rest }: FieldProps) {
   const { c, radius } = useTheme();
   const [focused, setFocused] = useState(false);
-  const h = height ?? (multiline ? 120 : 52);
-  const border = error ? c.danger : focused ? c.primary : c.line;
-  const box: ViewStyle = { minHeight: h, borderRadius: radius.field, backgroundColor: c.surface, borderWidth: error || focused ? 1.8 : 1, borderColor: border, paddingHorizontal: 14, flexDirection: 'row', alignItems: multiline ? 'flex-start' : 'center', gap: 10 };
+  const h = height ?? (multiline ? control.fieldMultiline : control.field);
+  const lineColor = error ? c.danger : focused ? c.primary : c.line;
+  const box: ViewStyle = { minHeight: h, borderRadius: radius.field, backgroundColor: c.surface, borderWidth: error || focused ? border.control : border.hairline, borderColor: lineColor, paddingHorizontal: 12, flexDirection: 'row', alignItems: multiline ? 'flex-start' : 'center', gap: 10 };
   const right = rightIcon ? (
     onRightPress ? (
       <Pressable onPress={onRightPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={rightLabel ?? rightIcon}>
@@ -85,7 +85,7 @@ export function Field({ label, error, help, icon, rightIcon, onRightPress, right
               setFocused(false);
               onBlur?.(e);
             }}
-            style={{ flex: 1, color: c.ink, fontSize: 15, paddingVertical: multiline ? 14 : 0, minHeight: multiline ? h - 4 : h - 4, textAlignVertical: multiline ? 'top' : 'center' }}
+            style={{ flex: 1, color: c.ink, fontFamily: fontFamily.regular, fontSize: 15, paddingVertical: multiline ? 14 : 0, minHeight: multiline ? h - 4 : h - 4, textAlignVertical: multiline ? 'top' : 'center' }}
           />
           {right}
         </View>

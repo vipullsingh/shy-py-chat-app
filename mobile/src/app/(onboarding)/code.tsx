@@ -11,7 +11,7 @@ import { ApiError } from '@/api/client';
 import { AdultsOnly, isUnderage } from '@/features/onboarding/AdultsOnly';
 import { useOnline } from '@/lib/online';
 import { useAuth } from '@/state/auth';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Button, Field, Icon, Screen, Text, TopBar } from '@/ui';
 
 const CODE_LENGTH = 6;
@@ -248,7 +248,7 @@ export default function O3Code() {
               {Array.from({ length: CODE_LENGTH }, (_, i) => {
                 const active = focused && !locked && i === Math.min(code.length, CODE_LENGTH - 1);
                 return (
-                  <View key={i} style={{ flex: 1, maxWidth: 56, height: 60, borderRadius: radius.field, backgroundColor: c.surface, borderWidth: active || error ? 1.8 : 1, borderColor: error ? c.danger : active ? c.primary : c.line, alignItems: 'center', justifyContent: 'center', opacity: locked ? 0.5 : 1 }}>
+                  <View key={i} style={{ flex: 1, maxWidth: 56, height: 60, borderRadius: radius.field, backgroundColor: c.surface, borderWidth: active || error ? border.control : border.hairline, borderColor: error ? c.danger : active ? c.primary : c.line, alignItems: 'center', justifyContent: 'center', opacity: locked ? 0.5 : 1 }}>
                     <Text variant="title" size={24} maxFontSizeMultiplier={1.3}>
                       {code[i] ?? ''}
                     </Text>

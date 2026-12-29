@@ -11,7 +11,7 @@ import { GiftArt, useGiftCatalogue } from '@/features/money/GiftArt';
 import { useAuth } from '@/state/auth';
 import { queryClient } from '@/state/query';
 import { toast } from '@/state/ui';
-import { avatarColors, useTheme } from '@/theme';
+import { border, avatarColors, useTheme } from '@/theme';
 import { Button, Card, Chip, Cover, Dialog, EmptyState, Icon, SectionLabel, Skeleton, Tabs, Tag, Text } from '@/ui';
 
 import { ProfileAvatar } from './ProfileAvatar';
@@ -36,7 +36,7 @@ export function ProfileHero({ user, shape, color, title, lines, status, action }
       ) : (
         <Cover seed={user.nickname} height={104} />
       )}
-      <View style={{ paddingHorizontal: 20, marginTop: -44 }}>
+      <View style={{ paddingHorizontal: 16, marginTop: -44 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
           <View style={{ borderRadius: 60, padding: 4, backgroundColor: c.bg }}>
             <ProfileAvatar name={user.nickname} avatar={user.avatar} shape={shape} size={88} online={user.online} />
@@ -86,7 +86,7 @@ export function Stats({ items }: { items: Stat[] }) {
             </Text>
           </>
         );
-        const box = { flex: 1, minHeight: 64, alignItems: 'center' as const, justifyContent: 'center' as const, paddingVertical: 10, borderLeftWidth: i ? 1 : 0, borderLeftColor: c.line };
+        const box = { flex: 1, minHeight: 64, alignItems: 'center' as const, justifyContent: 'center' as const, paddingVertical: 10, borderLeftWidth: i ? border.hairline : 0, borderLeftColor: c.line };
         return s.onPress ? (
           <Pressable key={s.label} onPress={s.onPress} accessibilityRole="button" accessibilityLabel={`${s.label}: ${s.value}`} style={box}>
             {body}
@@ -157,7 +157,7 @@ export function GiftsReceived({ gifts, mine }: { gifts: UserProfile['gifts']; mi
   return (
     <View>
       <SectionLabel style={{ marginHorizontal: 26 }}>{t('gifts.title', { count: total })}</SectionLabel>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingHorizontal: 20 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>
         {gifts.map((g) => {
           const gift = byId.get(g.giftId);
           const label = t('gifts.item', { gift: gift?.name ?? t('gifts.unknown'), count: g.count });
@@ -251,7 +251,7 @@ export function TopicsAndClubs({ userId, ownerName }: { userId?: string; ownerNa
       ) : (
         <SectionLabel style={{ marginHorizontal: 26 }}>{t('tabs.topics')}</SectionLabel>
       )}
-      <View style={{ paddingHorizontal: 20, paddingTop: 12, gap: 12 }}>
+      <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 12 }}>
         {active.isPending ? (
           <>
             <Skeleton height={96} radius={18} />

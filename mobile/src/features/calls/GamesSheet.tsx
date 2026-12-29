@@ -6,7 +6,7 @@ import { Pressable, View } from 'react-native';
 
 import type { GameAction, GameKey } from '@/api/calls';
 import { useOnline } from '@/lib/online';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Button, Card, Icon, Sheet, Tag, Text, type IconName } from '@/ui';
 
 import { gameAction } from './callManager';
@@ -60,7 +60,7 @@ export function GamesSheet({ visible, onClose, peerName }: { visible: boolean; o
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={`${t(`games.${g.key}.title`)}. ${t(`games.${g.key}.rule`)}`}
-                style={{ flexBasis: '46%', flexGrow: 1, minHeight: 130, borderRadius: 18, padding: 14, gap: 8, backgroundColor: on ? c.primarySoft : c.surface, borderWidth: on ? 2 : 1, borderColor: on ? c.primary : c.line }}>
+                style={{ flexBasis: '46%', flexGrow: 1, minHeight: 130, borderRadius: 18, padding: 14, gap: 8, backgroundColor: on ? c.primarySoft : c.surface, borderWidth: on ? border.control : border.hairline, borderColor: on ? c.primary : c.line }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                   <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.primary : c.surface2 }}>
                     <Icon name={g.icon} size={20} color={on ? c.primaryInk : c.ink2} />
@@ -124,7 +124,7 @@ export function GamesSheet({ visible, onClose, peerName }: { visible: boolean; o
           {game.card?.options?.length ? (
             <View style={{ gap: 6 }}>
               {game.card.options.map((o, i) => (
-                <View key={i} style={{ borderRadius: 12, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, paddingHorizontal: 12, paddingVertical: 8 }}>
+                <View key={i} style={{ borderRadius: 12, backgroundColor: c.surface, borderWidth: border.hairline, borderColor: c.line, paddingHorizontal: 12, paddingVertical: 8 }}>
                   <Text weight="medium" align="center">
                     {o}
                   </Text>

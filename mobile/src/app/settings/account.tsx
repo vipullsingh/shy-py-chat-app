@@ -182,7 +182,7 @@ export default function P9Account() {
   const { t } = useTranslation('profile');
   const account = useQuery({ queryKey: qk.account, queryFn: settingsApi.account });
   return (
-    <Screen header={<TopBar title={t('account.title')} back />} scroll onRefresh={() => void account.refetch()} refreshing={account.isRefetching} contentStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 20 }}>
+    <Screen header={<TopBar title={t('account.title')} back />} scroll onRefresh={() => void account.refetch()} refreshing={account.isRefetching} contentStyle={{ paddingHorizontal: 16, paddingTop: 8, gap: 20 }}>
       <QueryGate query={account} skeleton={<SkeletonList count={6} height={64} style={{ padding: 0 }} />}>
         {(data) => <Content account={data} />}
       </QueryGate>

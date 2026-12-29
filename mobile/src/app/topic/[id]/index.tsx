@@ -22,7 +22,7 @@ import { useOnline } from '@/lib/online';
 import { useConfig, useLimit } from '@/state/auth';
 import { queryClient } from '@/state/query';
 import { useUI } from '@/state/ui';
-import { useTheme } from '@/theme';
+import { border, fontFamily, useTheme } from '@/theme';
 import { Button, Dialog, EmptyState, ErrorRetry, Icon, IconButton, ListGroup, ListRow, RatingText, Screen, SectionLabel, Sheet, Skeleton, SkeletonList, Tag, Text, TopBar } from '@/ui';
 
 function CommentRow({ comment, topic, reply, onReply, onMenu }: { comment: Comment; topic: Topic; reply?: boolean; onReply: (c: Comment) => void; onMenu: (c: Comment) => void }) {
@@ -290,7 +290,7 @@ export default function H4Topic() {
           accessibilityLabel={topic.likedByMe ? t('card.unlike') : t('card.like')}
           accessibilityValue={{ text: t('card.likesA11y', { count: topic.likeCount }) }}
           accessibilityState={{ selected: topic.likedByMe }}
-          style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: topic.likedByMe ? c.primarySoft : c.surface, borderWidth: 1, borderColor: topic.likedByMe ? c.primary : c.line }}>
+          style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: topic.likedByMe ? c.primarySoft : c.surface, borderWidth: border.hairline, borderColor: topic.likedByMe ? c.primary : c.line }}>
           <Icon name="heart" size={20} color={topic.likedByMe ? c.primary : c.ink2} filled={topic.likedByMe} />
           <Text variant="label" weight="bold" color={topic.likedByMe ? 'primaryText' : 'ink2'}>
             {topic.likeCount}
@@ -329,14 +329,14 @@ export default function H4Topic() {
   );
 
   const footer = !canComment ? (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, borderTopWidth: 1, borderTopColor: c.line }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: insets.bottom + 12, borderTopWidth: border.hairline, borderTopColor: c.line }}>
       <Icon name={active ? 'chat' : 'lock'} size={18} color={c.ink3} />
       <Text variant="label" weight="regular" color="ink2" style={{ flex: 1 }}>
         {active ? t('topic.commentsOff') : topic.status === 'held' ? t('topic.held') : t('topic.closedNote')}
       </Text>
     </View>
   ) : (
-    <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: insets.bottom + 8, borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.bg, gap: 6 }}>
+    <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: insets.bottom + 8, borderTopWidth: border.hairline, borderTopColor: c.line, backgroundColor: c.bg, gap: 6 }}>
       {replyTo?.author ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 8 }}>
           <Icon name="reply" size={16} color={c.ink2} />
@@ -347,7 +347,7 @@ export default function H4Topic() {
         </View>
       ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-        <View style={{ flex: 1, minHeight: 46, maxHeight: 120, borderRadius: radius.field, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, paddingHorizontal: 14, justifyContent: 'center' }}>
+        <View style={{ flex: 1, minHeight: 46, maxHeight: 120, borderRadius: radius.field, backgroundColor: c.surface, borderWidth: border.hairline, borderColor: c.line, paddingHorizontal: 14, justifyContent: 'center' }}>
           <TextInput
             ref={input}
             value={text}
@@ -359,7 +359,7 @@ export default function H4Topic() {
             maxLength={commentMax}
             multiline
             maxFontSizeMultiplier={2}
-            style={[{ color: c.ink, fontSize: 15, paddingVertical: 10 }, noOutline]}
+            style={[{ color: c.ink, fontFamily: fontFamily.regular, fontSize: 15, paddingVertical: 10 }, noOutline]}
           />
         </View>
         <IconButton icon="send" label={t('topic.sendComment')} bg={text.trim() && online ? c.primary : c.surface2} color={text.trim() && online ? c.primaryInk : c.ink3} disabled={!text.trim() || !online || sending} onPress={() => void send()} />
@@ -382,7 +382,7 @@ export default function H4Topic() {
         data={comments.comments}
         keyExtractor={(item) => item.id}
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 24, gap: 14 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 24, gap: 14 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={head}

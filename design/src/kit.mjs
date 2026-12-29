@@ -9,6 +9,11 @@ export const W = TOKENS.screen.width;
 export const H = TOKENS.screen.height;
 export const M = TOKENS.screen.margin;
 export const NIGHT = TOKENS.night;
+export const COIN = TOKENS.coin;
+export const LOGO = TOKENS.logo;
+export const BORDER = TOKENS.border;
+// Control heights, shared with the app (mobile/src/ui reads the same tokens).
+export const CTRL = TOKENS.control;
 export const T = {};
 export const setTheme = (name) => {
   for (const k of Object.keys(T)) delete T[k];
@@ -85,10 +90,10 @@ export const iconDisc = (name, cx, cy, r, o = {}) =>
 export const logo = (cx, cy, s = 1, o = {}) => {
   const fill = o.fill ?? T.primary;
   const eye = o.eye ?? '#FFFFFF';
-  return `<g transform="translate(${cx} ${cy}) scale(${s})"><path d="M-34 -8a26 26 0 0 1 26-26h16a26 26 0 0 1 26 26v6a26 26 0 0 1-26 26h-10l-16 13 3-15a26 26 0 0 1-19-24z" fill="${fill}"/><ellipse cx="-10" cy="-7" rx="4.500" ry="6.500" fill="${eye}"/><ellipse cx="12" cy="-7" rx="4.500" ry="6.500" fill="${eye}"/><ellipse cx="-20" cy="6" rx="5.500" ry="3" fill="#FF8FA8" opacity="0.9"/><ellipse cx="22" cy="6" rx="5.500" ry="3" fill="#FF8FA8" opacity="0.9"/></g>`;
+  return `<g transform="translate(${cx} ${cy}) scale(${s})"><path d="M-34 -8a26 26 0 0 1 26-26h16a26 26 0 0 1 26 26v6a26 26 0 0 1-26 26h-10l-16 13 3-15a26 26 0 0 1-19-24z" fill="${fill}"/><ellipse cx="-10" cy="-7" rx="4.500" ry="6.500" fill="${eye}"/><ellipse cx="12" cy="-7" rx="4.500" ry="6.500" fill="${eye}"/><ellipse cx="-20" cy="6" rx="5.500" ry="3" fill="${LOGO.blush}" opacity="0.9"/><ellipse cx="22" cy="6" rx="5.500" ry="3" fill="${LOGO.blush}" opacity="0.9"/></g>`;
 };
 export const coin = (cx, cy, r) =>
-  circle(cx, cy, r, { fill: '#FFB020' }) + circle(cx, cy, r * 0.7, { stroke: '#B86E00', sw: Math.max(1, r * 0.12) }) + txt(cx, cy + r * 0.34, 'S', { size: r * 0.95, weight: 800, fill: '#7A4B00', anchor: 'middle' });
+  circle(cx, cy, r, { fill: COIN.fill }) + circle(cx, cy, r * 0.7, { stroke: COIN.ring, sw: Math.max(1, r * 0.12) }) + txt(cx, cy + r * 0.34, 'S', { size: r * 0.95, weight: 800, fill: COIN.ink, anchor: 'middle' });
 export const coinPill = (xRight, y, amount, o = {}) => {
   const label = String(amount);
   const w = 38 + textW(label, 13, 700);
@@ -120,20 +125,20 @@ export const cover = (x, y, w, h, seed, o = {}) => {
 };
 export const ratingText = (x, y, value, o = {}) => {
   const size = o.size ?? 12;
-  return icon('star', x, y - size + 1, size, '#FFB020', { fill: '#FFB020', sw: 1 }) + txt(x + size + 3, y, value, { size, weight: 600, fill: o.fill ?? T.ink2 });
+  return icon('star', x, y - size + 1, size, COIN.fill, { fill: COIN.fill, sw: 1 }) + txt(x + size + 3, y, value, { size, weight: 600, fill: o.fill ?? T.ink2 });
 };
 export const stars = (x, y, n, size = 36, gap = 10) =>
-  [0, 1, 2, 3, 4].map((i) => icon('star', x + i * (size + gap), y, size, i < n ? '#FFB020' : T.ink3, { fill: i < n ? '#FFB020' : 'none', sw: 1.6 })).join('');
+  [0, 1, 2, 3, 4].map((i) => icon('star', x + i * (size + gap), y, size, i < n ? COIN.fill : T.ink3, { fill: i < n ? COIN.fill : 'none', sw: 1.6 })).join('');
 
 // ---------- controls ----------
 export const btn = (x, y, w, label, o = {}) => {
-  const h = o.h ?? 52;
+  const h = o.h ?? CTRL.button;
   const kinds = {
     primary: [T.primary, T.primaryInk, null],
     soft: [T.primarySoft, T.primaryText, null],
     outline: [T.surface, T.ink, T.line],
     ghost: ['none', T.primaryText, null],
-    danger: [T.danger, T.name === 'dark' ? '#2A0710' : '#FFFFFF', null],
+    danger: [T.danger, T.dangerOn, null],
     dangerSoft: [T.dangerSoft, T.dangerInk, null],
     glass: ['#FFFFFF', '#FFFFFF', null],
   };
@@ -157,7 +162,7 @@ export const link = (x, y, s, o = {}) => txt(x, y, s, { size: 14, weight: 600, f
 
 export const chipW = (label, o = {}) => textW(label, o.size ?? 13, 500) + (o.padX ?? 14) * 2 + (o.icon ? 20 : 0);
 export const chip = (x, y, label, o = {}) => {
-  const h = o.h ?? 34;
+  const h = o.h ?? CTRL.chip;
   const size = o.size ?? 13;
   const w = chipW(label, o);
   const tones = {
@@ -177,7 +182,7 @@ export const chip = (x, y, label, o = {}) => {
 };
 // Wrapping row of chips. Returns [svg, height].
 export const flow = (x, y, maxW, labels, o = {}) => {
-  const h = o.h ?? 34;
+  const h = o.h ?? CTRL.chip;
   const gap = o.gap ?? 8;
   let cx = x;
   let cy = y;
@@ -198,7 +203,7 @@ export const flow = (x, y, maxW, labels, o = {}) => {
 export const tagW = (label, size = 11) => textW(label, size, 700) + 14;
 export const tag = (x, y, label, o = {}) => {
   const size = o.size ?? 11;
-  const tones = { primary: [T.primary, T.primaryInk], accent: [T.accentSoft, T.accentInk], good: [T.goodSoft, T.goodInk], danger: [T.danger, T.name === 'dark' ? '#2A0707' : '#FFFFFF'], soft: [T.primarySoft, T.primaryText], muted: [T.surface2, T.ink2], gold: ['#FFB020', '#4A2D00'] };
+  const tones = { primary: [T.primary, T.primaryInk], accent: [T.accentSoft, T.accentInk], good: [T.goodSoft, T.goodInk], danger: [T.danger, T.dangerOn], soft: [T.primarySoft, T.primaryText], muted: [T.surface2, T.ink2], gold: [COIN.fill, COIN.softInk] };
   const [fill, color] = tones[o.tone ?? 'soft'];
   return rect(x, y, tagW(label, size), size + 9, { r: (size + 9) / 2, fill }) + txt(x + 7, y + size + 3, label, { size, weight: 700, fill: color });
 };
@@ -207,7 +212,7 @@ export const checkbox = (x, y, on, size = 22) => rect(x, y, size, size, { r: 6, 
 export const radio = (cx, cy, on) => circle(cx, cy, 10, { stroke: on ? T.primary : T.ink3, sw: 2 }) + (on ? circle(cx, cy, 5, { fill: T.primary }) : '');
 
 export const field = (x, y, w, o = {}) => {
-  const h = o.h ?? 52;
+  const h = o.h ?? CTRL.field;
   let s = '';
   if (o.label) s += txt(x + 2, y - 9, o.label, { size: 13, weight: 600, fill: T.ink2 });
   s += rect(x, y, w, h, { r: 14, fill: T.surface, stroke: o.error ? T.danger : o.focus ? T.primary : T.line, sw: o.focus || o.error ? 1.8 : 1 });
@@ -345,25 +350,31 @@ const TABS = [
   ['Chats', 'chat'],
   ['Profile', 'user'],
 ];
-// Bottom tab bar. badges: { Home: 'dot', Chats: 3 }
+// Bottom navigation: a glass pill floating over the content, clear of the home indicator.
+// The app draws it with real Liquid Glass / blur (mobile/src/features/nav); a mockup can only show
+// the translucent fill, which is the part legibility actually rests on. badges: { Home: 'dot', Chats: 3 }
 export const tabBar = (active, badges = {}) => {
-  const y = H - 84;
-  const w = W / 5;
-  let s = rect(0, y, W, 84, { fill: T.surface }) + line(0, y, W, y);
+  const { gap, inset, pad } = TOKENS.bar;
+  const h = TOKENS.control.tabBar;
+  const y = H - 24 - gap - h; // 24: the home-indicator safe area
+  const w = (W - inset * 2 - pad * 2) / TABS.length;
+  let s = rect(inset, y, W - inset * 2, h, { r: h / 2, fill: T.barFillFlat, stroke: T.barLine, filter: 'url(#lift)' });
+  const sel = TABS.findIndex(([label]) => label === active);
+  if (sel >= 0) s += rect(inset + pad + sel * w, y + pad, w, h - pad * 2, { r: (h - pad * 2) / 2, fill: T.primarySoft });
   TABS.forEach(([label, ic], i) => {
     const on = label === active;
-    const cx = i * w + w / 2;
-    s += icon(ic, cx - 12, y + 10, 24, on ? T.primary : T.ink3, on ? { sw: 2.3 } : {});
-    s += txt(cx, y + 50, label, { size: 11, weight: on ? 700 : 500, fill: on ? T.primaryText : T.ink2, anchor: 'middle' });
+    const cx = inset + pad + i * w + w / 2;
+    s += icon(ic, cx - 11, y + 9, 22, on ? T.primary : T.ink2, on ? { sw: 2.3 } : {});
+    s += txt(cx, y + 45, label, { size: 10, weight: on ? 700 : 500, fill: on ? T.primaryText : T.ink2, anchor: 'middle' });
     const b = badges[label];
-    if (b === 'dot') s += circle(cx + 12, y + 12, 4.5, { fill: T.danger, stroke: T.surface, sw: 1.5 });
-    else if (b) s += rect(cx + 5, y + 4, 18, 16, { r: 8, fill: T.danger }) + txt(cx + 14, y + 16, b, { size: 10, weight: 700, fill: '#FFFFFF', anchor: 'middle' });
+    if (b === 'dot') s += circle(cx + 11, y + 11, 4.5, { fill: T.danger, stroke: T.bg, sw: 1.5 });
+    else if (b) s += rect(cx + 4, y + 3, 18, 16, { r: 8, fill: T.danger }) + txt(cx + 13, y + 15, b, { size: 10, weight: 700, fill: '#FFFFFF', anchor: 'middle' });
   });
   return s + homeIndicator();
 };
 // Mini call bar shown above the tab bar on every screen during a call.
 export const miniCallBar = (name = 'Meera', time = '04:32') => {
-  const y = H - 84 - 60;
+  const y = H - 24 - TOKENS.bar.gap - TOKENS.control.tabBar - 60;
   return (
     rect(12, y, W - 24, 52, { r: 26, fill: T.good }) +
     avatar(38, y + 26, 16, name) +
@@ -429,6 +440,7 @@ export const frame = (id, title, inner, o = {}) =>
   `<clipPath id="scr"><rect width="${W}" height="${H}" rx="44"/></clipPath>` +
   `<linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${NIGHT.top}"/><stop offset="1" stop-color="${NIGHT.bottom}"/></linearGradient>` +
   `<linearGradient id="brand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${TOKENS.brand.from}"/><stop offset="1" stop-color="${TOKENS.brand.to}"/></linearGradient>` +
+  `<filter id="lift" x="-30%" y="-60%" width="160%" height="260%"><feDropShadow dx="0" dy="${TOKENS.bar.shadowY}" stdDeviation="${TOKENS.bar.shadowRadius / 2}" flood-color="${T.shadow}" flood-opacity="${TOKENS.bar.shadowOpacity}"/></filter>` +
   '<filter id="blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>' +
   '</defs>' +
   `<g clip-path="url(#scr)">${rect(0, 0, W, H, { fill: o.bg ?? T.bg })}${inner}</g>` +

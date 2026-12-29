@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import type { ClubBrief } from '@/api/models';
 import { compact } from '@/features/chats/format';
 import { languageName, useMeta } from '@/features/onboarding/useMeta';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Button, Card, Cover, Icon, Tag, Text } from '@/ui';
 
 import { categoryIcon, isKnownFull } from './data';
@@ -61,7 +61,7 @@ export function MyClubRow({ club, onPress, onLongPress }: { club: ClubBrief; onP
       accessibilityRole="button"
       accessibilityLabel={[club.name, club.live ? t('live.nowA11y', { title: club.live.title }) : '', club.muted ? t('card.muted') : '', t('card.open')].filter(Boolean).join(', ')}
       accessibilityHint={t('card.longPressHint')}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, borderRadius: 22, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, paddingHorizontal: 10, paddingVertical: 10, opacity: pressed ? 0.85 : 1 })}>
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, borderRadius: 22, borderWidth: border.hairline, borderColor: c.line, backgroundColor: c.surface, paddingHorizontal: 10, paddingVertical: 10, opacity: pressed ? 0.85 : 1 })}>
       <Cover seed={club.name} uri={club.coverUrl} width={44} height={44} radius={12} icon={categoryIcon(club.category)} />
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

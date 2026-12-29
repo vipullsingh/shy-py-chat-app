@@ -14,7 +14,7 @@ import { useCallUI } from '@/features/calls/store';
 import { avatarUri, myAvatar } from '@/features/calls/util';
 import { isOnline } from '@/lib/online';
 import { useLimit, useMe } from '@/state/auth';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Avatar, Button, Icon, Screen, Text } from '@/ui';
 
 type Problem = 'mic' | 'offline' | 'failed';
@@ -119,16 +119,16 @@ export default function C3Connecting() {
     );
 
   return (
-    <Screen bg="night" scroll footer={footer} contentStyle={{ paddingHorizontal: 20, paddingTop: 32, flexGrow: 1 }}>
+    <Screen bg="night" scroll footer={footer} contentStyle={{ paddingHorizontal: 16, paddingTop: 32, flexGrow: 1 }}>
       <View style={{ alignItems: 'center', justifyContent: 'center', height: 220 }}>
         {[96, 124, 152].map((r, i) => (
-          <View key={r} style={{ position: 'absolute', width: r * 2, height: r * 2, borderRadius: r, borderWidth: 1.5, borderColor: night.ink, opacity: 0.22 - i * 0.06 }} />
+          <View key={r} style={{ position: 'absolute', width: r * 2, height: r * 2, borderRadius: r, borderWidth: border.thin, borderColor: night.ink, opacity: 0.22 - i * 0.06 }} />
         ))}
         <View style={{ flexDirection: 'row' }}>
-          <View style={{ borderRadius: 60, borderWidth: 4, borderColor: night.top }}>
+          <View style={{ borderRadius: 60, borderWidth: border.stage, borderColor: night.top }}>
             <Avatar name={me?.nickname ?? '?'} uri={myAvatar(me)} size={104} />
           </View>
-          <View style={{ borderRadius: 60, borderWidth: 4, borderColor: night.top, marginLeft: -24, opacity: shown === 'left' ? 0.45 : 1 }}>
+          <View style={{ borderRadius: 60, borderWidth: border.stage, borderColor: night.top, marginLeft: -24, opacity: shown === 'left' ? 0.45 : 1 }}>
             <Avatar name={name || '?'} uri={avatarUri(call?.peer)} size={104} />
           </View>
         </View>
@@ -169,7 +169,7 @@ export default function C3Connecting() {
                 ) : state === 'bad' ? (
                   <Icon name="warn" size={20} color={night.ink} />
                 ) : (
-                  <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: night.ink, opacity: 0.4 }} />
+                  <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: border.control, borderColor: night.ink, opacity: 0.4 }} />
                 )}
               </View>
               <Text size={14} weight={state === 'doing' || state === 'bad' ? 'bold' : 'medium'} style={{ flex: 1, color: state === 'doing' || state === 'bad' ? night.ink : night.ink2 }}>

@@ -15,7 +15,7 @@ import { clubKeys, useClub } from '@/features/clubs/data';
 import { can, canModerate } from '@/features/clubs/permissions';
 import { useOnline } from '@/lib/online';
 import { queryClient, toast, useLimit, useUI } from '@/state';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Avatar, Button, Chip, Dialog, EmptyState, ErrorRetry, Field, IconButton, RatingText, Screen, SectionLabel, SkeletonList, Tag, Text, TopBar } from '@/ui';
 
 type RoleFilter = '' | ClubRole;
@@ -99,7 +99,7 @@ export default function K5Members() {
       <TopBar back title={t('members.title')} sub={club ? `${club.name} · ${compact(club.memberCount)}` : undefined} />
       <Field icon="search" placeholder={t('members.search')} value={query} onChangeText={setQuery} height={44} style={{ marginHorizontal: 20 }} rightIcon={query ? 'close' : undefined} rightLabel={t('home.clearSearch')} onRightPress={() => setQuery('')} />
       <View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, gap: 8, paddingVertical: 12 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingVertical: 12 }}>
           {FILTERS.map((f) => (
             <Chip key={f || 'all'} label={t(`members.filter.${f || 'all'}`)} active={role === f} onPress={() => setRole(f)} />
           ))}
@@ -112,9 +112,9 @@ export default function K5Members() {
     mayApprove && waiting.length > 0 && !q && !role ? (
       <View style={{ marginBottom: 20 }}>
         <SectionLabel>{t('members.joinRequests', { count: waiting.length })}</SectionLabel>
-        <View style={{ borderRadius: 22, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, overflow: 'hidden' }}>
+        <View style={{ borderRadius: 22, borderWidth: border.hairline, borderColor: c.line, backgroundColor: c.surface, overflow: 'hidden' }}>
           {waiting.map(({ user }, i) => (
-            <View key={user.id} style={{ borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.line, padding: 12, gap: 10 }}>
+            <View key={user.id} style={{ borderTopWidth: i === 0 ? 0 : border.hairline, borderTopColor: c.line, padding: 12, gap: 10 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <Avatar name={user.nickname} uri={avatarUri(user)} size={36} online={user.online} />
                 <View style={{ flex: 1, gap: 2 }}>
@@ -171,7 +171,26 @@ export default function K5Members() {
           const first = index === 0;
           const last = index === list.length - 1;
           return (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, paddingLeft: 12, paddingRight: 4, paddingVertical: 6, backgroundColor: c.surface, borderLeftWidth: 1, borderRightWidth: 1, borderTopWidth: first ? 1 : 0, borderBottomWidth: last ? 1 : 0, borderColor: c.line, borderTopLeftRadius: first ? 22 : 0, borderTopRightRadius: first ? 22 : 0, borderBottomLeftRadius: last ? 22 : 0, borderBottomRightRadius: last ? 22 : 0 }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                minHeight: 58,
+                paddingLeft: 12,
+                paddingRight: 4,
+                paddingVertical: 6,
+                backgroundColor: c.surface,
+                borderLeftWidth: border.hairline,
+                borderRightWidth: border.hairline,
+                borderTopWidth: first ? border.hairline : 0,
+                borderBottomWidth: last ? border.hairline : 0,
+                borderColor: c.line,
+                borderTopLeftRadius: first ? 22 : 0,
+                borderTopRightRadius: first ? 22 : 0,
+                borderBottomLeftRadius: last ? 22 : 0,
+                borderBottomRightRadius: last ? 22 : 0,
+              }}>
               <Avatar name={item.user.nickname} uri={avatarUri(item.user)} size={36} online={item.user.online} />
               <View style={{ flex: 1, gap: 2 }}>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>

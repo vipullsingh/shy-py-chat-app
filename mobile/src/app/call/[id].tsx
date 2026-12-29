@@ -283,7 +283,7 @@ export default function C4VoiceCall() {
   );
 
   return (
-    <Screen bg="night" scroll header={header} footer={footer} contentStyle={{ paddingHorizontal: 20, alignItems: 'center', flexGrow: 1 }}>
+    <Screen bg="night" scroll header={header} footer={footer} contentStyle={{ paddingHorizontal: 16, alignItems: 'center', flexGrow: 1 }}>
       <View style={{ width: 200, height: 200, alignItems: 'center', justifyContent: 'center', marginTop: 8 }}>
         <View style={{ position: 'absolute', width: 200, height: 200, borderRadius: 100, backgroundColor: night.glass, opacity: peerSpeaking && !ended ? 0.09 : 0.05 }} />
         <View style={{ position: 'absolute', width: 164, height: 164, borderRadius: 82, backgroundColor: night.glass, opacity: peerSpeaking && !ended ? 0.12 : 0.07 }} />

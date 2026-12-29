@@ -21,7 +21,7 @@ import { DayChip, PhotoViewer, ReactionPicker, useLinkWarning } from '@/features
 import { useOnline } from '@/lib/online';
 import { socket, useSocketEvent } from '@/realtime/socket';
 import { queryClient, toast, useConfig, useLimit, useUI } from '@/state';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Avatar, Button, Dialog, EmptyState, ErrorRetry, Field, Icon, IconButton, Screen, SkeletonList, Text } from '@/ui';
 
 export default function M2Conversation() {
@@ -231,7 +231,7 @@ export default function M2Conversation() {
   // ── Header ──
   const status = !peer ? '' : peer.inCall ? t('conv.inCall') : peer.online ? t('conv.online') : '';
   const header = (
-    <View style={{ borderBottomWidth: 1, borderBottomColor: c.line }}>
+    <View style={{ borderBottomWidth: border.hairline, borderBottomColor: c.line }}>
       <View style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingLeft: 4, paddingRight: 6 }}>
         <IconButton icon="back" label={t('common:back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/chats'))} />
         <Pressable onPress={() => peer && router.push(`/user/${peer.id}`)} disabled={!peer} accessibilityRole="button" accessibilityLabel={t('conv.viewProfileOf', { name })} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}>
@@ -281,7 +281,7 @@ export default function M2Conversation() {
         ListHeaderComponent={
           peerTyping ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, marginTop: 4 }} accessible accessibilityLiveRegion="polite" accessibilityLabel={t('typing.long', { name })}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 36, paddingHorizontal: 16, borderRadius: 16, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 36, paddingHorizontal: 16, borderRadius: 16, backgroundColor: c.surface, borderWidth: border.hairline, borderColor: c.line }}>
                 {[0.5, 0.75, 1].map((o) => (
                   <View key={o} style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: c.ink3, opacity: o }} />
                 ))}
@@ -317,7 +317,7 @@ export default function M2Conversation() {
 
   // ── Bottom: composer, or why there is none ──
   const notice = (icon: 'block' | 'info' | 'clock', text: string, action?: { label: string; onPress: () => void }) => (
-    <View style={{ backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, gap: 10 }}>
+    <View style={{ backgroundColor: c.surface, borderTopWidth: border.hairline, borderTopColor: c.line, paddingHorizontal: 16, paddingTop: 12, paddingBottom: insets.bottom + 12, gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Icon name={icon} size={20} color={c.ink2} />
         <Text variant="label" weight="medium" color="ink2" style={{ flex: 1 }}>
@@ -333,7 +333,7 @@ export default function M2Conversation() {
   else if (conv.status === 'blocked') bottom = notice('block', t('conv.blocked'), { label: t('conv.manageBlocked'), onPress: () => router.push('/settings/blocked') });
   else if (conv.status === 'request' && !conv.requestFromMe)
     bottom = (
-      <View style={{ backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, gap: 10 }}>
+      <View style={{ backgroundColor: c.surface, borderTopWidth: border.hairline, borderTopColor: c.line, paddingHorizontal: 16, paddingTop: 12, paddingBottom: insets.bottom + 12, gap: 10 }}>
         <Text variant="label" weight="medium" color="ink2">
           {t('request.prompt', { name })}
         </Text>

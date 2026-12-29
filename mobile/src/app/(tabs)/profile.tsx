@@ -6,6 +6,7 @@ import { View } from 'react-native';
 import type { Me } from '@/api/models';
 import { ChipSection, GiftsReceived, LanguageChips, ProfileHero, Stats, TopicsAndClubs, shareProfile, useRatingStat } from '@/features/profile/ProfileParts';
 import { QueryGate, fmtNum, go, openPlus, qk, useMeQuery, useMoneyEnabled } from '@/features/profile/shared';
+import { useTabBarSpace } from '@/lib/layout';
 import { useCall } from '@/state/call';
 import { Button, Card, Icon, ListGroup, ListRow, Screen, Skeleton, Text, TopBar } from '@/ui';
 
@@ -16,7 +17,7 @@ function ProfileSkeleton() {
   return (
     <View accessible accessibilityLabel={t('common:loading')} style={{ gap: 16 }}>
       <Skeleton height={104} radius={0} />
-      <View style={{ paddingHorizontal: 20, gap: 14 }}>
+      <View style={{ paddingHorizontal: 16, gap: 14 }}>
         <Skeleton width={88} height={88} radius={44} style={{ marginTop: -60 }} />
         <Skeleton width="55%" height={24} />
         <Skeleton height={64} radius={22} />
@@ -78,7 +79,7 @@ function MyProfile({ me }: { me: Me }) {
 
       <Stats items={[rating, { label: t('stat.calls'), value: fmtNum(me.callCount ?? 0), onPress: () => go('/call/history') }, { label: t('stat.faves'), value: fmtNum(me.favesCount), onPress: () => go('/faves') }]} />
 
-      <View style={{ paddingHorizontal: 20, gap: 14 }}>
+      <View style={{ paddingHorizontal: 16, gap: 14 }}>
         {me.bio ? <Text>{me.bio}</Text> : <Text color="ink3">{t('p1.noBio')}</Text>}
         <LanguageChips languages={me.languages} />
         <ChipSection items={me.interests} />
@@ -101,6 +102,7 @@ function MyProfile({ me }: { me: Me }) {
 }
 
 export default function P1MyProfile() {
+  const tabSpace = useTabBarSpace();
   const { t } = useTranslation('profile');
   const client = useQueryClient();
   const me = useMeQuery();
@@ -110,7 +112,7 @@ export default function P1MyProfile() {
     void client.invalidateQueries({ queryKey: qk.myClubs });
   };
   return (
-    <Screen edges={['top']} scroll onRefresh={refresh} refreshing={me.isRefetching} contentStyle={{ paddingBottom: 96 }} header={<TopBar title={t('p1.title')} large right={[{ icon: 'settings', label: t('p1.settings'), onPress: () => go('/settings') }]} />}>
+    <Screen edges={['top']} scroll onRefresh={refresh} refreshing={me.isRefetching} contentStyle={{ paddingBottom: tabSpace + 24 }} header={<TopBar title={t('p1.title')} large right={[{ icon: 'settings', label: t('p1.settings'), onPress: () => go('/settings') }]} />}>
       <QueryGate query={me} skeleton={<ProfileSkeleton />}>
         {(data) => <MyProfile me={data} />}
       </QueryGate>

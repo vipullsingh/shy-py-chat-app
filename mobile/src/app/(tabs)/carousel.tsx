@@ -16,12 +16,13 @@ import { clockTime, openTalk, showActionError, useIsPlusMember } from '@/feature
 import { UserAvatar } from '@/features/home/UserAvatar';
 import { useSlow } from '@/features/home/useSlow';
 import { languageName, useMeta } from '@/features/onboarding/useMeta';
+import { useTabBarSpace } from '@/lib/layout';
 import { useOnline } from '@/lib/online';
 import { useAuth, useConfig, useLimit } from '@/state/auth';
 import { queryClient } from '@/state/query';
 import { useRequests } from '@/state/requests';
 import { useUI } from '@/state/ui';
-import { avatarColors, useTheme } from '@/theme';
+import { avatarColors, border, useTheme } from '@/theme';
 import { Button, Chip, EmptyState, ErrorRetry, Icon, IconButton, ListRow, RatingText, Screen, SectionLabel, Sheet, Skeleton, Tag, Text, Toggle } from '@/ui';
 
 const SWIPE_DISTANCE = 110;
@@ -34,7 +35,7 @@ function PersonCard({ card, onMenu }: { card: CarouselCard; onMenu?: () => void 
   const meta = useMeta();
   const [bg] = avatarColors(card.nickname);
   return (
-    <View style={{ flex: 1, borderRadius: 28, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, overflow: 'hidden' }}>
+    <View style={{ flex: 1, borderRadius: 28, backgroundColor: c.surface, borderWidth: border.hairline, borderColor: c.line, overflow: 'hidden' }}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 8, paddingBottom: 16 }}>
         <View style={{ height: 168, borderRadius: 22, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
           <UserAvatar user={card} size={112} online={card.online} ring={card.available ? c.good : undefined} />
@@ -148,6 +149,7 @@ function SwipeCard({ card, leaving, onSkip, onTalk, onOpen, onMenu }: { card: Ca
 }
 
 export default function H7Carousel() {
+  const tabSpace = useTabBarSpace();
   const { c } = useTheme();
   const { t } = useTranslation('home');
   const online = useOnline();
@@ -253,7 +255,7 @@ export default function H7Carousel() {
       : null;
 
   const header = (
-    <View style={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, gap: 2 }}>
+    <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, gap: 2 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}>
         <Text variant="display" size={26} style={{ flex: 1 }} accessibilityRole="header" numberOfLines={1}>
           {t('carousel.title')}
@@ -290,7 +292,7 @@ export default function H7Carousel() {
     );
   else if (deck.isLoading && !slow)
     body = (
-      <View style={{ flex: 1, paddingHorizontal: 20, paddingBottom: 16, gap: 16 }}>
+      <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: 16, gap: 16 }}>
         <Skeleton height={300} radius={28} style={{ flex: 1 }} />
         <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
           <Skeleton width={60} height={60} radius={30} />
@@ -302,7 +304,7 @@ export default function H7Carousel() {
   else if ((deck.isError && !switchedOffByServer) || slow) body = <ErrorRetry title={t('common:error.loadTitle')} message={t('common:error.network')} retryLabel={t('common:retry')} onRetry={() => void deck.refetch()} />;
   else if (!top)
     body = deck.isFetching ? (
-      <View style={{ flex: 1, paddingHorizontal: 20, paddingBottom: 16 }}>
+      <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: 16 }}>
         <Skeleton height={300} radius={28} style={{ flex: 1 }} />
       </View>
     ) : (
@@ -312,10 +314,10 @@ export default function H7Carousel() {
     );
   else
     body = (
-      <View style={{ flex: 1, paddingHorizontal: 20, paddingBottom: 14 }}>
+      <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: 14 }}>
         <View style={{ flex: 1 }}>
           {/* The next card waits underneath, slightly smaller. */}
-          <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', top: 0, bottom: 8, left: 14, right: 14, borderRadius: 28, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.line, overflow: 'hidden', opacity: next ? 1 : 0 }}>
+          <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', top: 0, bottom: 8, left: 14, right: 14, borderRadius: 28, backgroundColor: c.surface2, borderWidth: border.hairline, borderColor: c.line, overflow: 'hidden', opacity: next ? 1 : 0 }}>
             {next ? <PersonCard card={next} /> : null}
           </View>
           <View style={{ flex: 1, marginTop: 8 }}>
@@ -325,13 +327,13 @@ export default function H7Carousel() {
 
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 14, paddingTop: 14 }}>
           <View style={{ alignItems: 'center', gap: 4 }}>
-            <IconButton icon="close" size={26} label={t('carousel.skipA11y', { name: top.nickname })} onPress={() => setLeavingId(top.id)} disabled={!online || leavingId === top.id} bg={c.surface} color={c.ink2} style={{ width: 60, height: 60, borderRadius: 30, borderWidth: 1.5, borderColor: c.line }} />
+            <IconButton icon="close" size={26} label={t('carousel.skipA11y', { name: top.nickname })} onPress={() => setLeavingId(top.id)} disabled={!online || leavingId === top.id} bg={c.surface} color={c.ink2} style={{ width: 60, height: 60, borderRadius: 30, borderWidth: border.thin, borderColor: c.line }} />
             <Text variant="caption" weight="medium" color="ink2">
               {t('carousel.skip')}
             </Text>
           </View>
           <View style={{ alignItems: 'center', gap: 4 }}>
-            <IconButton icon="undo" size={22} label={plus ? t('carousel.undo') : t('carousel.undoPlus')} onPress={() => void undo()} disabled={!online || undoing} bg={c.surface} color={c.ink2} style={{ width: 48, height: 48, borderRadius: 24, borderWidth: 1.5, borderColor: c.line, marginTop: 6 }} />
+            <IconButton icon="undo" size={22} label={plus ? t('carousel.undo') : t('carousel.undoPlus')} onPress={() => void undo()} disabled={!online || undoing} bg={c.surface} color={c.ink2} style={{ width: 48, height: 48, borderRadius: 24, borderWidth: border.thin, borderColor: c.line, marginTop: 6 }} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Text variant="caption" weight="medium" color="ink2">
                 {t('carousel.undo')}
@@ -346,7 +348,7 @@ export default function H7Carousel() {
 
   return (
     <Screen edges={['top']} header={header} keyboard={false}>
-      {body}
+      <View style={{ flex: 1, paddingBottom: tabSpace }}>{body}</View>
       <Sheet visible={!!menuFor} onClose={() => setMenuFor(null)} title={menuFor?.nickname}>
         {menuFor ? (
           <>

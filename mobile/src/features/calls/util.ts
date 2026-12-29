@@ -6,10 +6,12 @@ import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { TalkRequest as ApiTalkRequest, UserBrief } from '@/api/models';
-import { TAB_BAR_HEIGHT } from '@/lib/layout';
+import { BAR_STEP, TAB_BAR_SPACE, TAB_PATHS } from '@/lib/layout';
 import { useAuth } from '@/state/auth';
-import type { CallPeer } from '@/state/call';
-import type { TalkRequest } from '@/state/requests';
+import { useCall, type CallPeer } from '@/state/call';
+import { useRequests, type TalkRequest } from '@/state/requests';
+
+import { useCallUI } from './store';
 
 export const myId = (): string | null => useAuth.getState().bootstrap?.me?.id ?? null;
 export const limit = (key: string, fallback: number): number => useAuth.getState().bootstrap?.config?.limits?.[key] ?? fallback;
@@ -69,8 +71,6 @@ export function haptic(kind: 'light' | 'success' | 'warning' = 'light'): void {
   }
 }
 
-const TAB_PATHS = ['/', '/carousel', '/clubs', '/chats', '/profile'];
-
 /** Where the global call overlays may show, and how far from the bottom edge they sit. */
 export function useOverlayPlace(): { visible: boolean; bottom: number; onCallScreen: boolean } {
   const pathname = usePathname() || '/';
@@ -79,11 +79,31 @@ export function useOverlayPlace(): { visible: boolean; bottom: number; onCallScr
   const onCallScreen = /^\/call\/(?!history)/.test(pathname);
   const blocked = onCallScreen || pathname.startsWith('/room/') || pathname === '/restricted';
   const onTabs = TAB_PATHS.includes(pathname);
-  return { visible: ready && !blocked, bottom: insets.bottom + (onTabs ? TAB_BAR_HEIGHT : 0) + 8, onCallScreen };
+  return { visible: ready && !blocked, bottom: insets.bottom + (onTabs ? TAB_BAR_SPACE : 0) + 8, onCallScreen };
 }
 
 /** Height of one overlay bar, including the gap under it. Bars stack on top of each other. */
-export const BAR_STEP = 64;
+export { BAR_STEP };
+
+/**
+ * How many call bars are stacked above the bottom edge right now: the mini call bar, one per
+ * waiting outgoing request, and the incoming tray (which hides itself during a call).
+ * Anything else that floats over the bottom, such as toasts, stacks on top of these.
+ */
+export function useOverlayBarCount(): number {
+  const inCall = useCall((s) => !!s.current);
+  const joining = useCallUI((s) => s.phase !== 'idle');
+  const outgoing = useRequests((s) => s.outgoing.filter((r) => r.status === 'waiting').length);
+  const incoming = useRequests((s) => s.incoming.filter((r) => r.status === 'waiting').length);
+  const tray = incoming > 0 && !inCall && !joining ? 1 : 0;
+  return (inCall ? 1 : 0) + outgoing + tray;
+}
+
+/** Where a toast's bottom edge belongs: clear of the tab bar and of every call bar on screen. */
+export function useToastBottom(): number {
+  const place = useOverlayPlace();
+  return place.bottom + useOverlayBarCount() * BAR_STEP;
+}
 
 /** The signed-in user's own picture. `me` is typed loosely in the session store, so read both shapes. */
 export function myAvatar(me: unknown): string | null {

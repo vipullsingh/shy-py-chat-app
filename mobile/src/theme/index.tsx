@@ -3,7 +3,7 @@ import { useColorScheme } from 'react-native';
 
 import { prefs } from '@/lib/storage';
 
-import { avatarColors, brandGradient, coinColors, fontSize, fontWeight, night, radius, screen, space, themes, type Colors, type ThemeName } from './tokens';
+import { avatarColors, border, brandGradient, coinColors, control, fontFamily, fontSize, fontWeight, lineRatio, logoColors, motion, night, radius, screen, space, themes, type Colors, type ThemeName } from './tokens';
 
 export * from './tokens';
 
@@ -20,12 +20,21 @@ export type Theme = {
   setMode: (mode: ThemeMode) => void;
   night: typeof night;
   radius: typeof radius;
+  /** Heights of the shared controls: button, chip, field, row, topBar… */
+  control: typeof control;
+  /** Border widths: hairline, thin, control, ring, badge, stage. */
+  border: typeof border;
+  /** Animation durations in ms: fast, base, slow, pulse. */
+  motion: typeof motion;
   space: typeof space;
   fontSize: typeof fontSize;
+  lineRatio: typeof lineRatio;
   fontWeight: typeof fontWeight;
+  fontFamily: typeof fontFamily;
   screen: typeof screen;
   brandGradient: typeof brandGradient;
   coinColors: typeof coinColors;
+  logoColors: typeof logoColors;
   avatarColors: typeof avatarColors;
 };
 
@@ -48,10 +57,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const name: ThemeName = mode === 'system' ? (system === 'dark' ? 'dark' : 'light') : mode;
-  const value = useMemo<Theme>(
-    () => ({ c: themes[name], name, isDark: name === 'dark', mode, setMode, night, radius, space, fontSize, fontWeight, screen, brandGradient, coinColors, avatarColors }),
-    [name, mode, setMode],
-  );
+  const value = useMemo<Theme>(() => ({ c: themes[name], name, isDark: name === 'dark', mode, setMode, night, radius, control, border, motion, space, fontSize, lineRatio, fontWeight, fontFamily, screen, brandGradient, coinColors, logoColors, avatarColors }), [name, mode, setMode]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

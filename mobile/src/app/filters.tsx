@@ -92,7 +92,7 @@ export default function H2Filters() {
           <IconButton icon="close" label={t('common:close')} onPress={close} color={c.ink2} />
         </View>
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 8, gap: 20 }}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 8, gap: 20 }}>
           <ChipPicker label={t('filters.language')} loading={meta.isLoading} value={draft.language} onChange={(language) => patch({ language })} options={(meta.data?.languages ?? []).map((l) => ({ value: l.code, label: l.name }))} />
           <ChipPicker label={t('filters.category')} loading={meta.isLoading} value={draft.category} onChange={(category) => patch({ category })} options={(meta.data?.categories ?? []).map((k) => ({ value: k.key, label: k.name }))} />
           {meta.isError && !meta.data ? (
@@ -113,7 +113,7 @@ export default function H2Filters() {
           ) : null}
         </ScrollView>
 
-        <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 12 }}>
+        <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12 }}>
           <Button kind="outline" label={t('common:reset')} full={false} onPress={() => setDraft(NO_FILTERS)} style={{ paddingHorizontal: 24 }} />
           <Button label={applyLabel} onPress={apply} loading={count.isFetching && !count.data} style={{ flex: 1 }} />
         </View>

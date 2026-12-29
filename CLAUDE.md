@@ -10,7 +10,7 @@ agree. Product source of truth: `ref/ShyPy PRD.md`.
 | `ref/ShyPy PRD.md` | The PRD. Screen IDs (O1, H1, C4 …) are used everywhere: files, tickets, analytics |
 | `docs/screens/<ID>.md` | One small spec per screen, generated from the PRD (`node tools/split-prd.mjs`). Read this, not the whole PRD |
 | `docs/api.md` | The API contract between backend and mobile. Change it first, then both sides |
-| `design/` | Design system: `tokens.json` (colours, type, radii), SVG generator (`src/`), output `screens/{light,dark}/*.svg`, gallery `index.html` |
+| `design/` | Design system: `tokens.json` (colours, type, radii, borders, motion), SVG generator (`src/`), output `screens/{light,dark}/*.svg`, gallery `index.html` |
 | `backend/` | Go API (HTTP + WebSocket, PostgreSQL). See `backend/CLAUDE.md` |
 | `mobile/` | Expo React Native app (expo-router, TypeScript). See `mobile/CLAUDE.md` |
 | `tools/` | `split-prd.mjs`, `sync-tokens.mjs`, `routes.json` (screen ID → route + endpoints) |

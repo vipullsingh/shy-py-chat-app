@@ -1,7 +1,7 @@
 // A sheet with one choice out of a list (language, category, slow mode, who can start rooms).
 import { View } from 'react-native';
 
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Radio, Sheet, Text } from '@/ui';
 
 export type Option<T extends string | number> = { value: T; label: string; sub?: string };
@@ -20,7 +20,7 @@ export function OptionList<T extends string | number>({ options, value, onChange
   return (
     <View accessibilityRole="radiogroup" style={{ gap: 2 }}>
       {options.map((o, i) => (
-        <View key={String(o.value)} style={{ borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.line, paddingVertical: 6 }}>
+        <View key={String(o.value)} style={{ borderTopWidth: i === 0 ? 0 : border.hairline, borderTopColor: c.line, paddingVertical: 6 }}>
           <Radio value={value === o.value} onChange={() => onChange(o.value)} disabled={disabled} label={o.label} accessibilityLabel={o.sub ? `${o.label}. ${o.sub}` : o.label} />
           {o.sub ? (
             <Text variant="caption" color="ink2" style={{ marginLeft: 34, marginTop: -6, marginBottom: 6 }}>

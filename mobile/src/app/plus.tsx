@@ -13,7 +13,7 @@ import { QueryGate, explain, fmtDate, fmtNum, go, qk } from '@/features/profile/
 import { useOnline } from '@/lib/online';
 import { useCall } from '@/state/call';
 import { toast } from '@/state/ui';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Button, Card, Icon, Screen, Skeleton, Tag, Text, TopBar } from '@/ui';
 
 // `?reason=` values other screens may send, mapped to the benefit keys of GET /plus.
@@ -94,8 +94,13 @@ function PlanCard({ plan, selected, onPress }: { plan: PlusPlan; selected: boole
   const { c } = useTheme();
   const months = plan.months === 1 ? t('plus.month1') : t('plus.monthsN', { n: plan.months });
   return (
-    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={`${months}, ${inr(plan.inr)}, ${t('plus.perMonth', { price: inr(plan.perMonthInr) })}${plan.best ? `, ${t('plus.best')}` : ''}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, borderWidth: selected ? 2 : 1, borderColor: selected ? c.primary : c.line, backgroundColor: selected ? c.primarySoft : c.surface }}>
-      <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: selected ? c.primary : c.ink3, alignItems: 'center', justifyContent: 'center' }}>{selected ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary }} /> : null}</View>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`${months}, ${inr(plan.inr)}, ${t('plus.perMonth', { price: inr(plan.perMonthInr) })}${plan.best ? `, ${t('plus.best')}` : ''}`}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, borderWidth: selected ? border.control : border.hairline, borderColor: selected ? c.primary : c.line, backgroundColor: selected ? c.primarySoft : c.surface }}>
+      <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: border.control, borderColor: selected ? c.primary : c.ink3, alignItems: 'center', justifyContent: 'center' }}>{selected ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary }} /> : null}</View>
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <Text weight="bold">{months}</Text>
@@ -244,7 +249,7 @@ export default function S1ShyPyPlus() {
   }, [inCall, t]);
 
   return (
-    <Screen header={<TopBar close onBack={close} title={t('plus.title')} />} scroll contentStyle={{ paddingHorizontal: 20, paddingTop: 4, gap: 16 }}>
+    <Screen header={<TopBar close onBack={close} title={t('plus.title')} />} scroll contentStyle={{ paddingHorizontal: 16, paddingTop: 4, gap: 16 }}>
       <QueryGate
         query={info}
         skeleton={

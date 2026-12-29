@@ -10,7 +10,7 @@ import { ListGroup, ListRow, Screen, SectionLabel, Text, TopBar } from '@/ui';
 export default function P6ContactUs() {
   const { t } = useTranslation('profile');
   return (
-    <Screen header={<TopBar title={t('contact.title')} back />} scroll contentStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 20 }}>
+    <Screen header={<TopBar title={t('contact.title')} back />} scroll contentStyle={{ paddingHorizontal: 16, paddingTop: 8, gap: 20 }}>
       <Text color="ink2">{t('contact.intro')}</Text>
       <ListGroup>
         <ListRow icon="mail" title={SUPPORT_EMAIL} sub={t('contact.emailSub')} onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`).catch(() => {})} />

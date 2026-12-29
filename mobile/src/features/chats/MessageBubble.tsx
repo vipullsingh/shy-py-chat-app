@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 
 import type { Message } from '@/api/models';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Icon, Text } from '@/ui';
 
 import { clockTime } from './format';
@@ -64,7 +64,7 @@ export const MessageBubble = memo(function MessageBubble({ item, quote, showStat
 
   if (m && kind === 'system')
     return (
-      <View style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, marginVertical: 6, paddingHorizontal: 20 }}>
+      <View style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, marginVertical: 6, paddingHorizontal: 16 }}>
         <Icon name="info" size={13} color={c.ink3} />
         <Text variant="caption" color="ink2" align="center">
           {m.text ?? ''} · {clockTime(m.createdAt)}
@@ -103,7 +103,7 @@ export const MessageBubble = memo(function MessageBubble({ item, quote, showStat
   const a11y = [own ? t('message.you') : '', deleted ? t('message.deleted') : kind === 'text' ? (p?.text ?? m?.text ?? '') : t(`kind.${kind}`), clockTime(createdAt), statusText ?? ''].filter(Boolean).join(', ');
 
   const bubble = (
-    <View style={bare ? undefined : { maxWidth: 280, borderRadius: 16, paddingHorizontal: kind === 'photo' ? 6 : 14, paddingVertical: kind === 'photo' ? 6 : 9, backgroundColor: own ? c.primary : c.surface, borderWidth: own ? 0 : 1, borderColor: c.line, opacity: p?.state === 'sending' ? 0.7 : 1 }}>
+    <View style={bare ? undefined : { maxWidth: 280, borderRadius: 16, paddingHorizontal: kind === 'photo' ? 6 : 14, paddingVertical: kind === 'photo' ? 6 : 9, backgroundColor: own ? c.primary : c.surface, borderWidth: own ? 0 : border.hairline, borderColor: c.line, opacity: p?.state === 'sending' ? 0.7 : 1 }}>
       {quote && !deleted ? <ReplyQuote title={quote.title} text={quote.text} own={own && !bare} /> : null}
       {content}
     </View>
@@ -130,7 +130,7 @@ export const MessageBubble = memo(function MessageBubble({ item, quote, showStat
       {reactions.length ? (
         <View style={{ flexDirection: 'row', gap: 4, marginTop: -6, marginHorizontal: 8 }}>
           {reactions.map((r) => (
-            <View key={r.emoji} style={{ flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, paddingHorizontal: 7, borderRadius: 11, backgroundColor: r.mine ? c.primarySoft : c.surface, borderWidth: 1, borderColor: r.mine ? c.primary : c.line }}>
+            <View key={r.emoji} style={{ flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 22, paddingHorizontal: 7, borderRadius: 11, backgroundColor: r.mine ? c.primarySoft : c.surface, borderWidth: border.hairline, borderColor: r.mine ? c.primary : c.line }}>
               <Text size={12} allowFontScaling={false}>
                 {r.emoji}
               </Text>

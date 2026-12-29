@@ -69,7 +69,7 @@ export default function P8Notifications() {
   const timeOptions = TIMES.map((v) => ({ value: v, label: timeLabel(v) }));
 
   return (
-    <Screen header={<TopBar title={t('notif.title')} back />} scroll contentStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 20 }}>
+    <Screen header={<TopBar title={t('notif.title')} back />} scroll contentStyle={{ paddingHorizontal: 16, paddingTop: 8, gap: 20 }}>
       {systemOff ? (
         <Card tone="accent" onPress={() => void Linking.openSettings().catch(() => {})} accessibilityLabel={`${t('notif.systemOff')}. ${t('notif.systemOffAction')}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Icon name="bell" size={24} color="accentInk" />

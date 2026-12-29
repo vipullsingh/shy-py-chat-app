@@ -21,7 +21,7 @@ import { languageName, useMeta } from '@/features/onboarding/useMeta';
 import { useOnline } from '@/lib/online';
 import { useSocketEvent } from '@/realtime/socket';
 import { queryClient, useLimit, useUI } from '@/state';
-import { avatarColors, useTheme } from '@/theme';
+import { border, avatarColors, useTheme } from '@/theme';
 import { Button, Cover, Dialog, EmptyState, ErrorRetry, Field, Icon, Screen, Sheet, Skeleton, SkeletonList, Tabs, Tag, Text, TopBar, type IconName } from '@/ui';
 
 export default function K2ClubPage() {
@@ -127,7 +127,7 @@ export default function K2ClubPage() {
         {round('share', t('page.share'), share)}
         {round('more', t('common:more'), () => setMenu(true))}
       </View>
-      <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 10, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+      <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="title" size={20} numberOfLines={2} accessibilityRole="header">
             {club.name}
@@ -204,14 +204,8 @@ export default function K2ClubPage() {
     );
     if (!member)
       footer = (
-        <View style={{ backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, gap: 8 }}>
-          {requested ? (
-            <Button label={t('card.requestSent')} kind="outline" icon="clock" disabled />
-          ) : club.full ? (
-            <Button label={t('page.full')} kind="outline" icon="users" disabled />
-          ) : (
-            <Button label={club.access === 'request' ? t('page.requestToJoin') : t('page.join')} onPress={() => join.mutate(club)} loading={join.isPending} disabled={!online} />
-          )}
+        <View style={{ backgroundColor: c.surface, borderTopWidth: border.hairline, borderTopColor: c.line, paddingHorizontal: 16, paddingTop: 12, paddingBottom: insets.bottom + 12, gap: 8 }}>
+          {requested ? <Button label={t('card.requestSent')} kind="outline" icon="clock" disabled /> : club.full ? <Button label={t('page.full')} kind="outline" icon="users" disabled /> : <Button label={club.access === 'request' ? t('page.requestToJoin') : t('page.join')} onPress={() => join.mutate(club)} loading={join.isPending} disabled={!online} />}
           <Text variant="caption" color="ink2" align="center">
             {requested ? t('page.requestedNote') : club.full ? t('page.fullNote') : t('page.visitorNote')}
           </Text>

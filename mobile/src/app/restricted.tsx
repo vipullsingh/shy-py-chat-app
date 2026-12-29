@@ -181,7 +181,7 @@ export default function R3RestrictionAndAppeal() {
   };
 
   return (
-    <Screen header={banned ? <View style={{ height: 12 }} /> : <TopBar back onBack={home} />} scroll onRefresh={refresh} refreshing={restriction.isRefetching} contentStyle={{ paddingHorizontal: 20, paddingTop: 8 }}>
+    <Screen header={banned ? <View style={{ height: 12 }} /> : <TopBar back onBack={home} />} scroll onRefresh={refresh} refreshing={restriction.isRefetching} contentStyle={{ paddingHorizontal: 16, paddingTop: 8 }}>
       <QueryGate
         query={restriction}
         skeleton={

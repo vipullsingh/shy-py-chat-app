@@ -44,7 +44,7 @@ export function ConversationRow({ conv, onPress, onLongPress }: { conv: Conversa
   const time = conv.lastMessage ? dayLabel(conv.lastMessage.createdAt, true) : dayLabel(conv.updatedAt, true);
   const a11y = [name, conv.peer?.online ? t('row.online') : '', typing ? t('typing.short') : preview.text, time, unread ? t('row.unread', { count: conv.unread }) : '', conv.pinned ? t('row.pinned') : '', conv.muted ? t('row.muted') : ''].filter(Boolean).join(', ');
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={350} accessibilityRole="button" accessibilityLabel={a11y} accessibilityHint={t('row.hint')} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 68, paddingHorizontal: 20, paddingVertical: 8, backgroundColor: pressed ? c.surface2 : 'transparent' })}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={350} accessibilityRole="button" accessibilityLabel={a11y} accessibilityHint={t('row.hint')} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 68, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: pressed ? c.surface2 : 'transparent' })}>
       <Avatar name={name} uri={avatarUri(conv.peer)} size={48} online={!!conv.peer?.online} />
       <View style={{ flex: 1, gap: 3 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

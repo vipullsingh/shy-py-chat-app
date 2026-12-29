@@ -83,7 +83,7 @@ export default function C8CallHistory() {
     if (!peer) return;
     try {
       const profile = await callsApi.profile(peer.id);
-      if (profile.relation?.conversationId) router.push('/chat/' + profile.relation.conversationId);
+      if (profile.relation?.conversationId) router.push(`/chat/${profile.relation.conversationId}`);
       else if (profile.relation?.canMessage !== false) setMessageTo({ id: peer.id, nickname: peer.nickname });
       else toast(t('message.notAllowed', { name: peer.nickname }));
     } catch (e) {
@@ -113,7 +113,7 @@ export default function C8CallHistory() {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8 }}>
         <Pressable
-          onPress={peer ? () => router.push('/user/' + peer.id) : undefined}
+          onPress={peer ? () => router.push(`/user/${peer.id}`) : undefined}
           onLongPress={() => setMenu(item)}
           accessibilityRole="button"
           accessibilityLabel={`${peer?.nickname ?? t('common:unavailableUser')}, ${when}, ${topic}`}
@@ -173,7 +173,7 @@ export default function C8CallHistory() {
         onEndReachedThreshold={0.4}
         refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={c.primary} colors={[c.primary]} />}
         ListFooterComponent={
-          <Text variant="caption" color="ink2" align="center" style={{ paddingVertical: 20, paddingHorizontal: 20 }}>
+          <Text variant="caption" color="ink2" align="center" style={{ paddingVertical: 20, paddingHorizontal: 16 }}>
             {t('history.kept')}
           </Text>
         }
@@ -193,7 +193,7 @@ export default function C8CallHistory() {
                 title={t('history.viewProfile')}
                 onPress={() => {
                   setMenu(null);
-                  router.push('/user/' + menuPeer.id);
+                  router.push(`/user/${menuPeer.id}`);
                 }}
               />
             ) : null}

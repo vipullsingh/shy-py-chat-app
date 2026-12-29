@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 
 import type { RoomPerson } from '@/api/models';
 import { avatarUri } from '@/features/chats/format';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import type { VoiceSession } from '@/voice';
 import { Avatar, Icon, Text, type IconName } from '@/ui';
 
@@ -17,15 +17,15 @@ export function SpeakerTile({ person, speaking, me, onPress }: { person: RoomPer
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={{ width: '25%', alignItems: 'center', paddingVertical: 6, gap: 4 }}>
       <View style={{ width: 72, height: 72, alignItems: 'center', justifyContent: 'center' }}>
-        {speaking && !person.muted ? <View style={{ position: 'absolute', inset: -3, borderRadius: 40, borderWidth: 2, borderColor: c.good, opacity: 0.35 }} /> : null}
+        {speaking && !person.muted ? <View style={{ position: 'absolute', inset: -3, borderRadius: 40, borderWidth: border.control, borderColor: c.good, opacity: 0.35 }} /> : null}
         <Avatar name={name} uri={avatarUri(person.user)} size={60} ring={speaking && !person.muted} />
         {person.moderator ? (
-          <View style={{ position: 'absolute', top: 0, right: 0, width: 22, height: 22, borderRadius: 11, backgroundColor: c.accent, borderWidth: 2, borderColor: c.bg, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ position: 'absolute', top: 0, right: 0, width: 22, height: 22, borderRadius: 11, backgroundColor: c.accent, borderWidth: border.control, borderColor: c.bg, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="crown" size={12} color={c.shadow} />
           </View>
         ) : null}
         {person.muted ? (
-          <View style={{ position: 'absolute', bottom: 0, right: 0, width: 22, height: 22, borderRadius: 11, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ position: 'absolute', bottom: 0, right: 0, width: 22, height: 22, borderRadius: 11, backgroundColor: c.surface, borderWidth: border.hairline, borderColor: c.line, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="micoff" size={13} color={c.danger} />
           </View>
         ) : null}
@@ -48,7 +48,7 @@ export function OpenSeat({ onPress, disabled }: { onPress?: () => void; disabled
   return (
     <Pressable onPress={disabled ? undefined : onPress} accessibilityRole="button" accessibilityLabel={t('room.openSeatA11y')} accessibilityState={{ disabled: !!disabled }} style={{ width: '25%', alignItems: 'center', paddingVertical: 6, gap: 4 }}>
       <View style={{ width: 72, height: 72, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={{ width: 60, height: 60, borderRadius: 30, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.ink3, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 60, height: 60, borderRadius: 30, borderWidth: border.thin, borderStyle: 'dashed', borderColor: c.ink3, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="plus" size={22} color={c.ink2} />
         </View>
       </View>
@@ -67,7 +67,7 @@ export function ListenerDot({ person, me, onPress }: { person: RoomPerson; me: b
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={[me ? t('room.youA11y', { name }) : name, t('room.listener'), person.handRaised ? t('room.handRaisedA11y') : '', person.invited ? t('room.invitedA11y') : ''].filter(Boolean).join(', ')} style={{ width: 44, height: 48, alignItems: 'center', justifyContent: 'center' }}>
       <Avatar name={name} uri={avatarUri(person.user)} size={36} ring={me ? c.primary : undefined} />
       {person.handRaised ? (
-        <View style={{ position: 'absolute', top: 0, right: 0, width: 18, height: 18, borderRadius: 9, backgroundColor: c.primary, borderWidth: 1.5, borderColor: c.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ position: 'absolute', top: 0, right: 0, width: 18, height: 18, borderRadius: 9, backgroundColor: c.primary, borderWidth: border.thin, borderColor: c.bg, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="hand" size={11} color={c.primaryInk} />
         </View>
       ) : null}

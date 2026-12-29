@@ -1,5 +1,5 @@
 // Profile and settings screens P1-P9 (PRD section 8).
-import { TOKENS, W, H, M, T, rect, circle, line, txt, para, icon, iconDisc, avatar, avatarColors, cover, btn, link, chip, flow, tag, tagW, field, card, sectionLabel, group, tabs, statusBar, homeIndicator, topBar, tabBar, topicCard, ratingText, textW } from '../kit.mjs';
+import { TOKENS, W, H, M, T, COIN, rect, circle, line, txt, para, icon, iconDisc, avatar, avatarColors, cover, btn, link, chip, flow, tag, tagW, field, card, sectionLabel, group, tabs, statusBar, homeIndicator, topBar, tabBar, topicCard, ratingText, textW } from '../kit.mjs';
 
 const CW = W - 2 * M;
 
@@ -11,7 +11,7 @@ const stats = (y, items) => {
     const cx = M + i * w + w / 2;
     if (star) {
       const tw = textW(value, 18, 800);
-      s += icon('star', cx - tw / 2 - 11, y + 13, 16, '#FFB020', { fill: '#FFB020', sw: 1 }) + txt(cx + 9, y + 28, value, { size: 18, weight: 800, anchor: 'middle' });
+      s += icon('star', cx - tw / 2 - 11, y + 13, 16, COIN.fill, { fill: COIN.fill, sw: 1 }) + txt(cx + 9, y + 28, value, { size: 18, weight: 800, anchor: 'middle' });
     } else s += txt(cx, y + 28, value, { size: 18, weight: 800, anchor: 'middle' });
     s += txt(cx, y + 47, label, { size: 12, fill: T.ink2, anchor: 'middle' });
     if (i) s += line(M + i * w, y + 14, M + i * w, y + 48);

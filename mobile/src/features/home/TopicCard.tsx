@@ -11,7 +11,7 @@ import { topicsApi } from '@/api/topics';
 import { languageName, useMeta } from '@/features/onboarding/useMeta';
 import { useOnline } from '@/lib/online';
 import { useUI } from '@/state/ui';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Button, Card, Icon, IconButton, ListRow, RatingText, Sheet, Tag, Text, type CardProps } from '@/ui';
 
 import { patchTopic, removeTopic, removeTopicsBy } from './cache';
@@ -126,7 +126,7 @@ export const TopicCard = memo(function TopicCard({ topic, onPress, compact, sour
 
   return (
     <>
-      <Card tone={tone} padding={compact ? 14 : 16} onPress={preview ? undefined : open} onLongPress={preview ? undefined : () => setMenu(true)} accessibilityLabel={label} style={topic.promoted && tone !== 'accent' ? { borderWidth: 1, borderColor: c.line } : undefined}>
+      <Card tone={tone} padding={compact ? 14 : 16} onPress={preview ? undefined : open} onLongPress={preview ? undefined : () => setMenu(true)} accessibilityLabel={label} style={topic.promoted && tone !== 'accent' ? { borderWidth: border.hairline, borderColor: c.line } : undefined}>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Pressable disabled={preview || topic.mine} onPress={() => router.push(`/user/${author.id}`)} hitSlop={4} accessibilityRole="button" accessibilityLabel={t('card.openProfile', { name: author.nickname })}>
             <UserAvatar user={author} size={40} />

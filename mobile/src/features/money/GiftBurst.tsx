@@ -13,7 +13,7 @@ import { qk } from '@/features/profile/shared';
 import { useSocketEvent } from '@/realtime/socket';
 import { useAuth } from '@/state/auth';
 import { queryClient } from '@/state/query';
-import { useTheme } from '@/theme';
+import { border, motion, useTheme } from '@/theme';
 import { Text } from '@/ui';
 
 import { GiftArt } from './GiftArt';
@@ -37,7 +37,7 @@ async function findGift(giftId: string): Promise<Gift | null> {
 export function GiftFly({ gift, size = 112 }: { gift: Pick<Gift, 'art' | 'color'> | null; size?: number }) {
   const progress = useSharedValue(0);
   useEffect(() => {
-    progress.set(withSequence(withSpring(1, { damping: 9, stiffness: 140 }), withDelay(900, withTiming(2, { duration: 450 }))));
+    progress.set(withSequence(withSpring(1, { damping: 9, stiffness: 140 }), withDelay(900, withTiming(2, { duration: motion.slow }))));
   }, [progress]);
   const style = useAnimatedStyle(() => {
     const p = progress.get();
@@ -91,7 +91,7 @@ export function GiftBurst() {
   return (
     <View pointerEvents="none" accessible accessibilityLiveRegion="polite" accessibilityLabel={label} style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: 14, zIndex: 40 }}>
       <GiftFly key={burst.id} gift={burst.gift} size={128} />
-      <View style={{ maxWidth: '80%', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, gap: 2 }}>
+      <View style={{ maxWidth: '80%', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18, backgroundColor: c.surface, borderWidth: border.hairline, borderColor: c.line, gap: 2 }}>
         <Text weight="bold" align="center">
           {label}
         </Text>

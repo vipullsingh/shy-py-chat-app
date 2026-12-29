@@ -10,7 +10,7 @@ Expo SDK 58, expo-router, TypeScript strict, npm. Read `AGENTS.md` too: Expo API
 
 ## Hard rules
 
-- **Colours and sizes come from the theme.** `const { c } = useTheme()`. Never write a hex value in a screen. White on `bg="night"` or `bg="brand"` screens is the only exception.
+- **Colours and sizes come from the theme.** `const { c, border, motion } = useTheme()`, or import `border`/`motion` from `@/theme` directly (they do not change with the theme). Never write a hex value, a `borderWidth` number or an animation `duration` in a screen: use `c.*`, `border.*` and `motion.*`. White on `bg="night"` or `bg="brand"` screens is the only exception. All of it is generated from `design/tokens.json` — change that file and run `npm run tokens`, never edit `src/theme/tokens.ts`.
 - **Every string goes through i18n**, in `src/i18n/en/<namespace>.json` and `src/i18n/hi/<namespace>.json` in the same change. Namespaces: `common`, `onboarding`, `home`, `calls`, `clubs`, `chats`, `profile`, `money`, `safety`. Keep keys alphabetical. Use `const { t } = useTranslation('home')` and `t('common:retry')` for shared ones. Layouts must fit longer Hindi text: no fixed widths on text.
 - **Server state lives in react-query**, never in zustand. Put endpoint functions and their types in `src/api/<area>.ts` and hooks in `src/features/<area>/`. Paths are passed without `/v1`: `api.get('/topics')`. The contract is `docs/api.md`.
 - **Limits and prices are remote config.** Read them with `useLimit('key', prdDefault)` or `useConfig()`. The server enforces them; the app only reflects them.
@@ -26,7 +26,9 @@ Expo SDK 58, expo-router, TypeScript strict, npm. Read `AGENTS.md` too: Expo API
 - `@/state`: `useAuth` (session, `bootstrap`), `useMe`, `useConfig`, `useIsPlus`, `useLimit`, `useUI` (toasts and overlays), `toast()`, `useCall`, `useRequests`, `useBadges`, `queryClient`.
 - `@/realtime/socket`: `socket.on(type, handler)`, `socket.send(type, data)`, `useSocketEvent(type, handler)`.
 - `@/voice`: `createVoiceSession()`, `voiceAvailable()`.
-- `@/lib/online`: `useOnline()`. `@/lib/layout`: `TAB_BAR_HEIGHT`. `@/lib/storage`: `prefs`, `secure`.
+- `@/lib/online`: `useOnline()`. `@/lib/layout`: `useTabBarSpace()` (the floating tab bar covers the bottom of
+  every tab screen: pad scroll content and anything pinned low by this much). `@/lib/a11y`: `useReduceMotion()`,
+  `useReduceTransparency()`. `@/lib/storage`: `prefs`, `secure`.
 
 ## Navigation
 

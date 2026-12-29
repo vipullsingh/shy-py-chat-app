@@ -6,7 +6,7 @@ import Svg, { Circle, ClipPath, Defs, G, Path, Polygon, Rect, Image as SvgImage,
 
 import type { UserBrief } from '@/api/models';
 import { IllustrationAvatar } from '@/features/onboarding/Illustration';
-import { avatarColors, useTheme } from '@/theme';
+import { avatarColors, border, fontFamily, useTheme } from '@/theme';
 
 export const AVATAR_SHAPES = ['circle', 'squircle', 'hexagon', 'flower', 'heart', 'star'] as const;
 export type AvatarShape = (typeof AVATAR_SHAPES)[number];
@@ -63,7 +63,7 @@ export function ProfileAvatar({ name, avatar, uri, shape, size = 96, online }: {
             {src ? (
               <SvgImage href={{ uri: src }} x={0} y={0} width={100} height={100} preserveAspectRatio="xMidYMid slice" />
             ) : (
-              <SvgText x={50} y={66} fontSize={46} fontWeight="700" fill={fg} textAnchor="middle">
+              <SvgText x={50} y={66} fontSize={46} fontFamily={fontFamily.bold} fill={fg} textAnchor="middle">
                 {(name || '?').trim().charAt(0).toUpperCase()}
               </SvgText>
             )}
@@ -75,7 +75,7 @@ export function ProfileAvatar({ name, avatar, uri, shape, size = 96, online }: {
   return (
     <View style={{ width: size, height: size }}>
       {body}
-      {online ? <View style={{ position: 'absolute', right: size * 0.04, bottom: size * 0.04, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: c.good, borderWidth: 2.5, borderColor: c.bg }} /> : null}
+      {online ? <View style={{ position: 'absolute', right: size * 0.04, bottom: size * 0.04, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: c.good, borderWidth: border.ring, borderColor: c.bg }} /> : null}
     </View>
   );
 }

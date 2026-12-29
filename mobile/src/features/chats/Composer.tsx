@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useTheme } from '@/theme';
+import { border, fontFamily, useTheme } from '@/theme';
 import { Icon, IconButton, Sheet, Text, type IconName } from '@/ui';
 
 import { STICKERS } from './stickers';
@@ -64,10 +64,10 @@ export function Composer({ placeholder, maxLength, maxVoiceSec, disabled, cooldo
   };
 
   return (
-    <View style={{ backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.line, paddingBottom: insets.bottom + 6, paddingTop: 6 }}>
+    <View style={{ backgroundColor: c.surface, borderTopWidth: border.hairline, borderTopColor: c.line, paddingBottom: insets.bottom + 6, paddingTop: 6 }}>
       {note}
       {reply ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 6, paddingLeft: 12, borderLeftWidth: 3, borderLeftColor: c.primary }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 6, paddingLeft: 12, borderLeftWidth: border.badge, borderLeftColor: c.primary }}>
           <View style={{ flex: 1 }}>
             <Text variant="caption" weight="bold" color="primaryText" numberOfLines={1}>
               {reply.title}
@@ -107,7 +107,7 @@ export function Composer({ placeholder, maxLength, maxVoiceSec, disabled, cooldo
               selectionColor={c.primary}
               accessibilityLabel={placeholder}
               maxFontSizeMultiplier={2}
-              style={{ flex: 1, color: c.ink, fontSize: 15, paddingVertical: 11, minHeight: 44, textAlignVertical: 'center' }}
+              style={{ flex: 1, color: c.ink, fontFamily: fontFamily.regular, fontSize: 15, paddingVertical: 11, minHeight: 44, textAlignVertical: 'center' }}
             />
             {media ? (
               <Pressable onPress={disabled ? undefined : () => setStickers(true)} accessibilityRole="button" accessibilityLabel={t('composer.stickers')} accessibilityState={{ disabled: !!disabled }} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.4 : 1 }}>

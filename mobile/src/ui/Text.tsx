@@ -1,15 +1,16 @@
 import { Text as RNText, type TextProps as RNTextProps, type TextStyle } from 'react-native';
 
-import { fontSize, useTheme, type Colors } from '@/theme';
+import { fontFamily, fontSize, lineRatio, useTheme, type Colors } from '@/theme';
 
 export type TextVariant = 'display' | 'title' | 'heading' | 'body' | 'label' | 'caption' | 'micro';
 export type TextWeight = 'regular' | 'medium' | 'semibold' | 'bold' | 'black';
 /** A theme colour key, or any colour string (for white text on night / brand backgrounds). */
 export type TextColor = keyof Omit<Colors, 'scrimOpacity'> | (string & {});
 
-const WEIGHT: Record<TextWeight, TextStyle['fontWeight']> = { regular: '400', medium: '500', semibold: '600', bold: '700', black: '800' };
 const DEFAULT_WEIGHT: Record<TextVariant, TextWeight> = { display: 'black', title: 'black', heading: 'bold', body: 'regular', label: 'semibold', caption: 'regular', micro: 'medium' };
-const LINE: Record<TextVariant, number> = { display: 34, title: 28, heading: 24, body: 22, label: 18, caption: 17, micro: 15 };
+/** Line height is a ratio of the font size (font.line in design/tokens.json), so the whole
+ * scale stays in proportion when the type sizes change. */
+const line = (variant: TextVariant, size: number) => Math.round(size * lineRatio[variant]);
 
 export type TextProps = RNTextProps & {
   variant?: TextVariant;
@@ -30,7 +31,7 @@ export function Text({ variant = 'body', weight, color = 'ink', align, size, sty
       maxFontSizeMultiplier={2}
       {...rest}
       style={[
-        { fontSize: fs, lineHeight: size ? Math.round(size * 1.45) : LINE[variant], fontWeight: WEIGHT[weight ?? DEFAULT_WEIGHT[variant]], color: typeof resolved === 'string' ? resolved : color, textAlign: align },
+        { fontSize: fs, lineHeight: line(variant, fs), fontFamily: fontFamily[weight ?? DEFAULT_WEIGHT[variant]], color: typeof resolved === 'string' ? resolved : color, textAlign: align },
         style,
       ]}
     />

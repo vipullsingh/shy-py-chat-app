@@ -2,9 +2,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, Pressable, View, type DimensionValue, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { TAB_BAR_SPACE } from '@/lib/layout';
 import { useOnline } from '@/lib/online';
 import { useUI } from '@/state/ui';
-import { useTheme } from '@/theme';
+import { motion, useTheme } from '@/theme';
 
 import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
@@ -15,12 +16,7 @@ export function Skeleton({ width = '100%', height = 16, radius = 8, style }: { w
   const { c } = useTheme();
   const [pulse] = useState(() => new Animated.Value(0.5));
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0.5, duration: 700, useNativeDriver: true }),
-      ]),
-    );
+    const loop = Animated.loop(Animated.sequence([Animated.timing(pulse, { toValue: 1, duration: motion.pulse, useNativeDriver: true }), Animated.timing(pulse, { toValue: 0.5, duration: motion.pulse, useNativeDriver: true })]));
     loop.start();
     return () => loop.stop();
   }, [pulse]);
@@ -93,15 +89,19 @@ export function OfflineBanner({ label = 'No connection' }: { label?: string }) {
   );
 }
 
-/** Renders the toasts from the ui store. Mounted once in the root layout. */
-export function ToastHost() {
+/**
+ * Renders the toasts from the ui store. Mounted once in the root layout.
+ * `bottomOffset` is how far above the window's bottom edge the toasts sit; the root layout
+ * passes useToastBottom() so they clear the tab bar and the call bars instead of covering them.
+ */
+export function ToastHost({ bottomOffset }: { bottomOffset?: number } = {}) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const toasts = useUI((s) => s.toasts);
   const dismiss = useUI((s) => s.dismissToast);
   if (!toasts.length) return null;
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 96, gap: 8, zIndex: 60 }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: bottomOffset ?? insets.bottom + TAB_BAR_SPACE + 8, gap: 8, zIndex: 60 }}>
       {toasts.map((t) => (
         <Pressable key={t.id} onPress={() => dismiss(t.id)} accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 16, backgroundColor: c.ink }}>
           <Icon name={t.tone === 'success' ? 'check' : t.tone === 'error' ? 'warn' : 'info'} size={20} color={c.bg} />

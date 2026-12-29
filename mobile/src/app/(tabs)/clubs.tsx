@@ -11,7 +11,7 @@ import { useDebounced, useSlow } from '@/features/chats/format';
 import { DiscoverCard, LiveTile, MyClubRow } from '@/features/clubs/ClubCards';
 import { useClubActions, useClubList } from '@/features/clubs/data';
 import { useMeta } from '@/features/onboarding/useMeta';
-import { TAB_BAR_HEIGHT } from '@/lib/layout';
+import { useTabBarSpace } from '@/lib/layout';
 import { useOnline } from '@/lib/online';
 import { useSocketEvent } from '@/realtime/socket';
 import { useBadges, useConfig, useUI } from '@/state';
@@ -19,6 +19,7 @@ import { useTheme } from '@/theme';
 import { Button, Card, Chip, Dialog, EmptyState, ErrorRetry, Field, Screen, SectionLabel, Skeleton, SkeletonList, Text, TopBar } from '@/ui';
 
 export default function K1Clubs() {
+  const bottomPad = useTabBarSpace() + 16;
   const { c } = useTheme();
   const { t } = useTranslation('clubs');
   const online = useOnline();
@@ -108,7 +109,7 @@ export default function K1Clubs() {
   else if (failed || (firstLoad && slow)) body = <ErrorRetry title={t('common:error.loadTitle')} message={t('common:error.network')} retryLabel={t('common:retry')} onRetry={refetch} />;
   else if (searching && q)
     body = (
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: TAB_BAR_HEIGHT + 24, flexGrow: 1 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: bottomPad, flexGrow: 1 }}>
         {discover.isFetching && found.length === 0 ? <SkeletonList count={3} height={88} style={{ padding: 0 }} /> : found.length === 0 ? <EmptyState icon="search" title={t('home.noResultsTitle')} message={t('home.noResults', { query: q })} actionLabel={t('home.create')} onAction={() => router.push('/club/new')} /> : found.map(card)}
       </ScrollView>
     );
@@ -117,7 +118,7 @@ export default function K1Clubs() {
       <ScrollView
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: TAB_BAR_HEIGHT + 24 }}
+        contentContainerStyle={{ paddingBottom: bottomPad }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refetch} tintColor={c.primary} colors={[c.primary]} />}
         scrollEventThrottle={200}
         onScroll={({ nativeEvent: e }) => {

@@ -1,6 +1,6 @@
 import { Pressable, View, type ViewStyle } from 'react-native';
 
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 
 import { Icon } from './Icon';
 import { Text } from './Text';
@@ -34,16 +34,8 @@ export function Toggle({ value, onChange, disabled, accessibilityLabel, style }:
 export function Checkbox({ value, onChange, disabled, accessibilityLabel, label, style }: BaseProps & { label?: string }) {
   const { c } = useTheme();
   return (
-    <Pressable
-      onPress={disabled ? undefined : () => onChange?.(!value)}
-      hitSlop={10}
-      accessibilityRole="checkbox"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ checked: value, disabled: !!disabled }}
-      style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, opacity: disabled ? 0.45 : 1 }, style]}>
-      <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: value ? c.primary : c.ink3, backgroundColor: value ? c.primary : c.surface, alignItems: 'center', justifyContent: 'center' }}>
-        {value ? <Icon name="check" size={16} color={c.primaryInk} strokeWidth={2.6} /> : null}
-      </View>
+    <Pressable onPress={disabled ? undefined : () => onChange?.(!value)} hitSlop={10} accessibilityRole="checkbox" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ checked: value, disabled: !!disabled }} style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, opacity: disabled ? 0.45 : 1 }, style]}>
+      <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: border.thin, borderColor: value ? c.primary : c.ink3, backgroundColor: value ? c.primary : c.surface, alignItems: 'center', justifyContent: 'center' }}>{value ? <Icon name="check" size={16} color={c.primaryInk} strokeWidth={2.6} /> : null}</View>
       {label ? (
         <Text weight="medium" style={{ flex: 1 }}>
           {label}
@@ -57,16 +49,8 @@ export function Checkbox({ value, onChange, disabled, accessibilityLabel, label,
 export function Radio({ value, onChange, disabled, accessibilityLabel, label, style }: BaseProps & { label?: string }) {
   const { c } = useTheme();
   return (
-    <Pressable
-      onPress={disabled ? undefined : () => onChange?.(true)}
-      hitSlop={10}
-      accessibilityRole="radio"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ selected: value, disabled: !!disabled }}
-      style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, opacity: disabled ? 0.45 : 1 }, style]}>
-      <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: value ? c.primary : c.ink3, alignItems: 'center', justifyContent: 'center' }}>
-        {value ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary }} /> : null}
-      </View>
+    <Pressable onPress={disabled ? undefined : () => onChange?.(true)} hitSlop={10} accessibilityRole="radio" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ selected: value, disabled: !!disabled }} style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, opacity: disabled ? 0.45 : 1 }, style]}>
+      <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: border.control, borderColor: value ? c.primary : c.ink3, alignItems: 'center', justifyContent: 'center' }}>{value ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.primary }} /> : null}</View>
       {label ? <Text style={{ flex: 1 }}>{label}</Text> : null}
     </Pressable>
   );

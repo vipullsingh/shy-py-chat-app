@@ -12,7 +12,7 @@ export function StepProgress({ step }: { step: number }) {
   const { c } = useTheme();
   const { t } = useTranslation('onboarding');
   return (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel={t('progress', { step, total: STEPS })} accessibilityValue={{ min: 0, max: STEPS, now: step }} style={{ flexDirection: 'row', gap: 6, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 6 }}>
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={t('progress', { step, total: STEPS })} accessibilityValue={{ min: 0, max: STEPS, now: step }} style={{ flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 }}>
       {Array.from({ length: STEPS }, (_, i) => (
         <View key={i} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i < step ? c.primary : c.surface2 }} />
       ))}

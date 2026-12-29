@@ -205,16 +205,6 @@
   "welcome": {
     "adults": "ShyPy is for adults aged 18 and over.",
     "apple": "Continue with Apple",
-    "art": {
-      "author": "Meera",
-      "bothYes": "Both said yes",
-      "leave": "No reasons asked",
-      "meta": "Hindi · just now",
-      "other": "Arjun",
-      "timer": "Talking · 12:04",
-      "topic": "Old Hindi songs and chai, anyone?",
-      "wants": "Arjun wants to talk"
-    },
     "email": "Continue with email",
     "failed": "Couldn't sign you in. Try again.",
     "google": "Continue with Google",

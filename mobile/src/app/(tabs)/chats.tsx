@@ -12,7 +12,7 @@ import { ConversationRow, RequestCard } from '@/features/chats/ConversationRow';
 import { chatKeys, flat, patchConversation, removeConversation, sortConversations, syncChatsBadge, upsertConversation, upsertMessage, useActivityRealtime, useActivityUnread, useConversations, type Inf, useTyping } from '@/features/chats/data';
 import { errorCode, showError } from '@/features/chats/errors';
 import { useDebounced, useMyId, useSlow } from '@/features/chats/format';
-import { TAB_BAR_HEIGHT } from '@/lib/layout';
+import { useTabBarSpace } from '@/lib/layout';
 import { useOnline } from '@/lib/online';
 import { useSocketEvent } from '@/realtime/socket';
 import { queryClient, toast, useBadges, useLimit, useUI } from '@/state';
@@ -20,6 +20,7 @@ import { useTheme } from '@/theme';
 import { Button, Dialog, EmptyState, ErrorRetry, Field, Screen, SkeletonList, Tabs, TopBar } from '@/ui';
 
 export default function M1Chats() {
+  const bottomPad = useTabBarSpace() + 16;
   const { c } = useTheme();
   const { t } = useTranslation('chats');
   const online = useOnline();
@@ -143,7 +144,7 @@ export default function M1Chats() {
         data={items}
         keyExtractor={(x) => x.id}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={tab === 'requests' ? { padding: 16, gap: 12, paddingBottom: TAB_BAR_HEIGHT + 24 } : { paddingTop: 4, paddingBottom: TAB_BAR_HEIGHT + 24 }}
+        contentContainerStyle={tab === 'requests' ? { padding: 16, gap: 12, paddingBottom: bottomPad } : { paddingTop: 4, paddingBottom: bottomPad }}
         ItemSeparatorComponent={tab === 'chats' ? () => <View style={{ height: 1, backgroundColor: c.line, marginLeft: 82 }} /> : undefined}
         refreshControl={<RefreshControl refreshing={active.isRefetching && !active.isFetchingNextPage} onRefresh={() => void active.refetch()} tintColor={c.primary} colors={[c.primary]} />}
         onEndReachedThreshold={0.4}

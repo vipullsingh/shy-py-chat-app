@@ -10,7 +10,7 @@ import type { Call } from '@/api/calls';
 import { useCall } from '@/state/call';
 import { useMe } from '@/state/auth';
 import { toast } from '@/state/ui';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Avatar, Cover, IconButton, Text } from '@/ui';
 
 import { end, setCamera, stopVideo, toggleMute } from './callManager';
@@ -76,7 +76,7 @@ export function VideoStage({ call, time, onMinimise, onReport }: { call: Call; t
         <GlassPill icon="flag" label={t('common:report')} onPress={onReport} />
       </View>
 
-      <Animated.View {...pan.panHandlers} accessible accessibilityLabel={t('video.selfTile')} style={{ position: 'absolute', top: insets.top + 68, right: 20, width: 108, height: 150, borderRadius: 20, overflow: 'hidden', borderWidth: 3, borderColor: night.bottom, transform: pos.getTranslateTransform() }}>
+      <Animated.View {...pan.panHandlers} accessible accessibilityLabel={t('video.selfTile')} style={{ position: 'absolute', top: insets.top + 68, right: 20, width: 108, height: 150, borderRadius: 20, overflow: 'hidden', borderWidth: border.badge, borderColor: night.bottom, transform: pos.getTranslateTransform() }}>
         <Cover seed={me?.nickname ?? '?'} height={144} />
         <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
           <Avatar name={me?.nickname ?? '?'} uri={myAvatar(me)} size={52} />

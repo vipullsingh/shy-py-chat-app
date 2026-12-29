@@ -14,7 +14,7 @@ import { OnboardingShell } from '@/features/onboarding/Shell';
 import { useMeta } from '@/features/onboarding/useMeta';
 import { useOnline } from '@/lib/online';
 import { useLimit } from '@/state/auth';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Avatar, Button, ChipFlow, Field, Icon, ListRow, Sheet, Tag, Text } from '@/ui';
 
 const GENDERS: Gender[] = ['woman', 'man', 'non_binary', 'na'];
@@ -122,7 +122,7 @@ export default function O6Profile() {
       <View style={{ alignItems: 'center', gap: 8 }}>
         <Pressable onPress={() => setSheet(true)} accessibilityRole="button" accessibilityLabel={t('profile.addPhoto')} style={{ opacity: uploading ? 0.6 : 1 }}>
           {photo ? <Avatar name={name || '?'} uri={photo.uri} size={108} ring={c.primary} /> : <IllustrationAvatar artKey={selectedKey} size={108} ring={c.primary} label={t('profile.illustration', { name: selectedKey })} />}
-          <View style={{ position: 'absolute', right: 2, bottom: 2, width: 38, height: 38, borderRadius: 19, backgroundColor: c.primary, borderWidth: 3, borderColor: c.bg, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ position: 'absolute', right: 2, bottom: 2, width: 38, height: 38, borderRadius: 19, backgroundColor: c.primary, borderWidth: border.badge, borderColor: c.bg, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="camera" size={18} color={c.primaryInk} />
           </View>
         </Pressable>
@@ -147,7 +147,7 @@ export default function O6Profile() {
           {t('profile.pickIllustration')}
         </Text>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 10 }} accessibilityRole="radiogroup">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }} accessibilityRole="radiogroup">
         {keys.map((k) => {
           const on = !photo && k === selectedKey;
           return (

@@ -9,7 +9,7 @@ import { useLimit } from '@/state/auth';
 import { useCall } from '@/state/call';
 import { useRequests } from '@/state/requests';
 import { toast } from '@/state/ui';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Avatar, Button, Text } from '@/ui';
 
 import { TimeRing } from './parts';
@@ -47,7 +47,7 @@ export function OutgoingRequestBar() {
       {waiting.map((r) => {
         const left = secondsLeft(r.expiresAt, now);
         return (
-          <View key={r.id} accessibilityRole="summary" style={{ minHeight: BAR_STEP - 8, borderRadius: 20, backgroundColor: c.surface, borderWidth: 1.5, borderColor: c.primary, paddingLeft: 10, paddingRight: 10, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View key={r.id} accessibilityRole="summary" style={{ minHeight: BAR_STEP - 8, borderRadius: 20, backgroundColor: c.surface, borderWidth: border.thin, borderColor: c.primary, paddingLeft: 10, paddingRight: 10, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Avatar name={r.person.nickname} uri={r.person.avatarUrl} size={36} />
             <View style={{ flex: 1 }}>
               <Text variant="label" size={14} weight="bold" numberOfLines={1}>

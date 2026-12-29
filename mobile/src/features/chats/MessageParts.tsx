@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Linking, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Button, Dialog, Icon, IconButton, Text } from '@/ui';
 
 import { findSticker, REACTIONS } from './stickers';
@@ -137,7 +137,13 @@ export function ReactionPicker({ mine, onPick }: { mine?: string | null; onPick:
       {REACTIONS.map((e) => {
         const on = mine === e;
         return (
-          <Pressable key={e} onPress={() => onPick(on ? null : e)} accessibilityRole="button" accessibilityLabel={t(on ? 'message.removeReaction' : 'message.reactWith', { emoji: e })} accessibilityState={{ selected: on }} style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.primarySoft : c.surface2, borderWidth: on ? 1.5 : 0, borderColor: c.primary }}>
+          <Pressable
+            key={e}
+            onPress={() => onPick(on ? null : e)}
+            accessibilityRole="button"
+            accessibilityLabel={t(on ? 'message.removeReaction' : 'message.reactWith', { emoji: e })}
+            accessibilityState={{ selected: on }}
+            style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.primarySoft : c.surface2, borderWidth: on ? border.thin : 0, borderColor: c.primary }}>
             <Text size={22} allowFontScaling={false}>
               {e}
             </Text>
@@ -152,7 +158,7 @@ export function ReactionPicker({ mine, onPick }: { mine?: string | null; onPick:
 export function ReplyQuote({ title, text, own }: { title: string; text: string; own?: boolean }) {
   const { c } = useTheme();
   return (
-    <View style={{ borderLeftWidth: 3, borderLeftColor: own ? c.primaryInk : c.primary, paddingLeft: 8, marginBottom: 6, opacity: 0.85 }}>
+    <View style={{ borderLeftWidth: border.badge, borderLeftColor: own ? c.primaryInk : c.primary, paddingLeft: 8, marginBottom: 6, opacity: 0.85 }}>
       <Text variant="micro" weight="bold" style={{ color: own ? c.primaryInk : c.primaryText }} numberOfLines={1}>
         {title}
       </Text>

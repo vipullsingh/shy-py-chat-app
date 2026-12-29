@@ -17,7 +17,7 @@ import { useOnline } from '@/lib/online';
 import { useAuth, useConfig } from '@/state/auth';
 import { queryClient } from '@/state/query';
 import { useUI } from '@/state/ui';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Button, Card, Coin, EmptyState, ErrorRetry, Icon, Screen, SectionLabel, Skeleton, Text, TopBar } from '@/ui';
 
 type Option = { hours: number; coins: number };
@@ -141,7 +141,7 @@ export default function H5Promote() {
             const tone = PROMO_TONE[d];
             const fill = tone === 'accent' ? c.accentSoft : tone === 'soft' ? c.primarySoft : tone === 'good' ? c.goodSoft : c.surface2;
             return (
-              <Pressable key={d} onPress={() => setDesign(d)} accessibilityRole="radio" accessibilityLabel={t(`promote.designs.${d}`)} accessibilityState={{ selected: on }} style={{ flex: 1, height: 56, borderRadius: 14, backgroundColor: fill, borderWidth: on ? 2 : 1, borderColor: on ? c.primary : c.line, padding: 10, justifyContent: 'center', gap: 6 }}>
+              <Pressable key={d} onPress={() => setDesign(d)} accessibilityRole="radio" accessibilityLabel={t(`promote.designs.${d}`)} accessibilityState={{ selected: on }} style={{ flex: 1, height: 56, borderRadius: 14, backgroundColor: fill, borderWidth: on ? border.control : border.hairline, borderColor: on ? c.primary : c.line, padding: 10, justifyContent: 'center', gap: 6 }}>
                 <View style={{ width: '55%', height: 6, borderRadius: 3, backgroundColor: c.ink3, opacity: 0.5 }} />
                 <View style={{ width: '85%', height: 6, borderRadius: 3, backgroundColor: c.ink3, opacity: 0.3 }} />
                 {on ? (
@@ -161,7 +161,16 @@ export default function H5Promote() {
           {options.map((o) => {
             const on = o.hours === picked.hours;
             return (
-              <Pressable key={o.hours} onPress={() => { setHours(o.hours); setError(null); }} accessibilityRole="radio" accessibilityLabel={`${t('promote.hours', { count: o.hours })}, ${t('promote.coins', { count: o.coins })}`} accessibilityState={{ selected: on }} style={{ flex: 1, minHeight: 84, borderRadius: 16, backgroundColor: on ? c.primarySoft : c.surface, borderWidth: on ? 2 : 1, borderColor: on ? c.primary : c.line, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 8 }}>
+              <Pressable
+                key={o.hours}
+                onPress={() => {
+                  setHours(o.hours);
+                  setError(null);
+                }}
+                accessibilityRole="radio"
+                accessibilityLabel={`${t('promote.hours', { count: o.hours })}, ${t('promote.coins', { count: o.coins })}`}
+                accessibilityState={{ selected: on }}
+                style={{ flex: 1, minHeight: 84, borderRadius: 16, backgroundColor: on ? c.primarySoft : c.surface, borderWidth: on ? border.control : border.hairline, borderColor: on ? c.primary : c.line, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 8 }}>
                 <Text weight="bold" color={on ? 'primaryText' : 'ink'} align="center">
                   {t('promote.hours', { count: o.hours })}
                 </Text>

@@ -36,7 +36,7 @@ export default function P6MyConsents() {
   });
 
   return (
-    <Screen header={<TopBar title={t('consents.title')} back />} scroll contentStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 12 }}>
+    <Screen header={<TopBar title={t('consents.title')} back />} scroll contentStyle={{ paddingHorizontal: 16, paddingTop: 8, gap: 12 }}>
       <Text color="ink2" style={{ marginBottom: 4 }}>
         {t('consents.intro')}
       </Text>

@@ -15,7 +15,7 @@ import { useOnline } from '@/lib/online';
 import { useAuth, useLimit } from '@/state/auth';
 import { queryClient } from '@/state/query';
 import { toast } from '@/state/ui';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Button, Card, Coin, EmptyState, Field, Icon, ListGroup, ListRow, Radio, Screen, SectionLabel, Sheet, Skeleton, Tag, Text, TopBar } from '@/ui';
 
 const inr = (n: number) => `₹${fmtNum(n)}`;
@@ -137,7 +137,7 @@ function History() {
         <EmptyState icon="clock" title={t('coins.historyEmpty')} message={t('coins.historyEmptyBody')} style={{ flex: 0, paddingVertical: 16 }} />
       ) : (
         <>
-          <View style={{ borderRadius: radius.card, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface, overflow: 'hidden' }}>
+          <View style={{ borderRadius: radius.card, borderWidth: border.hairline, borderColor: c.line, backgroundColor: c.surface, overflow: 'hidden' }}>
             {entries.map((e, i) => (
               <View key={e.id}>
                 {i ? <View style={{ height: 1, backgroundColor: c.line, marginLeft: 64 }} /> : null}
@@ -217,7 +217,7 @@ function Store({ store }: { store: CoinStore }) {
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !online || buy.isPending, busy }}
                 accessibilityLabel={t('coins.packLabel', { coins: fmtNum(pack.coins), price: inr(pack.inr) })}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: pack.productId === popular ? c.accent : c.line, backgroundColor: pack.productId === popular ? c.accentSoft : c.surface, opacity: !online || (buy.isPending && !busy) ? 0.5 : pressed ? 0.85 : 1 })}>
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 16, borderRadius: 20, borderWidth: border.hairline, borderColor: pack.productId === popular ? c.accent : c.line, backgroundColor: pack.productId === popular ? c.accentSoft : c.surface, opacity: !online || (buy.isPending && !busy) ? 0.5 : pressed ? 0.85 : 1 })}>
                 <Coin size={28} />
                 <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                   <Text variant="heading" weight="black">
@@ -272,7 +272,7 @@ export default function S2CoinStore() {
     void queryClient.invalidateQueries({ queryKey: qk.coinHistory });
   };
   return (
-    <Screen header={<TopBar title={t('coins.title')} back />} scroll onRefresh={refresh} refreshing={store.isRefetching} contentStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 18 }}>
+    <Screen header={<TopBar title={t('coins.title')} back />} scroll onRefresh={refresh} refreshing={store.isRefetching} contentStyle={{ paddingHorizontal: 16, paddingTop: 8, gap: 18 }}>
       <QueryGate
         query={store}
         skeleton={

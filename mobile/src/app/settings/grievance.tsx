@@ -11,7 +11,7 @@ export default function P6GrievanceOfficer() {
   const { t } = useTranslation('profile');
   const meta = useMeta();
   return (
-    <Screen header={<TopBar title={t('grievance.title')} back />} scroll contentStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 20 }}>
+    <Screen header={<TopBar title={t('grievance.title')} back />} scroll contentStyle={{ paddingHorizontal: 16, paddingTop: 8, gap: 20 }}>
       <Text color="ink2">{t('grievance.intro')}</Text>
       <QueryGate query={meta} skeleton={<SkeletonList count={3} height={54} style={{ padding: 0 }} />}>
         {(m) => (

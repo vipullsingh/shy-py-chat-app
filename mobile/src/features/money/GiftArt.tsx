@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import type { Gift } from '@/api/models';
 import { moneyApi } from '@/api/money';
 import { qk } from '@/features/profile/shared';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Icon, type IconName } from '@/ui';
 import { ICONS } from '@/ui/icons';
 
@@ -16,7 +16,7 @@ export function GiftArt({ gift, size = 52 }: { gift: Pick<Gift, 'art' | 'color'>
   const tint = isHex(gift?.color) ? gift.color : null;
   const art = (gift && gift.art in ICONS ? gift.art : 'gift') as IconName;
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: tint ? `${tint}33` : c.primarySoft, borderWidth: 1.5, borderColor: tint ?? c.primaryText }}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: tint ? `${tint}33` : c.primarySoft, borderWidth: border.thin, borderColor: tint ?? c.primaryText }}>
       <Icon name={art} size={size * 0.5} color={tint ?? c.primaryText} />
     </View>
   );

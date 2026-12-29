@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View, type ViewStyle } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '@/theme';
 
 import { IconButton } from './Button';
+import { useKeyboardUp } from './Screen';
 import { Text } from './Text';
 
 export type SheetProps = {
@@ -29,11 +30,14 @@ export type SheetProps = {
 export function Sheet({ visible, onClose, title, headerRight, children, footer, scroll = true, maxHeight = 0.9, dismissable = true, contentStyle }: SheetProps) {
   const { c, radius } = useTheme();
   const insets = useSafeAreaInsets();
+  // Android is edge-to-edge: the window is not resized for the keyboard, so a sheet with an input
+  // needs a behavior here too. 'padding' covers the safe area, so drop our own inset while it is up.
+  const keyboardUp = useKeyboardUp(visible);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior="padding">
         <Pressable onPress={dismissable ? onClose : undefined} accessibilityRole="button" accessibilityLabel="Close" style={{ position: 'absolute', inset: 0, backgroundColor: c.scrim, opacity: c.scrimOpacity }} />
-        <View accessibilityViewIsModal style={{ maxHeight: `${maxHeight * 100}%`, backgroundColor: c.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingBottom: insets.bottom + 12 }}>
+        <View accessibilityViewIsModal style={{ maxHeight: `${maxHeight * 100}%`, backgroundColor: c.surface, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, paddingBottom: (keyboardUp ? 0 : insets.bottom) + 12 }}>
           <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.ink3, opacity: 0.5, marginTop: 10 }} />
           {title || headerRight ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8, minHeight: 52 }}>

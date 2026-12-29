@@ -13,7 +13,7 @@ import { useLimit } from '@/state/auth';
 import { useCall } from '@/state/call';
 import { useRequests, type TalkRequest } from '@/state/requests';
 import { toast, useUI } from '@/state/ui';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Avatar, Button, Card, Icon, IconButton, RatingText, Sheet, Tag, Text } from '@/ui';
 
 import { goConnect } from './callManager';
@@ -93,7 +93,7 @@ export function IncomingRequestsTray() {
             accessibilityRole="button"
             accessibilityLabel={title}
             accessibilityHint={t('incoming.openHint')}
-            style={({ pressed }) => ({ minHeight: BAR_STEP - 8, borderRadius: 20, backgroundColor: c.goodSoft, borderWidth: 1.5, borderColor: c.good, paddingHorizontal: 10, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.85 : 1 })}>
+            style={({ pressed }) => ({ minHeight: BAR_STEP - 8, borderRadius: 20, backgroundColor: c.goodSoft, borderWidth: border.thin, borderColor: c.good, paddingHorizontal: 10, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.85 : 1 })}>
             <View style={{ flexDirection: 'row' }}>
               {waiting.slice(0, 3).map((r, i) => (
                 <Avatar key={r.id} name={r.person.nickname} uri={r.person.avatarUrl} size={34} style={{ marginLeft: i ? -12 : 0 }} />
@@ -129,7 +129,7 @@ export function IncomingRequestsTray() {
                   accessibilityLabel={t('incoming.profileA11y', { name: p.nickname })}
                   onPress={() => {
                     setOpen(false); // the bar stays, and the timer keeps running
-                    router.push('/user/' + p.id);
+                    router.push(`/user/${p.id}`);
                   }}>
                   <Avatar name={p.nickname} uri={p.avatarUrl} size={44} />
                 </Pressable>

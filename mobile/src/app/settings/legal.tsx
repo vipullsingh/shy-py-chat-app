@@ -17,7 +17,7 @@ export default function P6LegalText() {
   // Blocks are separated by blank lines; a block starting with "# " is a heading.
   const blocks = t(`legal.${doc}.body`).split('\n\n');
   return (
-    <Screen header={<TopBar title={t(`legal.${doc}.title`)} back />} scroll contentStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 12 }}>
+    <Screen header={<TopBar title={t(`legal.${doc}.title`)} back />} scroll contentStyle={{ paddingHorizontal: 16, paddingTop: 8, gap: 12 }}>
       {blocks.map((block, i) =>
         block.startsWith('# ') ? (
           <Text key={i} variant="heading" style={{ marginTop: i ? 8 : 0 }} accessibilityRole="header">

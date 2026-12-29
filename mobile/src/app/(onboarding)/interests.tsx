@@ -14,7 +14,7 @@ import { useMeta } from '@/features/onboarding/useMeta';
 import { currentLanguage } from '@/i18n';
 import { useOnline } from '@/lib/online';
 import { useLimit } from '@/state/auth';
-import { useTheme } from '@/theme';
+import { border, useTheme } from '@/theme';
 import { Button, Chip, ErrorRetry, Field, Icon, IconButton, SectionLabel, Skeleton, Text } from '@/ui';
 
 const LEVELS: Lang['level'][] = ['fluent', 'good', 'learning'];
@@ -100,7 +100,7 @@ export default function O7Interests() {
         <SectionLabel>{t('interests.languages')}</SectionLabel>
         <View style={{ gap: 10 }}>
           {languages.map((l) => (
-            <View key={l.code} style={{ borderRadius: radius.card, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, padding: 12, gap: 8 }}>
+            <View key={l.code} style={{ borderRadius: radius.card, backgroundColor: c.surface, borderWidth: border.hairline, borderColor: c.line, padding: 12, gap: 8 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Text weight="bold" style={{ flex: 1 }}>
                   {langLabel(l.code)}
