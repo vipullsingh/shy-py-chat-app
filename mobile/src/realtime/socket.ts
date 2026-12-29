@@ -1,10 +1,13 @@
 // Realtime connection: ${API}/v1/ws?token=<accessToken>. Messages are { type, data } in both directions.
 // The socket connects while the user is signed in and the app is in the foreground, reconnects with
-// exponential backoff + jitter, and sends { type: 'ping' } every 25 seconds.
+// exponential backoff + jitter, and sends { type: 'ping' } every 25 seconds. While the app is in the foreground
+// it also sends { type: 'presence.focus' }: that is what keeps someone waiting on the Carousel "active" and
+// their Available switch on (H7). The server throttles these, so sending one per heartbeat is fine.
 //
 //   const off = socket.on('request.incoming', (data) => ...);   // returns an unsubscribe function
 //   socket.send('chat.typing', { conversationId });
 //   useSocketEvent('topic.new', handler)                         // React hook, cleans up for you
+import { usePathname } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
@@ -27,6 +30,8 @@ class Socket {
   private attempts = 0;
   private wanted = false;
   private queue: string[] = [];
+  /** The current route, reported with presence.focus. */
+  screen = '';
   status: SocketStatus = 'idle';
 
   /** Listen for one message type. Use '*' for every message. Returns an unsubscribe function. */
@@ -47,6 +52,12 @@ class Socket {
     const payload = JSON.stringify({ type, data });
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(payload);
     else if (type !== 'ping') this.queue = [...this.queue.slice(-19), payload];
+  }
+
+  /** Tell the server the app is open and in front. Does nothing in the background or while disconnected. */
+  focus(): void {
+    if (AppState.currentState !== 'active' || this.ws?.readyState !== WebSocket.OPEN) return;
+    this.send('presence.focus', { screen: this.screen });
   }
 
   /** Ask for a connection. Safe to call repeatedly. */
@@ -97,7 +108,11 @@ class Socket {
       if (this.ws !== ws) return;
       this.attempts = 0;
       this.setStatus('open');
-      this.heartbeat = setInterval(() => this.send('ping'), HEARTBEAT_MS);
+      this.heartbeat = setInterval(() => {
+        this.send('ping');
+        this.focus();
+      }, HEARTBEAT_MS);
+      this.focus();
       const pending = this.queue;
       this.queue = [];
       pending.forEach((p) => ws.send(p));
@@ -141,6 +156,10 @@ export const socket = new Socket();
 export function useSocketLifecycle(): void {
   const signedIn = useAuth((s) => s.status === 'signedIn');
   const token = useAuth((s) => s.accessToken);
+  const pathname = usePathname();
+  useEffect(() => {
+    socket.screen = pathname;
+  }, [pathname]);
   useEffect(() => {
     if (!signedIn || !token) {
       socket.disconnect();
@@ -148,8 +167,10 @@ export function useSocketLifecycle(): void {
     }
     socket.connect();
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') socket.connect();
-      else if (state === 'background') socket.disconnect();
+      if (state === 'active') {
+        socket.connect();
+        socket.focus();
+      } else if (state === 'background') socket.disconnect();
     });
     return () => sub.remove();
   }, [signedIn, token]);

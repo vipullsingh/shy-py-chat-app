@@ -214,7 +214,7 @@ func (s *svc) decideJoinRequest(w http.ResponseWriter, r *http.Request) error {
 	if *in.Approve {
 		// A decline is silent, like every other decline in ShyPy.
 		s.app.Go(func(ctx context.Context) {
-			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "club_role", Text: "You're now a member of " + c.Name + ".",
+			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "club_role", Text: "You're now a member of " + c.Name + ".", TextHI: "अब आप " + c.Name + " के सदस्य हैं।",
 				Target: &core.Target{Type: "club", ID: c.ID}, NoPush: true})
 		})
 	}
@@ -280,12 +280,14 @@ func (s *svc) banMember(ctx context.Context, tx pgx.Tx, clubID, actor, actorRole
 // afterBan tells the banned member why (K6) and settles the rooms they were in.
 func (s *svc) afterBan(clubID, clubName, target, reason string, rooms []string) {
 	s.app.Go(func(ctx context.Context) {
-		text := "You were banned from " + clubName + "."
-		if reason != "" {
+		text, textHI := "You were banned from "+clubName+".", "आपको "+clubName+" से प्रतिबंधित कर दिया गया है।"
+		if reason = strings.TrimRight(strings.TrimSpace(reason), ".।"); reason != "" {
 			text += " Reason: " + reason + "."
+			textHI += " कारण: " + reason + "।"
 		}
 		text += " You can appeal to ShyPy from Help and support."
-		s.app.Notify(ctx, core.Notice{UserID: target, Kind: "moderation", Text: text, Target: &core.Target{Type: "club", ID: clubID}})
+		textHI += " आप सहायता अनुभाग से ShyPy के पास अपील कर सकते हैं।"
+		s.app.Notify(ctx, core.Notice{UserID: target, Kind: "moderation", Text: text, TextHI: textHI, Target: &core.Target{Type: "club", ID: clubID}, Sticky: true})
 		for _, roomID := range rooms {
 			s.app.Hub.Send(target, "room.removed", map[string]string{"roomId": roomID, "reason": "banned"})
 			s.settleRoom(ctx, roomID)
@@ -293,9 +295,9 @@ func (s *svc) afterBan(clubID, clubName, target, reason string, rooms []string) 
 	})
 }
 
-func cleanReason(reason string) (string, error) {
+func (s *svc) cleanReason(reason string) (string, error) {
 	reason = strings.TrimSpace(reason)
-	if err := core.CheckText(reason, core.TextRule{Field: "reason", Min: 1, Max: previewMax}); err != nil {
+	if err := core.CheckText(reason, core.TextRule{Field: "reason", Min: 1, Max: s.app.Limits().ClubBanReasonMax}); err != nil {
 		return "", err
 	}
 	return reason, nil
@@ -360,8 +362,8 @@ func (s *svc) patchMember(w http.ResponseWriter, r *http.Request) error {
 					if err := tx.QueryRow(ctx, `select count(*) from club_members where club_id = $1 and status = 'member' and role = 'admin'`, c.ID).Scan(&admins); err != nil {
 						return err
 					}
-					if admins >= s.app.Cfg.Limits.ClubAdminsMax {
-						return httpx.Conflict("admins_full", fmt.Sprintf("A club can have up to %d admins.", s.app.Cfg.Limits.ClubAdminsMax))
+					if admins >= s.app.Limits().ClubAdminsMax {
+						return httpx.Conflict("admins_full", fmt.Sprintf("A club can have up to %d admins.", s.app.Limits().ClubAdminsMax))
 					}
 				}
 				if _, err := tx.Exec(ctx, `update club_members set role = $3 where club_id = $1 and user_id = $2`, c.ID, target, *in.Role); err != nil {
@@ -382,12 +384,12 @@ func (s *svc) patchMember(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if roleChanged {
-		text := "You're now an admin of " + c.Name + "."
+		text, textHI := "You're now an admin of "+c.Name+".", "अब आप "+c.Name+" के एडमिन हैं।"
 		if *in.Role == "member" {
-			text = "You're no longer an admin of " + c.Name + "."
+			text, textHI = "You're no longer an admin of "+c.Name+".", "अब आप "+c.Name+" के एडमिन नहीं हैं।"
 		}
 		s.app.Go(func(ctx context.Context) {
-			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "club_role", Text: text, Target: &core.Target{Type: "club", ID: c.ID}, NoPush: true})
+			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "club_role", Text: text, TextHI: textHI, Target: &core.Target{Type: "club", ID: c.ID}, NoPush: true})
 		})
 	}
 	var m member
@@ -426,7 +428,7 @@ func (s *svc) banMemberH(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	reason, err := cleanReason(in.Reason)
+	reason, err := s.cleanReason(in.Reason)
 	if err != nil {
 		return err
 	}
@@ -482,7 +484,7 @@ func (s *svc) moveLeadership(ctx context.Context, tx pgx.Tx, clubID, from, to st
 		return err
 	}
 	old := "admin"
-	if admins >= s.app.Cfg.Limits.ClubAdminsMax {
+	if admins >= s.app.Limits().ClubAdminsMax {
 		old = "member"
 	}
 	if _, err := tx.Exec(ctx, `update club_members set role = $3 where club_id = $1 and user_id = $2`, clubID, from, old); err != nil {
@@ -490,6 +492,80 @@ func (s *svc) moveLeadership(ctx context.Context, tx pgx.Tx, clubID, from, to st
 	}
 	_, err := tx.Exec(ctx, `update clubs set leader_id = $2, leader_active_at = now() where id = $1`, clubID, to)
 	return err
+}
+
+// answerLeadershipOffer is the offered admin's reply to "the leader has been
+// away, would you like to lead?" (K5). Accepting moves leadership; declining
+// lets the offer pass to the next admin. The offer lapses if the leader returned.
+func (s *svc) answerLeadershipOffer(w http.ResponseWriter, r *http.Request) error {
+	ctx, uid := r.Context(), me(r)
+	c, err := s.clubFor(r)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Accept *bool `json:"accept"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if in.Accept == nil {
+		return httpx.Validation("accept", "Say whether you accept.")
+	}
+	noOffer := httpx.Conflict("no_offer", "This offer is no longer open.")
+	var from string
+	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
+		var offered, inactive bool
+		if err := tx.QueryRow(ctx, `select leader_id, coalesce(leader_offer_to = $2, false), leader_active_at < now() - make_interval(days => $3)
+			from clubs where id = $1 and status = 'active' for update`, c.ID, uid, s.app.Limits().LeaderInactiveDays).Scan(&from, &offered, &inactive); err != nil {
+			return err
+		}
+		if !offered || !inactive {
+			return noOffer
+		}
+		if !*in.Accept {
+			_, err := tx.Exec(ctx, `update clubs set leader_offer_to = null, leader_offer_at = null,
+				leader_offer_declined = array_append(leader_offer_declined, $2::uuid) where id = $1`, c.ID, uid)
+			return err
+		}
+		m, err := s.membership(ctx, tx, c.ID, uid, true)
+		if err != nil {
+			return err
+		}
+		if m.Status != "member" || m.Role != "admin" {
+			return noOffer
+		}
+		limit, _, reached, err := s.ledLimit(ctx, tx, uid)
+		if err != nil {
+			return err
+		}
+		if reached {
+			return httpx.Conflict("target_limit_reached", fmt.Sprintf("You already lead %d clubs.", limit))
+		}
+		if err := s.moveLeadership(ctx, tx, c.ID, from, uid); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `update clubs set leader_offer_to = null, leader_offer_at = null, leader_offer_declined = '{}' where id = $1`, c.ID); err != nil {
+			return err
+		}
+		return audit(ctx, tx, uid, "club.transfer.inactive", "club", c.ID, map[string]any{"from": from, "to": uid})
+	})
+	if err != nil {
+		return err
+	}
+	if *in.Accept {
+		s.app.Notify(ctx, core.Notice{UserID: from, Kind: "club_role", Target: &core.Target{Type: "club", ID: c.ID},
+			Text:   "Leadership of " + c.Name + " passed to an admin because you were away.",
+			TextHI: "आप सक्रिय नहीं थे, इसलिए " + c.Name + " की लीडरशिप एक एडमिन को दे दी गई।"})
+	}
+	out, err := s.loadClub(ctx, s.app.DB, uid, c.ID)
+	if err != nil {
+		return err
+	}
+	if err := s.withLeaders(ctx, out); err != nil {
+		return err
+	}
+	return httpx.OK(w, out.club)
 }
 
 func (s *svc) transferClub(w http.ResponseWriter, r *http.Request) error {
@@ -541,7 +617,7 @@ func (s *svc) transferClub(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.app.Go(func(ctx context.Context) {
-		s.app.Notify(ctx, core.Notice{UserID: in.ToUserID, Kind: "club_role", Text: "You're now the leader of " + c.Name + ".",
+		s.app.Notify(ctx, core.Notice{UserID: in.ToUserID, Kind: "club_role", Text: "You're now the leader of " + c.Name + ".", TextHI: "अब आप " + c.Name + " के लीडर हैं।",
 			Target: &core.Target{Type: "club", ID: c.ID}})
 	})
 	if c, err = s.loadClub(ctx, s.app.DB, uid, c.ID); err != nil {
@@ -571,8 +647,8 @@ func (s *svc) inviteToClub(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	if len(in.UserIDs) == 0 || len(in.UserIDs) > inviteMaxPerCall {
-		return httpx.Validation("userIds", fmt.Sprintf("Invite 1 to %d people at a time.", inviteMaxPerCall))
+	if len(in.UserIDs) == 0 || len(in.UserIDs) > s.app.Limits().ClubInviteMax {
+		return httpx.Validation("userIds", fmt.Sprintf("Invite 1 to %d people at a time.", s.app.Limits().ClubInviteMax))
 	}
 	for _, id := range in.UserIDs {
 		if !core.IsUUID(id) {
@@ -595,7 +671,7 @@ func (s *svc) inviteToClub(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	s.fanout(targets, func(ctx context.Context, id string) {
-		s.app.Notify(ctx, core.Notice{UserID: id, Kind: "club_invite", ActorID: uid, Text: "invited you to join " + c.Name + ".",
+		s.app.Notify(ctx, core.Notice{UserID: id, Kind: "club_invite", ActorID: uid, Text: "invited you to join " + c.Name + ".", TextHI: "ने आपको " + c.Name + " से जुड़ने के लिए बुलाया है।",
 			Target: &core.Target{Type: "club", ID: c.ID}, NoPush: true})
 	})
 	return httpx.OK(w, map[string]int{"invited": len(targets)})

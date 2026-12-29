@@ -14,12 +14,11 @@ import { TopicCard } from '@/features/home/TopicCard';
 import { UserAvatar } from '@/features/home/UserAvatar';
 import { useSlow } from '@/features/home/useSlow';
 import { useOnline } from '@/lib/online';
-import { useConfig } from '@/state/auth';
+import { useConfig, useLimit } from '@/state/auth';
 import { border, fontFamily, useTheme } from '@/theme';
 import { Chip, Cover, EmptyState, ErrorRetry, Icon, IconButton, RatingText, Screen, SectionLabel, Skeleton, SkeletonList, Tabs, Tag, Text } from '@/ui';
+import { useNames } from '@/features/onboarding/useMeta';
 
-const MIN_CHARS = 2;
-const DELAY_MS = 300;
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -33,9 +32,10 @@ function useDebounced<T>(value: T, ms: number): T {
 function PersonRow({ user }: { user: UserBrief }) {
   const { c } = useTheme();
   const { t } = useTranslation('home');
+  const names = useNames();
   const status = user.inCall ? t('search.inCall') : user.available ? t('search.available') : null;
   return (
-    <Pressable onPress={() => router.push(`/user/${user.id}`)} accessibilityRole="button" accessibilityLabel={[user.nickname, user.state, status].filter(Boolean).join(', ')} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 4, opacity: pressed ? 0.7 : 1 })}>
+    <Pressable onPress={() => router.push(`/user/${user.id}`)} accessibilityRole="button" accessibilityLabel={[user.nickname, names.state(user.state), status].filter(Boolean).join(', ')} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 4, opacity: pressed ? 0.7 : 1 })}>
       <UserAvatar user={user} size={48} />
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -48,7 +48,7 @@ function PersonRow({ user }: { user: UserBrief }) {
           <RatingText value={user.rating} />
           {user.state ? (
             <Text variant="caption" color="ink2">
-              {` · ${user.state}`}
+              {` · ${names.state(user.state)}`}
             </Text>
           ) : null}
         </View>
@@ -89,8 +89,9 @@ export default function H6Search() {
   const clubsOn = useConfig().features?.clubs !== false;
   const [text, setText] = useState('');
   const [type, setType] = useState<SearchType>('topics');
-  const q = useDebounced(text.trim(), DELAY_MS);
-  const searching = q.length >= MIN_CHARS && text.trim().length >= MIN_CHARS;
+  const minChars = useLimit('searchMinChars', 2);
+  const q = useDebounced(text.trim(), useLimit('searchDelayMs', 300));
+  const searching = q.length >= minChars && text.trim().length >= minChars;
 
   const suggest = useQuery({ queryKey: ['search-suggest'], queryFn: searchApi.suggest, staleTime: 60_000 });
   const results = useInfiniteQuery({

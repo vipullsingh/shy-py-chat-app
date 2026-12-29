@@ -97,7 +97,7 @@ func (s *svc) addFave(w http.ResponseWriter, r *http.Request) error {
 	if target == me {
 		return httpx.Validation("userId", "You can't add yourself.")
 	}
-	limit := s.app.Cfg.Limits.FavesMax
+	limit := s.app.Limits().FavesMax
 	added := false
 	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
 		// Lock my row so two taps cannot both pass the limit check.
@@ -133,11 +133,11 @@ func (s *svc) addFave(w http.ResponseWriter, r *http.Request) error {
 	if added {
 		// Faving someone tells them; removing never does (P4).
 		s.app.Go(func(ctx context.Context) {
-			text := "Someone added you to their Faves."
+			text, textHI := "Someone added you to their Faves.", "किसी ने आपको अपने Faves में जोड़ा।"
 			if b, ok, _ := s.app.Brief(ctx, s.app.DB, me); ok {
-				text = b.Nickname + " added you to their Faves."
+				text, textHI = b.Nickname+" added you to their Faves.", b.Nickname+" ने आपको अपने Faves में जोड़ा।"
 			}
-			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "fave", ActorID: me, Text: text, Target: &core.Target{Type: "user", ID: me}})
+			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "fave", ActorID: me, Text: text, TextHI: textHI, Target: &core.Target{Type: "user", ID: me}})
 			s.app.SendBadges(ctx, target)
 		})
 	}
@@ -176,7 +176,7 @@ type visitor struct {
 func (s *svc) visitors(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	me := uid(r)
-	days := s.app.Cfg.Limits.VisitorsDays
+	days := s.app.Limits().VisitorsDays
 	var total int
 	var plus bool
 	err := s.app.DB.QueryRow(ctx, `select (select count(*) from visits v join users u on u.id = v.visitor_id where `+visibleVisitSQL+`)::int,
@@ -345,6 +345,7 @@ type ClubBrief struct {
 	MyRole      *string   `json:"myRole"`
 	MyStatus    *string   `json:"myStatus"`
 	Muted       bool      `json:"muted"`
+	Full        bool      `json:"full"`
 }
 
 // clubs lists clubs as the viewer ($1) sees them. where filters on c (the
@@ -373,7 +374,8 @@ func (s *svc) clubs(ctx context.Context, viewer, where string, args ...any) ([]C
 		if roomID != nil && title != nil {
 			c.Live = &ClubLive{RoomID: *roomID, Title: *title, Listeners: listeners}
 		}
-		if status != nil && slices.Contains([]string{"member", "requested", "banned"}, *status) {
+		c.Full = c.MemberCount >= s.app.Limits().ClubMembersMax
+		if status != nil && slices.Contains([]string{"member", "requested", "invited", "banned"}, *status) {
 			c.MyStatus = status
 			if *status == "member" {
 				c.MyRole = role

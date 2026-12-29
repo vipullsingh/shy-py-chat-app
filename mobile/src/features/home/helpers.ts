@@ -1,11 +1,11 @@
 // Small helpers shared by the home screens.
 import { router } from 'expo-router';
 import { Platform, Share, type TextStyle } from 'react-native';
-import * as Linking from 'expo-linking';
 
 import { API_URL, ApiError } from '@/api/client';
 import type { Topic, UserBrief } from '@/api/models';
 import i18n from '@/i18n';
+import { shareUrl } from '@/lib/share';
 import { useAuth } from '@/state/auth';
 import { useUI, type TalkTarget } from '@/state/ui';
 
@@ -48,12 +48,14 @@ export const useCoins = () => useAuth((s) => (typeof s.bootstrap?.me?.coins === 
 export const useMyId = () => useAuth((s) => s.bootstrap?.me?.id ?? null);
 
 /** Opens the talk request sheet (C1, owned by the calls area). */
-export function openTalk(user: UserBrief, topic: Pick<Topic, 'id' | 'text'> | null, source: NonNullable<TalkTarget['source']>) {
+export function openTalk(user: UserBrief, topic: (Pick<Topic, 'id' | 'text'> & { wakeAt?: string | null }) | null, source: NonNullable<TalkTarget['source']>) {
+  // A "Wake me up" topic whose time has come: the first person to answer calls the author at once (H3).
+  if (topic?.wakeAt && new Date(topic.wakeAt).getTime() <= Date.now()) source = 'wake';
   useUI.getState().openTalkRequest({ userId: user.id, nickname: user.nickname, avatarUrl: avatarPhoto(user), rating: user.rating, topicId: topic?.id, topicText: topic?.text, source });
 }
 
 export function shareTopic(topic: Pick<Topic, 'id' | 'text'>) {
-  const url = Linking.createURL(`/topic/${topic.id}`);
+  const url = shareUrl('t', topic.id);
   void Share.share({ message: `${topic.text}\n${url}` }).catch(() => {});
 }
 

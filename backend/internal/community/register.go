@@ -15,21 +15,14 @@ import (
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/httpx"
 )
 
-// Numbers the PRD fixes but config.Limits does not carry yet. Move them to
-// config.Limits when they need to be remote-configurable.
+// Implementation numbers; product limits come from app.Limits().
 const (
-	slowModeMinSec      = 5   // K2: slow mode allows one message per 5 to 60 seconds
-	slowModeMaxSec      = 60  //
-	clubDeleteDays      = 7   // K6: content is removed 7 days after the leader deletes the club
-	leaderInactiveDays  = 60  // K5: offer leadership to the longest-serving admin
-	clubRuleMaxLen      = 140 // one club rule
-	roomTitleMax        = 80
-	inviteMaxPerCall    = 50
-	visitorMessageCount = 20 // K2: visitors of a public club read the last 20 messages
-	previewMax          = 140
-	emojiMaxBytes       = 32
-	mediaTokenTTL       = time.Hour
-	fanoutTimeout       = 5 * time.Minute
+	searchMinLen  = 2  // M2: chat search term length
+	searchMaxLen  = 64 //
+	previewMax    = 140
+	emojiMaxBytes = 32
+	mediaTokenTTL = time.Hour
+	fanoutTimeout = 5 * time.Minute
 )
 
 type svc struct {
@@ -44,9 +37,24 @@ func Register(ctx context.Context, a *core.App) {
 	s.roomRoutes()
 	s.chatRoutes()
 	s.activityRoutes()
+	a.ClubGift = s.postClubGift
 	a.Hub.CanSubscribe = s.canSubscribe
 	a.Hub.Handle("typing", s.onTyping)
 	s.startJobs(ctx)
+}
+
+// clubsOnly registers the club and room routes so that they answer
+// feature_off while FEATURE_CLUBS is off (PRD §12: later releases stay hidden).
+// The flag is enforced here, not only by the app hiding the tab.
+type clubsOnly struct{ *core.App }
+
+func (c clubsOnly) Route(pattern string, fn httpx.HandlerFunc) {
+	c.App.Route(pattern, func(w http.ResponseWriter, r *http.Request) error {
+		if !c.Cfg.Features.Clubs {
+			return httpx.Err(http.StatusForbidden, "feature_off", "This isn't available yet.")
+		}
+		return fn(w, r)
+	})
 }
 
 func me(r *http.Request) string { return httpx.UserID(r.Context()) }

@@ -2,6 +2,7 @@ package talk
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -147,6 +148,26 @@ var (
 	reDesign   = regexp.MustCompile(`^[a-z0-9_-]{1,30}$`)
 )
 
+// topicQuota tells the composer how many of today's free topics are used, so
+// the app never has to count them itself (H3).
+func (s *service) topicQuota(w http.ResponseWriter, r *http.Request) error {
+	ctx, me := r.Context(), uid(r)
+	used, err := s.app.Used(ctx, s.app.DB, me, usageTopics)
+	if err != nil {
+		return err
+	}
+	left, err := s.app.Remaining(ctx, s.app.DB, me, usageTopics, s.app.Limits().FreeTopicsPerDay)
+	if err != nil {
+		return err
+	}
+	var limit *int
+	if left != nil {
+		n := s.app.Limits().FreeTopicsPerDay
+		limit = &n
+	}
+	return httpx.OK(w, map[string]any{"used": used, "limit": limit, "remaining": left, "resetsAt": s.app.DayReset().UTC()})
+}
+
 func (s *service) createTopic(w http.ResponseWriter, r *http.Request) error {
 	ctx, me := r.Context(), uid(r)
 	var in struct {
@@ -161,7 +182,7 @@ func (s *service) createTopic(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	in.Text = strings.TrimSpace(in.Text)
 	if !languageCodes[in.Language] {
 		return httpx.Validation("language", "Choose a language.")
@@ -198,6 +219,11 @@ func (s *service) createTopic(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	calls := in.CallsAllowed == nil || *in.CallsAllowed
+	// Borderline text is posted "held": only the author sees it until a moderator releases it (H3).
+	status := "active"
+	if core.NeedsReview(in.Text) {
+		status = "held"
+	}
 
 	var id string
 	var closed []string
@@ -212,11 +238,17 @@ func (s *service) createTopic(w http.ResponseWriter, r *http.Request) error {
 				return httpx.Validation("clubId", "You're not a member of this club.")
 			}
 		}
-		if err := s.app.Use(ctx, tx, me, "topics", lim.FreeTopicsPerDay, true, "You've posted your topics for today."); err != nil {
+		if err := s.app.Use(ctx, tx, me, usageTopics, lim.FreeTopicsPerDay, true, "You've posted your topics for today."); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `insert into topics(author_id, body, language, category, audience, club_id, calls_allowed, wake_at, expires_at)
-			values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id`, me, in.Text, in.Language, in.Category, in.Audience, in.ClubID, calls, in.WakeAt, expires).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `insert into topics(author_id, body, language, category, audience, club_id, calls_allowed, wake_at, expires_at, status)
+			values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`, me, in.Text, in.Language, in.Category, in.Audience, in.ClubID, calls, in.WakeAt, expires, status).Scan(&id); err != nil {
+			return err
+		}
+		if status == "held" {
+			// A system report puts the topic in the moderator queue. Dismissing it releases the topic.
+			_, err := tx.Exec(ctx, `insert into reports(reporter_id, target_type, target_id, target_user_id, reason, details, evidence, priority)
+				values(null, 'topic', $1::text, $2, 'other', 'Held by the automatic text check.', '{"kind":"held_topic"}', 2)`, id, me)
 			return err
 		}
 		if calls {
@@ -230,7 +262,9 @@ func (s *service) createTopic(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.requestsChanged(closed)
-	if in.WakeAt != nil {
+	if status == "held" {
+		// Nothing is announced or scheduled until a moderator releases it.
+	} else if in.WakeAt != nil {
 		s.scheduleWake(id, in.WakeAt.Sub(now))
 	} else if in.Audience == "everyone" {
 		s.announceNewTopic()
@@ -423,7 +457,11 @@ func (s *service) likeTopic(on bool) httpx.HandlerFunc {
 		if on && changed && !t.Mine {
 			author := t.Author.ID
 			s.app.Go(func(ctx context.Context) {
-				s.app.Notify(ctx, core.Notice{UserID: author, Kind: "like", ActorID: me, Text: s.nickname(ctx, me) + " liked your topic",
+				nick := s.nickname(ctx, me)
+				s.app.Notify(ctx, core.Notice{UserID: author, Kind: "like", ActorID: me, Text: nick + " liked your topic", TextHI: nick + " को आपका टॉपिक पसंद आया",
+					Many: func(others int) (string, string) {
+						return fmt.Sprintf("%s and %s liked your topic", nick, othersEN(others)), fmt.Sprintf("%s और %d अन्य लोगों को आपका टॉपिक पसंद आया", nick, others)
+					},
 					Target: &core.Target{Type: "topic", ID: id}, GroupKey: "like:topic:" + id, PrefKey: "comments"})
 			})
 		}
@@ -468,10 +506,10 @@ func (s *service) promoteTopic(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if !s.app.Cfg.Features.Money {
-		return httpx.ErrNotFound
+		return httpx.Err(http.StatusForbidden, "feature_off", "This isn't available yet.")
 	}
 	cost := -1
-	for _, o := range s.app.Cfg.Promote {
+	for _, o := range s.app.Prices().Promote {
 		if o.Hours == in.Hours {
 			cost = o.Coins
 		}
@@ -485,10 +523,12 @@ func (s *service) promoteTopic(w http.ResponseWriter, r *http.Request) error {
 	if !reDesign.MatchString(in.Design) {
 		return httpx.Validation("design", "Choose a card design.")
 	}
-	idem := r.Header.Get("Idempotency-Key")
-	if idem != "" {
-		idem = "promote:" + id + ":" + idem
+	// Spending coins is never done without an idempotency key: a retry must not charge twice.
+	idem := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if idem == "" || len(idem) > maxIdemKeyLen {
+		return httpx.Validation("idempotencyKey", "Send an Idempotency-Key header with this request.")
 	}
+	idem = "promote:" + id + ":" + idem
 	var balance int
 	var replayed bool
 	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
@@ -501,10 +541,8 @@ func (s *service) promoteTopic(w http.ResponseWriter, r *http.Request) error {
 		}
 		// A retry of a promotion that already went through must not trip the spending limit.
 		var done bool
-		if idem != "" {
-			if err := tx.QueryRow(ctx, `select exists(select 1 from coin_ledger where user_id = $1 and idem_key = $2)`, me, idem).Scan(&done); err != nil {
-				return err
-			}
+		if err := tx.QueryRow(ctx, `select exists(select 1 from coin_ledger where user_id = $1 and idem_key = $2)`, me, idem).Scan(&done); err != nil {
+			return err
 		}
 		if !done {
 			if !live {
@@ -520,7 +558,11 @@ func (s *service) promoteTopic(w http.ResponseWriter, r *http.Request) error {
 		if err != nil || replayed {
 			return err
 		}
+		// A promotion that starts now (not an extension of a running one) starts a new delivery count.
 		_, err = tx.Exec(ctx, `update topics set
+				promo_shown = case when promoted_until > now() then promo_shown else 0 end,
+				promo_started_at = case when promoted_until > now() then coalesce(promo_started_at, now()) else now() end,
+				promo_settled_at = null,
 				promoted_until = greatest(coalesce(promoted_until, now()), now()) + make_interval(hours => $2),
 				promo_design = $3,
 				expires_at = greatest(expires_at, greatest(coalesce(promoted_until, now()), now()) + make_interval(hours => $2))

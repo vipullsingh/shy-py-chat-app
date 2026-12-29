@@ -6,9 +6,9 @@ export type ToastTone = 'info' | 'success' | 'error';
 export type Toast = { id: number; message: string; tone: ToastTone; action?: { label: string; onPress: () => void } };
 
 /** Who a talk request goes to (C1). */
-export type TalkTarget = { userId: string; nickname: string; avatarUrl?: string | null; rating?: number | null; topicId?: string; topicText?: string; source?: 'feed' | 'topic' | 'carousel' | 'profile' | 'chat' | 'faves' };
+export type TalkTarget = { userId: string; nickname: string; avatarUrl?: string | null; rating?: number | null; topicId?: string; topicText?: string; source?: 'feed' | 'topic' | 'carousel' | 'profile' | 'chat' | 'faves' | 'wake' };
 /** Who receives a gift, and where it was sent from (S3). */
-export type GiftTarget = { userId: string; nickname: string; context: 'call' | 'room' | 'chat' | 'topic' | 'profile'; contextId?: string };
+export type GiftTarget = { userId: string; nickname: string; context: 'call' | 'room' | 'chat' | 'topic' | 'profile' | 'club'; contextId?: string };
 /** What is being reported (R1). */
 export type ReportTarget = { type: 'profile' | 'photo' | 'topic' | 'comment' | 'message' | 'call' | 'club' | 'room' | 'gift_note' | 'club_message'; id: string; userId?: string; nickname?: string; /** End the current call first ("Report and leave"). */ leaveCall?: boolean };
 /** Who is being blocked (R2). */

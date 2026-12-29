@@ -13,7 +13,7 @@ import { topicsApi } from '@/api/topics';
 import { seedTopic } from '@/features/home/cache';
 import { clockTime, useIsPlusMember } from '@/features/home/helpers';
 import { PickerSheet } from '@/features/onboarding/PickerSheet';
-import { categoryName, languageName, useMeta } from '@/features/onboarding/useMeta';
+import { languageName, useMeta , useNames } from '@/features/onboarding/useMeta';
 import { currentLanguage } from '@/i18n';
 import { useOnline } from '@/lib/online';
 import { prefs } from '@/lib/storage';
@@ -48,6 +48,7 @@ function nextTime(w: Wake): string {
 export default function H3NewTopic() {
   const { c } = useTheme();
   const { t } = useTranslation('home');
+  const names = useNames();
   const online = useOnline();
   const params = useLocalSearchParams<{ text?: string; clubId?: string }>();
   const meta = useMeta();
@@ -79,12 +80,7 @@ export default function H3NewTopic() {
   const dirty = useRef(false);
 
   const clubs = useQuery({ queryKey: ['clubs', 'mine', 'audience'], queryFn: topicsApi.myClubs, enabled: config.features?.clubs !== false, staleTime: 60_000 });
-  const mine = useQuery({ queryKey: ['me-topics', 'today'], queryFn: async () => {
-      const page = await topicsApi.mine();
-      const midnight = new Date();
-      midnight.setHours(0, 0, 0, 0);
-      return page.items.filter((topic) => new Date(topic.createdAt).getTime() >= midnight.getTime()).length;
-    }, enabled: limitsOn && !plus, staleTime: 30_000 });
+  const quota = useQuery({ queryKey: ['topic-quota'], queryFn: topicsApi.quota, enabled: limitsOn && !plus, staleTime: 0 });
 
   // Rotating example in the empty field.
   useEffect(() => {
@@ -113,7 +109,6 @@ export default function H3NewTopic() {
   const blocked = BLOCKED.some((re) => re.test(trimmed));
   const localError = trimmed.length < minLen ? t('compose.tooShort', { min: minLen }) : blocked ? t('compose.noContacts') : null;
   const canPost = !localError && online && !busy;
-  const usedToday = mine.data ?? null;
 
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
   const requestClose = () => {
@@ -170,6 +165,7 @@ export default function H3NewTopic() {
       seedTopic(topic);
       void queryClient.invalidateQueries({ queryKey: ['feed'] });
       void queryClient.invalidateQueries({ queryKey: ['me-topics'] });
+      void queryClient.invalidateQueries({ queryKey: ['topic-quota'] });
       if (topic.status === 'held') setHeld(topic);
       else if (thenPromote) router.replace(`/topic/${topic.id}/promote`);
       else router.replace(`/topic/${topic.id}`);
@@ -257,7 +253,7 @@ export default function H3NewTopic() {
           <SectionLabel>{t('compose.prompts')}</SectionLabel>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {prompts.map((p) => (
-              <Chip key={p.key} label={p.name} icon={p.key === 'wake' ? 'clock' : prompt === p.key ? 'check' : undefined} active={prompt === p.key} onPress={() => pickPrompt(p.key)} />
+              <Chip key={p.key} label={names.starterPrompt(p.key)} icon={p.key === 'wake' ? 'clock' : prompt === p.key ? 'check' : undefined} active={prompt === p.key} onPress={() => pickPrompt(p.key)} />
             ))}
           </View>
         </View>
@@ -266,19 +262,19 @@ export default function H3NewTopic() {
       <ListGroup>
         {prompt === 'wake' ? <ListRow icon="clock" title={t('compose.wake.row')} sub={t('compose.wake.sub')} value={clockTime(nextTime(wake))} onPress={() => setPicker('wake')} /> : null}
         <ListRow icon="globe" title={t('compose.language')} value={languageName(meta.data, language)} onPress={() => setPicker('language')} />
-        <ListRow icon="book" title={t('compose.category')} value={categoryName(meta.data, category)} onPress={() => setPicker('category')} />
+        <ListRow icon="book" title={t('compose.category')} value={names.category(category)} onPress={() => setPicker('category')} />
         <ListRow icon="mic" title={t('compose.allowCalls')} sub={t('compose.allowCallsSub')} toggle={callsAllowed} disabled={prompt === 'wake'} onToggle={(v) => { dirty.current = true; setCallsAllowed(v); }} />
         <ListRow icon="users" title={t('compose.audience.label')} value={audienceLabel} onPress={() => setPicker('audience')} />
       </ListGroup>
 
-      {limitsOn && !plus && usedToday !== null ? (
+      {quota.data && quota.data.limit !== null ? (
         <Text variant="caption" color="ink2">
-          {t('compose.used', { used: Math.min(usedToday, perDay), total: perDay })}
+          {t('compose.used', { used: Math.min(quota.data.used, quota.data.limit), total: quota.data.limit })}
         </Text>
       ) : null}
 
       <PickerSheet visible={picker === 'language'} onClose={() => setPicker(null)} title={t('compose.language')} value={language} onPick={(v) => { dirty.current = true; setLanguage(v); }} options={(meta.data?.languages ?? []).map((l) => ({ value: l.code, label: l.name, sub: l.nativeName !== l.name ? l.nativeName : undefined }))} emptyText={t('common:error.network')} />
-      <PickerSheet visible={picker === 'category'} onClose={() => setPicker(null)} title={t('compose.category')} value={category} onPick={(v) => { dirty.current = true; setCategory(v); }} options={(meta.data?.categories ?? []).map((k) => ({ value: k.key, label: k.name }))} emptyText={t('common:error.network')} />
+      <PickerSheet visible={picker === 'category'} onClose={() => setPicker(null)} title={t('compose.category')} value={category} onPick={(v) => { dirty.current = true; setCategory(v); }} options={(meta.data?.categories ?? []).map((k) => ({ value: k.key, label: names.category(k.key) }))} emptyText={t('common:error.network')} />
       <PickerSheet
         visible={picker === 'audience'}
         onClose={() => setPicker(null)}

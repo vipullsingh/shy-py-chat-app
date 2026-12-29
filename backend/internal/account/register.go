@@ -7,6 +7,7 @@ package account
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"time"
@@ -28,19 +29,49 @@ var Deliver Sender = logSender{}
 // are set, and accepts "dev:<subject>" in dev.
 var Tokens TokenVerifier = newDefaultVerifier()
 
-// Export is called when a user asks for a copy of their data (P9). The default
-// records the request; wire the job that builds the archive and emails it.
-var Export Exporter = logExporter{}
+// Export is called when a user asks for a copy of their data (P9). Register
+// sets the default, which builds the archive on this server (export.go).
+var Export Exporter
 
 type svc struct {
-	app      *core.App
-	mediaDir string
+	app       *core.App
+	mediaDir  string
+	store     Storage // nil = local disk under mediaDir
+	exportDir string
+	// archives is where data exports are kept when STORAGE=s3: a private
+	// bucket. nil = local disk under exportDir.
+	archives *s3Storage
 }
 
 // Register adds this package's HTTP routes and background jobs.
 // ctx is cancelled on shutdown.
 func Register(ctx context.Context, a *core.App) {
-	s := &svc{app: a, mediaDir: filepath.Join(a.Cfg.DataDir, "media")}
+	s := &svc{app: a, mediaDir: filepath.Join(a.Cfg.DataDir, "media"), exportDir: filepath.Join(a.Cfg.DataDir, "exports")}
+	if a.Cfg.Storage.Kind == "s3" {
+		s.store = newS3Storage(a.Cfg.Storage)
+		s.archives = newPrivateS3(a.Cfg.Storage)
+	}
+	// Email codes go through SMTP when it is configured, unless a test or
+	// another wiring already replaced the default.
+	if _, unset := Deliver.(logSender); unset && a.Cfg.Mail.Host != "" {
+		sender, err := newSMTPSender(a.Cfg.Mail, func() int { return a.Limits().OTPTTLSec / 60 })
+		if err != nil {
+			slog.Error("email sender not started", "err", err)
+		} else {
+			Deliver = sender
+		}
+	}
+	if Export == nil {
+		Export = archiveExporter{s}
+	}
+	// On the mux directly, like media: the link is opened by a browser, with no sign-in.
+	a.Mux.Handle("GET /v1/exports/{key}", httpx.H(s.exportDownload))
+
+	// Shared links: the files that let a link open the app, and the page shown when it cannot.
+	a.Public("GET /.well-known/apple-app-site-association", s.appleAppSiteAssociation)
+	a.Public("GET /.well-known/assetlinks.json", s.assetLinks)
+	a.Public("GET /t/{id}", s.shareLanding("topic"))
+	a.Public("GET /u/{id}", s.shareLanding("user"))
 
 	// Meta and auth
 	a.Public("GET /v1/meta", s.meta)
@@ -60,7 +91,9 @@ func Register(ctx context.Context, a *core.App) {
 
 	// Uploads
 	s.authed("POST /v1/uploads", s.upload)
-	a.Public("GET /v1/media/{key}", s.media)
+	// Straight on the mux: a screen of photos is many requests from one address,
+	// and must not count against the per-address limit of the public routes.
+	a.Mux.Handle("GET /v1/media/{key}", httpx.H(s.media))
 
 	// Me and profiles
 	s.authed("GET /v1/me", s.getMe)
@@ -93,6 +126,8 @@ func Register(ctx context.Context, a *core.App) {
 	s.authed("POST /v1/devices", s.registerDevice)
 	s.authed("GET /v1/account", s.getAccount)
 	s.authed("DELETE /v1/account/devices/{id}", s.removeDevice)
+	s.authed("POST /v1/account/methods", s.linkMethod)
+	s.authed("DELETE /v1/account/methods/{kind}", s.unlinkMethod)
 	s.authed("POST /v1/account/export", s.exportData)
 	s.authed("POST /v1/account/break", s.takeBreak)
 	s.authed("POST /v1/account/delete", s.deleteAccount)
@@ -100,6 +135,7 @@ func Register(ctx context.Context, a *core.App) {
 	s.authed("GET /v1/consents", s.listConsents)
 	s.authed("PUT /v1/consents/{key}", s.putConsent)
 	s.authed("POST /v1/grievances", s.grievance)
+	s.authed("GET /v1/tickets", s.myTickets)
 	s.authed("POST /v1/support/contact", s.contact)
 
 	a.Every(ctx, "account-sweep", time.Minute, s.sweep)

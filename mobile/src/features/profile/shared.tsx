@@ -3,10 +3,13 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { router, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
+
+import { useSlow } from '@/ui/useSlow';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
 import { ApiError } from '@/api/client';
+import { serverMessage } from '@/api/serverMessage';
 import { metaApi, type Meta } from '@/api/meta';
 import type { Lang, Me } from '@/api/models';
 import { profileApi } from '@/api/profile';
@@ -34,6 +37,7 @@ export const qk = {
   account: ['account'] as const,
   consents: ['consents'] as const,
   blocks: ['blocks'] as const,
+  tickets: ['tickets'] as const,
   plus: ['plus'] as const,
   coins: ['coins'] as const,
   coinHistory: ['coins', 'history'] as const,
@@ -111,7 +115,7 @@ export function explain(e: unknown): string {
     case 'unauthorized':
       return i18n.t('common:error.sessionExpired');
     default:
-      return e.message || i18n.t('common:error.generic');
+      return serverMessage(e);
   }
 }
 
@@ -175,19 +179,7 @@ export const newIdempotencyKey = () => `${Date.now().toString(36)}-${Math.random
 
 // ---------- building blocks ----------
 
-/** true once `active` has stayed true for `ms` (skeletons turn into a retry after 10 seconds). */
-export function useSlow(active: boolean, ms = 10_000): boolean {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (!active) return;
-    const timer = setTimeout(() => setSlow(true), ms);
-    return () => {
-      clearTimeout(timer);
-      setSlow(false);
-    };
-  }, [active, ms]);
-  return active && slow;
-}
+export { useSlow };
 
 /** Loading (skeleton, retry after 10 s), offline and error states for one query. Renders children with the data. */
 export function QueryGate<T>({ query, skeleton, children }: { query: UseQueryResult<T>; skeleton?: ReactNode; children: (data: T) => ReactNode }) {

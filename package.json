@@ -1,10 +1,12 @@
 {
   "name": "shypy",
   "private": true,
-  "description": "ShyPy monorepo: Go backend, Expo app, design system",
+  "description": "ShyPy monorepo: Go backend, Expo app, moderator console, design system",
   "scripts": {
     "api": "cd backend && go run ./cmd/api",
     "app": "cd mobile && npx expo start",
+    "livekit": "node tools/livekit.mjs",
+    "console": "cd console && npm run dev",
     "test": "cd backend && go vet ./... && go test ./... && cd ../mobile && npx tsc --noEmit",
     "test:api": "cd backend && go vet ./... && go test ./...",
     "typecheck": "cd mobile && npx tsc --noEmit",

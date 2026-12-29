@@ -50,7 +50,7 @@ func (s *service) loadPlan(ctx context.Context, q core.Querier, userID string) (
 }
 
 func (s *service) plusPlan(productID string) (config.PlusPlan, bool) {
-	for _, p := range s.app.Cfg.Plus {
+	for _, p := range s.app.Prices().Plus {
 		if p.ProductID == productID {
 			return p, true
 		}
@@ -60,7 +60,7 @@ func (s *service) plusPlan(productID string) (config.PlusPlan, bool) {
 
 // benefits is the PRD S1 table, with the numbers taken from config.
 func (s *service) benefits() []benefit {
-	l := s.app.Cfg.Limits
+	l := s.app.Limits()
 	n := strconv.Itoa
 	return []benefit{
 		{"talking", "Yes", "Yes"},
@@ -82,11 +82,11 @@ func (s *service) getPlus(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	longest := 0
-	for _, o := range s.app.Cfg.Plus {
+	for _, o := range s.app.Prices().Plus {
 		longest = max(longest, o.Months)
 	}
-	plans := make([]planOption, 0, len(s.app.Cfg.Plus))
-	for _, o := range s.app.Cfg.Plus {
+	plans := make([]planOption, 0, len(s.app.Prices().Plus))
+	for _, o := range s.app.Prices().Plus {
 		plans = append(plans, planOption{ProductID: o.ProductID, Months: o.Months, INR: o.INR,
 			PerMonthINR: int(math.Round(float64(o.INR) / float64(max(o.Months, 1)))), Best: o.Months == longest && longest > 1})
 	}
@@ -183,7 +183,7 @@ func (s *service) grantMonthly(ctx context.Context, tx pgx.Tx, uid string) (bala
 	if err != nil {
 		return 0, false, err
 	}
-	amount := s.app.Cfg.Limits.PlusMonthlyCoins
+	amount := s.app.Limits().PlusMonthlyCoins
 	if amount <= 0 {
 		return 0, false, nil
 	}
@@ -261,7 +261,7 @@ func (s *service) runPlanJob(ctx context.Context) error {
 		return err
 	}
 	if _, err := s.app.DB.Exec(ctx, `update users set plan_tier='free', plan_status='none', plan_product=null, plan_renews_at=null, updated_at=now()
-		where plan_tier='plus' and plan_status='grace' and plan_renews_at <= $1`, now.AddDate(0, 0, -planGraceDays)); err != nil {
+		where plan_tier='plus' and plan_status='grace' and plan_renews_at <= $1`, now.AddDate(0, 0, -s.app.Limits().PlanGraceDays)); err != nil {
 		return err
 	}
 	rows, err := s.app.DB.Query(ctx, `select id from users

@@ -76,6 +76,7 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 		slog.Error("unhandled error", "method", r.Method, "path", r.URL.Path, "err", err)
 		e = Err(http.StatusInternalServerError, "internal", "Something went wrong. Try again.")
 	}
+	RetryAfter(w, e)
 	JSON(w, e.Status, map[string]any{"error": e})
 }
 
@@ -211,7 +212,7 @@ func Wrap(next http.Handler, origins []string) http.Handler {
 					}
 				}
 			}
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key, X-App-Version, X-Platform")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusNoContent)

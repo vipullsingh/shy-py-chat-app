@@ -1,11 +1,12 @@
 // H1 Live Feed. Spec: docs/screens/H1.md. Design: design/screens/light/H1-*.svg
 // Topics from people across India: For you / New / Faves, 20 at a time, pull to refresh. New
-// topics never move the list: a "N new topics" pill appears instead.
+// topics appear by themselves at the top of the list; once the reader has scrolled down the list
+// never moves and a "N new topics" pill appears instead.
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
 import type { Topic } from '@/api/models';
 import { topicsApi, type FeedTab } from '@/api/topics';
@@ -27,6 +28,8 @@ import { border, useTheme } from '@/theme';
 import { CoinPill, EmptyState, ErrorRetry, Icon, IconButton, Logo, Screen, Segments, Skeleton, SkeletonList, Text } from '@/ui';
 
 const COACH_KEY = 'shypy.coach.newTopic';
+/** Scrolled less than this counts as "at the top": new topics may then slide in. */
+const AT_TOP_PX = 24;
 
 export default function H1Feed() {
   const tabSpace = useTabBarSpace();
@@ -47,13 +50,14 @@ export default function H1Feed() {
   const [coach, setCoach] = useState(false);
   const list = useRef<FlatList<Topic>>(null);
 
-  const feed = useFeed(tab, toQuery(filters, plus));
+  const query = toQuery(filters, plus);
+  const feed = useFeed(tab, query);
   const slow = useSlow(feed.isLoading);
 
   // "N new topics": the socket says when to look, a slow poll covers a dropped socket.
   const fresh = useQuery({
-    queryKey: ['feed-new-count', since],
-    queryFn: () => topicsApi.newCount(since),
+    queryKey: ['feed-new-count', since, tab, query],
+    queryFn: () => topicsApi.newCount(since, tab, query),
     enabled: feed.isSuccess && tab !== 'faves',
     refetchInterval: 60_000,
     staleTime: 0,
@@ -71,8 +75,8 @@ export default function H1Feed() {
     void prefs.set(COACH_KEY, '1');
   };
 
-  const refresh = async (scrollUp = false) => {
-    setPulling(true);
+  const refresh = async (scrollUp = false, quiet = false) => {
+    if (!quiet) setPulling(true);
     setSince(new Date().toISOString());
     useBadges.getState().set('home', null);
     if (scrollUp) list.current?.scrollToOffset({ offset: 0, animated: true });
@@ -81,6 +85,21 @@ export default function H1Feed() {
     await feed.refetch();
     setPulling(false);
   };
+
+  // New topics show by themselves while the reader is at the top of the list (or it is empty).
+  // Further down the list never moves under them: the pill offers the jump instead.
+  const atTop = useRef(true);
+  const [scrolled, setScrolled] = useState(false);
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const top = e.nativeEvent.contentOffset.y <= AT_TOP_PX;
+    if (top === atTop.current) return;
+    atTop.current = top;
+    setScrolled(!top);
+  };
+  const refreshQuietly = useEffectEvent(() => void refresh(false, true));
+  useEffect(() => {
+    if (newCount > 0 && !scrolled && online) refreshQuietly();
+  }, [newCount, scrolled, online]);
 
   const changeTab = (next: FeedTab) => {
     setTab(next);
@@ -105,7 +124,7 @@ export default function H1Feed() {
           </Text>
         </View>
         <IconButton icon="search" label={t('feed.search')} onPress={() => router.push('/search')} />
-        <IconButton icon="filter" label={filterCount ? t('feed.filtersOn', { count: filterCount }) : t('feed.filters')} dot={filterCount > 0} onPress={() => router.push('/filters')} />
+        <IconButton icon="filter" label={filterCount ? t('feed.filtersOn', { count: filterCount }) : t('feed.filters')} dot={filterCount > 0} onPress={() => router.push({ pathname: '/filters', params: { tab } })} />
         {moneyOn ? (
           <Pressable onPress={() => router.push('/coins')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('feed.coins', { count: coins })} style={{ minHeight: 44, justifyContent: 'center', marginLeft: 2, marginRight: 8 }}>
             <CoinPill amount={coins} />
@@ -137,6 +156,8 @@ export default function H1Feed() {
         renderItem={({ item }) => <TopicCard topic={item} />}
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: tabSpace + 64, gap: 12, flexGrow: 1 }}
         showsVerticalScrollIndicator={false}
+        onScroll={onScroll}
+        scrollEventThrottle={100}
         onEndReachedThreshold={0.6}
         onEndReached={() => {
           if (feed.hasNextPage && !feed.isFetchingNextPage && online) void feed.fetchNextPage();
@@ -167,7 +188,7 @@ export default function H1Feed() {
     <Screen edges={['top']} header={header} keyboard={false}>
       {body}
 
-      {newCount > 0 ? (
+      {newCount > 0 && scrolled ? (
         <Pressable
           onPress={() => void refresh(true)}
           accessibilityRole="button"

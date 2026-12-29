@@ -2,6 +2,7 @@ package safety
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -34,20 +35,6 @@ func dueAt(created time.Time, priority int) time.Time {
 		h = priorityHours[3]
 	}
 	return created.Add(time.Duration(h) * time.Hour).UTC()
-}
-
-type supportService struct {
-	Name  string `json:"name"`
-	Phone string `json:"phone"`
-}
-
-// supportServices are shown after a self-harm report (R1).
-// IMPORTANT: these numbers must be verified before each release (PRD R1:
-// "Indian support services, with numbers checked before each release").
-var supportServices = []supportService{
-	{"Tele-MANAS (Govt. of India, 24x7)", "14416"},
-	{"KIRAN Mental Health Helpline (24x7)", "1800-599-0019"},
-	{"iCall (TISS)", "9152987821"},
 }
 
 type reportReq struct {
@@ -86,7 +73,7 @@ func (s *service) postReport(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := map[string]any{"id": id}
 	if in.Reason == "self_harm" {
-		out["supportServices"] = supportServices
+		out["supportServices"] = core.SupportServices
 	}
 	return httpx.OK(w, out)
 }
@@ -249,6 +236,13 @@ func (s *service) resolveTarget(ctx context.Context, q core.Querier, reporter, t
 		}
 		if reporter != a && reporter != b {
 			return target{}, httpx.ErrNotFound
+		}
+		over := created
+		if ended != nil {
+			over = *ended
+		}
+		if days := s.app.Limits().CallReportDays; s.app.Now().Sub(over) > time.Duration(days)*24*time.Hour {
+			return target{}, httpx.Conflict("report_window_closed", fmt.Sprintf("Calls can be reported for %d days.", days))
 		}
 		other := a
 		if reporter == a {

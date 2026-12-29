@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"log/slog"
 	"math/big"
 	"net/http"
 	"slices"
@@ -22,15 +21,9 @@ import (
 // the Grievance Officer and Contact us forms of P6.
 
 // Exporter builds and delivers a copy of a user's data ("download my data").
+// The default (archiveExporter, export.go) builds a zip on this server.
 type Exporter interface {
 	Queue(ctx context.Context, userID, ticket string) error
-}
-
-type logExporter struct{}
-
-func (logExporter) Queue(_ context.Context, userID, ticket string) error {
-	slog.Warn("data export requested: no exporter configured", "user", userID, "ticket", ticket)
-	return nil
 }
 
 const (
@@ -213,33 +206,6 @@ func (s *svc) removeDevice(w http.ResponseWriter, r *http.Request) error {
 
 // ---------- export, break, deletion ----------
 
-func (s *svc) exportData(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
-	id := uid(r)
-	// One open request at a time; asking again returns the same one.
-	var ticket string
-	err := s.app.DB.QueryRow(ctx, `select ticket from tickets where user_id=$1 and kind='export' and status='open' order by created_at desc limit 1`, id).Scan(&ticket)
-	if core.IsNoRows(err) {
-		if ticket, err = s.newTicket(ctx, &id, "export", "EXP", "Data export", "", nil); err != nil {
-			return err
-		}
-		if err := Export.Queue(ctx, id, ticket); err != nil {
-			return err
-		}
-	} else if err != nil {
-		return err
-	}
-	out := map[string]any{"status": "queued", "ticket": ticket}
-	var email string
-	err = s.app.DB.QueryRow(ctx, `select value from identities where user_id=$1 and kind='email' order by created_at limit 1`, id).Scan(&email)
-	if err == nil {
-		out["email"] = maskEmail(email)
-	} else if !core.IsNoRows(err) {
-		return err
-	}
-	return httpx.OK(w, out)
-}
-
 // takeBreak hides the profile and stops notifications until the next sign-in.
 func (s *svc) takeBreak(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
@@ -280,16 +246,8 @@ func (s *svc) deleteAccount(w http.ResponseWriter, r *http.Request) error {
 	// "Sign in again, then confirm" (P9): only a session that was opened by a
 	// sign-in in the last few minutes may delete the account. Refreshing a token
 	// keeps the session's age, so an old or stolen session cannot do it.
-	var fresh bool
-	if sid := httpx.SessionID(ctx); core.IsUUID(sid) {
-		err := s.app.DB.QueryRow(ctx, `select created_at > now() - make_interval(mins => $3) from sessions
-			where id=$1 and user_id=$2 and revoked_at is null`, sid, id, s.app.Cfg.Limits.ReauthMinutes).Scan(&fresh)
-		if err != nil && !core.IsNoRows(err) {
-			return err
-		}
-	}
-	if !fresh {
-		return httpx.Err(http.StatusForbidden, "reauth_required", "Sign in again to delete your account.")
+	if err := s.requireFreshSession(ctx, id, "Sign in again to delete your account."); err != nil {
+		return err
 	}
 	var at time.Time
 	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
@@ -297,7 +255,7 @@ func (s *svc) deleteAccount(w http.ResponseWriter, r *http.Request) error {
 				delete_scheduled_for = coalesce(delete_scheduled_for, now() + make_interval(days => $2)),
 				status = case when status = 'active' then 'break' else status end,
 				available_until = null, updated_at = now()
-			where id=$1 returning delete_scheduled_for`, id, s.app.Cfg.Limits.AccountDeleteDays).Scan(&at)
+			where id=$1 returning delete_scheduled_for`, id, s.app.Limits().AccountDeleteDays).Scan(&at)
 		if err != nil {
 			return err
 		}
@@ -345,8 +303,10 @@ func (s *svc) newTicket(ctx context.Context, userID *string, kind, prefix, subje
 			return "", err
 		}
 		ticket := fmt.Sprintf("%s-%s-%06d", prefix, s.app.Now().In(india).Format("060102"), n.Int64())
-		tag, err := s.app.DB.Exec(ctx, `insert into tickets(user_id, kind, subject, body, email, ticket) values($1,$2,$3,$4,$5,$6)
-			on conflict (ticket) do nothing`, userID, kind, subject, body, email, ticket)
+		// A grievance must be resolved within GrievanceDays (IT Rules): the deadline is stored with it.
+		tag, err := s.app.DB.Exec(ctx, `insert into tickets(user_id, kind, subject, body, email, ticket, due_at)
+			values($1,$2,$3,$4,$5,$6, case when $2 = 'grievance' then now() + make_interval(days => $7) end)
+			on conflict (ticket) do nothing`, userID, kind, subject, body, email, ticket, s.app.Limits().GrievanceDays)
 		if err != nil {
 			return "", err
 		}
@@ -399,4 +359,179 @@ func (s *svc) grievance(w http.ResponseWriter, r *http.Request) error {
 // contact reaches support; it works for restricted and banned accounts too.
 func (s *svc) contact(w http.ResponseWriter, r *http.Request) error {
 	return s.ticket(w, r, "contact", "SUP")
+}
+
+// MyTicket is one of the person's own complaints or support requests, with the staff reply once there is one.
+type MyTicket struct {
+	Ticket    string     `json:"ticket"`
+	Kind      string     `json:"kind"` // grievance | contact
+	Subject   string     `json:"subject"`
+	Text      string     `json:"text"`
+	Status    string     `json:"status"` // open | closed
+	CreatedAt time.Time  `json:"createdAt"`
+	DueAt     *time.Time `json:"dueAt"`
+	Reply     *string    `json:"reply"`
+	RepliedAt *time.Time `json:"repliedAt"`
+}
+
+// myTickets lists the person's complaints and support requests, newest first.
+func (s *svc) myTickets(w http.ResponseWriter, r *http.Request) error {
+	offset, limit := httpx.Page(r)
+	rows, err := s.app.DB.Query(r.Context(), `select ticket, kind, subject, body, status, created_at, due_at, reply, replied_at
+		from tickets where user_id = $1 and kind in ('grievance','contact') order by created_at desc, id offset $2 limit $3`, uid(r), offset, limit+1)
+	if err != nil {
+		return err
+	}
+	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (MyTicket, error) {
+		var t MyTicket
+		err := row.Scan(&t.Ticket, &t.Kind, &t.Subject, &t.Text, &t.Status, &t.CreatedAt, &t.DueAt, &t.Reply, &t.RepliedAt)
+		return t, err
+	})
+	if err != nil {
+		return err
+	}
+	next := ""
+	if len(items) > limit {
+		items, next = items[:limit], httpx.NextOffset(offset, limit, limit)
+	}
+	return httpx.OK(w, httpx.NewList(items, next))
+}
+
+// requireFreshSession refuses unless this session was opened by a sign-in in
+// the last few minutes (Limits.ReauthMinutes).
+func (s *svc) requireFreshSession(ctx context.Context, userID, message string) error {
+	var fresh bool
+	if sid := httpx.SessionID(ctx); core.IsUUID(sid) {
+		err := s.app.DB.QueryRow(ctx, `select created_at > now() - make_interval(mins => $3) from sessions
+			where id=$1 and user_id=$2 and revoked_at is null`, sid, userID, s.app.Limits().ReauthMinutes).Scan(&fresh)
+		if err != nil && !core.IsNoRows(err) {
+			return err
+		}
+	}
+	if !fresh {
+		return httpx.Err(http.StatusForbidden, "reauth_required", message)
+	}
+	return nil
+}
+
+// ---------- sign-in methods (P9) ----------
+
+// linkMethod adds a way to sign in to this account, or replaces the one of the
+// same kind (a new phone number). A phone or email is proven with a one-time
+// code sent to it (start it with /auth/otp/start); Google and Apple with their
+// token. Only a freshly signed-in session may do this, so a stolen session
+// cannot attach its own way in.
+func (s *svc) linkMethod(w http.ResponseWriter, r *http.Request) error {
+	ctx, id := r.Context(), uid(r)
+	var in struct {
+		RequestID string `json:"requestId"`
+		Code      string `json:"code"`
+		Provider  string `json:"provider"`
+		IDToken   string `json:"idToken"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	byCode := in.RequestID != ""
+	switch {
+	case byCode && !core.IsUUID(in.RequestID):
+		return httpx.Validation("requestId", "Unknown request.")
+	case !byCode && in.Provider != "google" && in.Provider != "apple":
+		return httpx.Validation("provider", "Choose Google or Apple, or send a code.")
+	case !byCode && in.IDToken == "":
+		return httpx.Validation("idToken", "Missing token.")
+	}
+	if err := s.requireFreshSession(ctx, id, "Sign in again to change how you sign in."); err != nil {
+		return err
+	}
+	kind, value := in.Provider, ""
+	if !byCode {
+		var err error
+		if value, err = s.providerSubject(ctx, in.Provider, in.IDToken); err != nil {
+			return err
+		}
+	}
+	var fail error
+	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
+		if byCode {
+			var bad, err error
+			if kind, value, bad, err = s.consumeCode(ctx, tx, in.RequestID, strings.TrimSpace(in.Code)); err != nil || bad != nil {
+				fail = bad
+				return err
+			}
+		}
+		var owner string
+		err := tx.QueryRow(ctx, `select user_id::text from identities where kind=$1 and value=$2`, kind, value).Scan(&owner)
+		if err == nil {
+			if owner != id {
+				fail = httpx.Conflict("method_in_use", "This is already used by another account.")
+			}
+			return nil // already mine: nothing to change
+		}
+		if !core.IsNoRows(err) {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `delete from identities where user_id=$1 and kind=$2`, id, kind); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `insert into identities(user_id, kind, value) values($1,$2,$3)`, id, kind, value); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `insert into audit_log(actor_id, action, target_type, target_id, data) values($1::uuid,'method.link','user',$1::text,$2)`,
+			id, map[string]string{"kind": kind})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if fail != nil {
+		return fail
+	}
+	s.app.Notify(ctx, core.Notice{UserID: id, Kind: "account", Target: &core.Target{Type: "account", ID: id},
+		Text:   "A way to sign in was added to your account. If this wasn't you, contact us from Settings.",
+		TextHI: "आपके खाते में साइन इन का एक तरीका जोड़ा गया। अगर यह आपने नहीं किया, तो सेटिंग्स से हमसे संपर्क करें।"})
+	return s.getAccount(w, r)
+}
+
+// unlinkMethod removes a way to sign in. The last one cannot be removed: the
+// account would be locked out.
+func (s *svc) unlinkMethod(w http.ResponseWriter, r *http.Request) error {
+	ctx, id := r.Context(), uid(r)
+	kind := r.PathValue("kind")
+	if kind != "phone" && kind != "email" && kind != "google" && kind != "apple" {
+		return httpx.ErrNotFound
+	}
+	if err := s.requireFreshSession(ctx, id, "Sign in again to change how you sign in."); err != nil {
+		return err
+	}
+	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
+		// Serialise changes to this account's methods.
+		if _, err := tx.Exec(ctx, `select 1 from users where id=$1 for update`, id); err != nil {
+			return err
+		}
+		var total int
+		var has bool
+		if err := tx.QueryRow(ctx, `select count(*), coalesce(bool_or(kind = $2), false) from identities where user_id=$1`, id, kind).Scan(&total, &has); err != nil {
+			return err
+		}
+		if !has {
+			return httpx.ErrNotFound
+		}
+		if total <= 1 {
+			return httpx.Conflict("last_method", "Add another way to sign in before removing this one.")
+		}
+		if _, err := tx.Exec(ctx, `delete from identities where user_id=$1 and kind=$2`, id, kind); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `insert into audit_log(actor_id, action, target_type, target_id, data) values($1::uuid,'method.unlink','user',$1::text,$2)`,
+			id, map[string]string{"kind": kind})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.app.Notify(ctx, core.Notice{UserID: id, Kind: "account", Target: &core.Target{Type: "account", ID: id},
+		Text:   "A way to sign in was removed from your account. If this wasn't you, contact us from Settings.",
+		TextHI: "आपके खाते से साइन इन का एक तरीका हटाया गया। अगर यह आपने नहीं किया, तो सेटिंग्स से हमसे संपर्क करें।"})
+	return s.getAccount(w, r)
 }

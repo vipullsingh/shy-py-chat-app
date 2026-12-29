@@ -10,9 +10,9 @@ import { ApiError } from '@/api/client';
 import { clubsApi, type ClubAccess, type RoomStarters } from '@/api/clubs';
 import { uploadsApi } from '@/api/uploads';
 import { describeError, showError } from '@/features/chats/errors';
-import { clubCategoryName, clubKeys } from '@/features/clubs/data';
+import { clubKeys } from '@/features/clubs/data';
 import { OptionList, OptionSheet } from '@/features/clubs/OptionSheet';
-import { languageName, useMeta } from '@/features/onboarding/useMeta';
+import { languageName, useMeta , useNames } from '@/features/onboarding/useMeta';
 import { useOnline } from '@/lib/online';
 import { queryClient, toast, useIsPlus, useLimit } from '@/state';
 import { border, useTheme } from '@/theme';
@@ -54,12 +54,17 @@ function Stepper({ step }: { step: number }) {
 export default function K3CreateClub() {
   const { c } = useTheme();
   const { t } = useTranslation('clubs');
+  const names = useNames();
   const online = useOnline();
   const isPlus = useIsPlus();
   const meta = useMeta();
   const freeClubs = useLimit('freeClubsLed', 1);
   const plusClubs = useLimit('plusClubsLed', 5);
   const maxCustom = useLimit('clubCustomRulesMax', 5);
+  const nameMin = useLimit('clubNameMin', 3);
+  const nameMax = useLimit('clubNameMax', 40);
+  const descMax = useLimit('clubDescMax', 300);
+  const ruleMax = useLimit('clubRuleMax', 140);
 
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
@@ -79,7 +84,7 @@ export default function K3CreateClub() {
   const [confirmClose, setConfirmClose] = useState(false);
 
   const trimmed = name.trim();
-  const basicsOk = trimmed.length >= 3 && trimmed.length <= 40 && !!language && !!category && cover?.state !== 'uploading';
+  const basicsOk = trimmed.length >= nameMin && trimmed.length <= nameMax && !!language && !!category && cover?.state !== 'uploading';
   const dirty = !!(trimmed || description.trim() || cover || custom.length);
 
   const pickCover = async () => {
@@ -194,7 +199,7 @@ export default function K3CreateClub() {
               setName(v);
               setNameError(null);
             }}
-            maxLength={40}
+            maxLength={nameMax}
             counter
             error={nameError}
             help={t('create.nameHelp')}
@@ -208,7 +213,7 @@ export default function K3CreateClub() {
               setDescription(v);
               setDescError(null);
             }}
-            maxLength={300}
+            maxLength={descMax}
             counter
             multiline
             height={96}
@@ -219,7 +224,7 @@ export default function K3CreateClub() {
           ) : (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
               <Field label={t('create.language')} placeholder={t('create.choose')} value={language ? languageName(meta.data, language) : ''} onPress={() => setPicker('language')} rightIcon="down" style={{ flexGrow: 1, flexBasis: 150 }} />
-              <Field label={t('create.category')} placeholder={t('create.choose')} value={category ? clubCategoryName(meta.data, category) : ''} onPress={() => setPicker('category')} rightIcon="down" style={{ flexGrow: 1, flexBasis: 150 }} />
+              <Field label={t('create.category')} placeholder={t('create.choose')} value={names.clubCategory(category)} onPress={() => setPicker('category')} rightIcon="down" style={{ flexGrow: 1, flexBasis: 150 }} />
             </View>
           )}
           {meta.isError ? <Button label={t('create.reloadOptions')} kind="outline" height={40} onPress={() => void meta.refetch()} /> : null}
@@ -253,7 +258,7 @@ export default function K3CreateClub() {
               {(meta.data?.presetClubRules ?? []).length === 0 ? (
                 <Text color="ink2">{t('create.noPresets')}</Text>
               ) : (
-                (meta.data?.presetClubRules ?? []).map((rule) => <Checkbox key={rule} label={rule} value={preset.includes(rule)} onChange={(on) => setPreset(on ? [...preset, rule] : preset.filter((r) => r !== rule))} />)
+                (meta.data?.presetClubRules ?? []).map((rule) => <Checkbox key={rule} label={names.clubRule(rule)} value={preset.includes(rule)} onChange={(on) => setPreset(on ? [...preset, rule] : preset.filter((r) => r !== rule))} />)
               )}
             </Card>
           </View>
@@ -268,7 +273,7 @@ export default function K3CreateClub() {
               ))}
               {custom.length < maxCustom ? (
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-                  <Field placeholder={t('create.customPlaceholder')} value={draft} onChangeText={setDraft} maxLength={120} onSubmitEditing={addCustom} returnKeyType="done" style={{ flex: 1 }} />
+                  <Field placeholder={t('create.customPlaceholder')} value={draft} onChangeText={setDraft} maxLength={ruleMax} onSubmitEditing={addCustom} returnKeyType="done" style={{ flex: 1 }} />
                   <Button label={t('common:add')} kind="soft" height={52} full={false} onPress={addCustom} disabled={!draft.trim()} />
                 </View>
               ) : (
@@ -285,7 +290,7 @@ export default function K3CreateClub() {
       )}
 
       <OptionSheet visible={picker === 'language'} onClose={() => setPicker(null)} title={t('create.language')} options={(meta.data?.languages ?? []).map((l) => ({ value: l.code, label: l.name, sub: l.nativeName !== l.name ? l.nativeName : undefined }))} value={language} onChange={setLanguage} />
-      <OptionSheet visible={picker === 'category'} onClose={() => setPicker(null)} title={t('create.category')} options={(meta.data?.clubCategories ?? []).map((k) => ({ value: k.key, label: k.name }))} value={category} onChange={setCategory} />
+      <OptionSheet visible={picker === 'category'} onClose={() => setPicker(null)} title={t('create.category')} options={(meta.data?.clubCategories ?? []).map((k) => ({ value: k.key, label: names.clubCategory(k.key) }))} value={category} onChange={setCategory} />
 
       <Dialog
         visible={!!block}

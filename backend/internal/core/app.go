@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -38,10 +39,31 @@ type App struct {
 	// Now is the clock; tests may replace it.
 	Now func() time.Time
 	// Push delivers a push notification. The default logs; wire APNs/FCM here.
+	// data["collapseKey"], when set, must become the provider's collapse id so
+	// a later push with the same key replaces the earlier one on the device.
 	Push func(ctx context.Context, userID, title, body string, data map[string]string)
 	// CloseRoom disconnects everyone from a media room. The default calls the
 	// LiveKit server; tests may replace it. Use EndMedia to call it.
 	CloseRoom func(ctx context.Context, room string) error
+	// ControlMedia changes one person's right to publish in a media room, or
+	// ejects them. The default calls the LiveKit server; tests may replace it.
+	// Use SetPublish and Eject to call it.
+	ControlMedia func(ctx context.Context, room, userID string, canPublish, eject bool) error
+
+	// ClubGift shows a gift sent inside a club in that club's chat. The community
+	// package sets it; it is nil when clubs are not registered (money tests).
+	ClubGift func(ctx context.Context, clubID, fromID, body string)
+
+	// Request limits (httpx.Limiter): per signed-in user, and per IP address on public routes.
+	userLimit, publicLimit *httpx.Limiter
+
+	// live is the limits and prices in force (overrides.go). Read them with
+	// Limits and Prices; Cfg.Limits and Cfg.Prices are only what the process started with.
+	live  atomic.Pointer[liveConfig]
+	cfgMu sync.Mutex // one writer of live at a time
+
+	// media is who LiveKit says is connected to each media room (mediahook.go).
+	media mediaPresence
 
 	seenMu sync.Mutex
 	seen   map[string]time.Time
@@ -54,6 +76,12 @@ func New(cfg config.Config, db *pgxpool.Pool) *App {
 		slog.Debug("push (not configured)", "user", userID, "title", title)
 	}
 	a.CloseRoom = a.closeLiveKitRoom
+	// Signed by LiveKit and sent from one address, so it is not behind the per-address limit.
+	a.Mux.Handle("POST /v1/livekit/webhook", httpx.H(a.liveKitWebhook))
+	a.ControlMedia = a.controlLiveKit
+	a.live.Store(&liveConfig{limits: cfg.Limits, prices: cfg.Prices})
+	a.userLimit = httpx.NewLimiter(func() int { return a.Limits().RateUserPerMin }, func() time.Time { return a.Now() })
+	a.publicLimit = httpx.NewLimiter(func() int { return a.Limits().RatePublicPerMin }, func() time.Time { return a.Now() })
 	return a
 }
 
@@ -135,7 +163,15 @@ func PathID(r *http.Request, name string) (string, error) {
 // ---------- routing ----------
 
 // Public registers an unauthenticated route, e.g. a.Public("POST /v1/auth/otp/start", fn).
-func (a *App) Public(pattern string, fn httpx.HandlerFunc) { a.Mux.Handle(pattern, httpx.H(fn)) }
+// Requests are limited per IP address: there is no user to count against.
+func (a *App) Public(pattern string, fn httpx.HandlerFunc) {
+	a.Mux.Handle(pattern, httpx.H(func(w http.ResponseWriter, r *http.Request) error {
+		if err := a.publicLimit.Allow(httpx.ClientIP(r, a.Cfg.TrustProxy)); err != nil {
+			return err
+		}
+		return fn(w, r)
+	}))
+}
 
 // Route registers an authenticated route. The handler reads the user with httpx.UserID(r.Context()).
 func (a *App) Route(pattern string, fn httpx.HandlerFunc) {
@@ -144,15 +180,37 @@ func (a *App) Route(pattern string, fn httpx.HandlerFunc) {
 		if err != nil {
 			return httpx.ErrUnauthorized
 		}
+		if err := a.userLimit.Allow(claims.Subject); err != nil {
+			return err
+		}
 		a.touch(claims.Subject)
-		return fn(w, r.WithContext(httpx.WithAuth(r.Context(), claims.Subject, claims.SessionID, claims.Role)))
+		if err := fn(w, r.WithContext(httpx.WithAuth(r.Context(), claims.Subject, claims.SessionID, claims.Role))); err != nil {
+			return err
+		}
+		// The request succeeded: record its analytics event, if it has one.
+		if ev, ok := routeEvents[pattern]; ok {
+			a.Track(claims.Subject, ev, r)
+		}
+		return nil
 	}))
 }
 
-// Admin registers a route for moderators and admins only.
+// Admin registers a staff route: moderators and admins. Moderators work the
+// queues (reports, appeals, tickets); see AdminOnly for what they cannot do.
 func (a *App) Admin(pattern string, fn httpx.HandlerFunc) {
 	a.Route(pattern, func(w http.ResponseWriter, r *http.Request) error {
 		if role := httpx.Role(r.Context()); role != "moderator" && role != "admin" {
+			return httpx.ErrForbidden
+		}
+		return fn(w, r)
+	})
+}
+
+// AdminOnly registers a route for the admin role alone: changing the word
+// list, reading the audit log and refunding purchases.
+func (a *App) AdminOnly(pattern string, fn httpx.HandlerFunc) {
+	a.Route(pattern, func(w http.ResponseWriter, r *http.Request) error {
+		if httpx.Role(r.Context()) != "admin" {
 			return httpx.ErrForbidden
 		}
 		return fn(w, r)
@@ -174,7 +232,7 @@ func (a *App) touch(userID string) {
 		// Activity also keeps the "Available to talk" switch alive (auto-off after 30 idle minutes).
 		_, _ = a.DB.Exec(ctx, `update users set last_seen_at = now(),
 			available_until = case when available_until > now() then now() + make_interval(mins => $2) else available_until end
-			where id = $1`, userID, a.Cfg.Limits.AvailableIdleMin)
+			where id = $1`, userID, a.Limits().AvailableIdleMin)
 	})
 }
 

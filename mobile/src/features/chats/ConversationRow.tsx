@@ -8,6 +8,7 @@ import { Avatar, Button, Card, Icon, RatingText, Tag, Text, type IconName } from
 
 import { useIsTyping } from './data';
 import { avatarUri, dayLabel, mmss } from './format';
+import { useNames } from '@/features/onboarding/useMeta';
 
 /** Icon + text shown for the last message of a chat. */
 export function usePreview(): (m: Message | null) => { icon?: IconName; text: string } {
@@ -80,6 +81,7 @@ export function ConversationRow({ conv, onPress, onLongPress }: { conv: Conversa
 export function RequestCard({ conv, busy, disabled, onProfile, onAccept, onDecline, onReport, onBlock, onOpen }: { conv: Conversation; busy?: boolean; disabled?: boolean; onProfile: () => void; onAccept: () => void; onDecline: () => void; onReport: () => void; onBlock: () => void; onOpen: () => void }) {
   const { c } = useTheme();
   const { t } = useTranslation('chats');
+  const names = useNames();
   const peer = conv.peer;
   const name = peer?.nickname ?? t('common:unavailableUser');
   return (
@@ -97,7 +99,7 @@ export function RequestCard({ conv, busy, disabled, onProfile, onAccept, onDecli
             {peer ? <RatingText value={peer.rating} /> : null}
             {peer?.state ? (
               <Text variant="caption" color="ink2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                {peer.state}
+                {names.state(peer.state)}
               </Text>
             ) : null}
           </View>

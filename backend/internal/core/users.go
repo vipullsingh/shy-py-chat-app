@@ -101,7 +101,7 @@ func (a *App) Briefs(ctx context.Context, q Querier, ids []string) (map[string]U
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := q.Query(ctx, briefSQL, ids, a.Cfg.Limits.RatingMinCount)
+	rows, err := q.Query(ctx, briefSQL, ids, a.Limits().RatingMinCount)
 	if err != nil {
 		return nil, err
 	}
@@ -116,6 +116,10 @@ func (a *App) Briefs(ctx context.Context, q Querier, ids []string) (map[string]U
 		}
 		if status != "active" {
 			continue
+		}
+		if b.Avatar.Kind == "photo" && b.Avatar.Status != "ok" {
+			// A photo that is in review or rejected is shown to nobody but its owner (who sees it in Me).
+			b.Avatar = Avatar{Kind: "illustration", Key: b.Avatar.Key, Status: "ok"}
 		}
 		b.Online = showOnline && a.Hub.Online(b.ID)
 		out[b.ID] = b
@@ -262,4 +266,11 @@ func (a *App) Remaining(ctx context.Context, q Querier, userID, key string, limi
 	}
 	left := max(limit-used, 0)
 	return &left, nil
+}
+
+// UserLanguage is the person's app language ("en" or "hi"), for text the server writes for them.
+func (a *App) UserLanguage(ctx context.Context, userID string) string {
+	lang := "en"
+	_ = a.DB.QueryRow(ctx, `select coalesce(app->>'language', 'en') from user_settings where user_id=$1`, userID).Scan(&lang)
+	return lang
 }

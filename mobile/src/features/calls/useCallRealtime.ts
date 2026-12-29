@@ -3,7 +3,7 @@
 // on screen for the whole signed-in session.
 import { useEffect } from 'react';
 
-import { callKeys, callsApi, type Call, type CallChatEvent, type CallGameEvent, type CallGiftEvent, type CallRingingEvent, type CallVideoEvent, type TalkRequest } from '@/api/calls';
+import { callKeys, callsApi, type Call, type CallChatEvent, type CallGameEvent, type CallGiftEvent, type CallHoldEvent, type CallRingingEvent, type CallVideoEvent, type TalkRequest } from '@/api/calls';
 import i18n from '@/i18n';
 import { socket } from '@/realtime/socket';
 import { useCall } from '@/state/call';
@@ -11,7 +11,7 @@ import { queryClient } from '@/state/query';
 import { useRequests } from '@/state/requests';
 import { toast, useUI } from '@/state/ui';
 
-import { goConnect, onCallUpdated, onChatEvent, onGameEvent, onGiftEvent, onRinging, onVideoEvent, resetCalls, syncCurrent } from './callManager';
+import { goConnect, onCallUpdated, onChatEvent, onGameEvent, onGiftEvent, onHoldEvent, onRinging, onVideoEvent, resetCalls, syncCurrent } from './callManager';
 import { useCallUI } from './store';
 import { haptic, myId, toStoreRequest } from './util';
 
@@ -56,6 +56,8 @@ function onUpdated(r: TalkRequest) {
     // Already handled here (cancelled on this device, or timed out locally).
   } else if (r.status === 'declined') toast(t('outgoing.declined', { name }));
   else if (r.status === 'expired') toast(t('outgoing.expired', { name }));
+  // Closed from the other side (they took another call). Not shown when this person is the one going into a call.
+  else if (r.status === 'cancelled' && !useCall.getState().current && useCallUI.getState().phase === 'idle') toast(t('outgoing.busy', { name }));
 }
 
 /** Load both request boxes and check on the current call. Runs on every socket (re)connect. */
@@ -91,9 +93,15 @@ export function useCallRealtime(): void {
       socket.on<CallRingingEvent>('call.ringing', (e) => e?.call && onRinging(e.call)),
       socket.on<Call>('call.updated', (call) => call?.id && onCallUpdated(call)),
       socket.on<CallVideoEvent>('call.video', onVideoEvent),
+      socket.on<CallHoldEvent>('call.hold', onHoldEvent),
       socket.on<CallGameEvent>('call.game', onGameEvent),
       socket.on<CallChatEvent>('call.chat', onChatEvent),
       socket.on<CallGiftEvent>('call.gift', onGiftEvent),
+      // The in-call chat was saved into the two people's chat: show it there.
+      socket.on<{ conversationId: string }>('call.chat.kept', (e) => {
+        void queryClient.invalidateQueries({ queryKey: ['conversations'] });
+        if (e?.conversationId) void queryClient.invalidateQueries({ queryKey: ['messages', e.conversationId] });
+      }),
       socket.onStatus((status) => {
         if (status === 'open') void resync();
       }),

@@ -21,35 +21,45 @@ var (
 	reHandle = regexp.MustCompile(`(?i)(^|\s)@[a-z0-9_.]{3,}|\b(insta(gram)?|snap(chat)?|telegram|whats\s?app|tg|ig)\b\s*(id|handle|:|-|is)\s*[@:]?\s*[a-z0-9_.]{3,}`)
 )
 
-// builtinBanned seeds the word list; moderators extend it at runtime (wordlist table).
-var builtinBanned = []string{"nudes", "sext", "porn", "escort", "rape", "kill yourself", "kys"}
-
 type wordCache struct {
 	mu    sync.RWMutex
 	words []string
+	watch []string
 }
 
-var words = &wordCache{words: builtinBanned}
+var words = &wordCache{words: builtinBanned, watch: builtinWatch}
 
 // LoadWordlist refreshes the banned-word cache from the database.
 func (a *App) LoadWordlist(ctx context.Context) error {
-	rows, err := a.DB.Query(ctx, `select word from wordlist where kind='banned'`)
+	rows, err := a.DB.Query(ctx, `select word, kind from wordlist where kind in ('banned','watch')`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	list := append([]string{}, builtinBanned...)
+	list, watch := append([]string{}, builtinBanned...), append([]string{}, builtinWatch...)
 	for rows.Next() {
-		var w string
-		if err := rows.Scan(&w); err != nil {
+		var w, kind string
+		if err := rows.Scan(&w, &kind); err != nil {
 			return err
 		}
-		list = append(list, strings.ToLower(w))
+		if kind == "watch" {
+			watch = append(watch, strings.ToLower(w))
+		} else {
+			list = append(list, strings.ToLower(w))
+		}
 	}
 	words.mu.Lock()
-	words.words = list
+	words.words, words.watch = list, watch
 	words.mu.Unlock()
 	return rows.Err()
+}
+
+// NeedsReview reports whether text that passed CheckText should still be held
+// until a moderator has looked at it: it contains a word from the watch list.
+func NeedsReview(text string) bool {
+	words.mu.RLock()
+	defer words.mu.RUnlock()
+	return matchesList(text, words.watch)
 }
 
 // TextRule selects which checks apply to a piece of text.
@@ -92,10 +102,8 @@ func CheckText(text string, rule TextRule) error {
 	}
 	words.mu.RLock()
 	defer words.mu.RUnlock()
-	for _, w := range words.words {
-		if strings.Contains(lower, w) {
-			return httpx.ContentRejected("This breaks our community rules.")
-		}
+	if matchesList(t, words.words) {
+		return httpx.ContentRejected("This breaks our community rules.")
 	}
 	return nil
 }
@@ -103,9 +111,30 @@ func CheckText(text string, rule TextRule) error {
 // CheckImage is the hook for the automated photo check (nudity and known
 // child-abuse material matching). Without a provider configured it approves
 // in dev and holds photos "in_review" in prod so a moderator sees them first.
-func (a *App) CheckImage(_ context.Context, _ []byte, _ string) (status string) {
+//
+// For a "rejected" photo, reason is one of the codes in docs/api.md (nudity,
+// minor, violence, other) so the app can say why in the person's language.
+func (a *App) CheckImage(_ context.Context, _ []byte, _ string) (status, reason string) {
 	if a.Cfg.Dev() {
-		return "ok"
+		return "ok", ""
 	}
-	return "in_review"
+	return "in_review", ""
+}
+
+// SupportService is a helpline shown after a self-harm report (R1) and in the help screens.
+type SupportService struct {
+	Name  string `json:"name"`
+	Phone string `json:"phone"`
+}
+
+// SupportServices is the one list of Indian support services.
+// VERIFY BEFORE EACH RELEASE (PRD R1: "numbers checked before each release").
+// They were not verified when this list was written.
+var SupportServices = []SupportService{
+	{"Tele-MANAS (Government of India, 24x7)", "14416"},
+	{"KIRAN Mental Health Helpline (24x7)", "1800-599-0019"},
+	{"iCall (TISS)", "9152987821"},
+	{"Vandrevala Foundation (24x7)", "9999666555"},
+	{"AASRA (24x7)", "9820466726"},
+	{"Emergency", "112"},
 }

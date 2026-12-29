@@ -42,6 +42,7 @@ export const clubsApi = {
   ban: (id: string, userId: string, reason: string) => api.delete<void>(`/clubs/${id}/members/${userId}`, { body: { reason } }),
   bans: (id: string) => api.get<Page<ClubBan>>(`/clubs/${id}/bans`),
   unban: (id: string, userId: string) => api.delete<void>(`/clubs/${id}/bans/${userId}`),
+  answerLeadershipOffer: (id: string, accept: boolean) => api.post<Club>(`/clubs/${id}/leadership-offer`, { accept }),
   transfer: (id: string, toUserId: string) => api.post<void>(`/clubs/${id}/transfer`, { toUserId }),
   invite: (id: string, userIds: string[]) => api.post<void>(`/clubs/${id}/invite`, { userIds }),
 

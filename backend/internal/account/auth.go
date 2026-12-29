@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math/big"
@@ -24,12 +25,47 @@ type Sender interface {
 	SendCode(ctx context.Context, channel, target, code string) error
 }
 
-// logSender is the default Sender. It never logs the code itself.
+// logSender is the default Sender, used until a real SMS or email provider is
+// wired in. It delivers nothing, so it reports a failure: the person is told
+// the code could not be sent instead of waiting for one that never comes.
+// (Dev mode never reaches a Sender; it uses the fixed dev code.) It never logs
+// the code itself.
 type logSender struct{}
 
+var errNoSender = errors.New("no SMS/email sender configured")
+
 func (logSender) SendCode(_ context.Context, channel, target, _ string) error {
-	slog.Warn("sign-in code not delivered: no SMS/email sender configured", "channel", channel, "target", maskTarget(channel, target))
-	return nil
+	slog.Warn("sign-in code not delivered", "channel", channel, "target", maskTarget(channel, target))
+	return errNoSender
+}
+
+// canSend says whether a sign-in code can reach this channel: always in dev
+// (the fixed dev code), otherwise only when the configured Sender supports it.
+// A Sender without a Supports method is taken to support both channels.
+func (s *svc) canSend(channel string) bool {
+	if s.app.Cfg.DevOTPCode != "" {
+		return true
+	}
+	switch d := Deliver.(type) {
+	case logSender:
+		return false
+	case interface{ Supports(string) bool }:
+		return d.Supports(channel)
+	}
+	return true
+}
+
+// signInMethods is what the Welcome screen may offer (O2). The server decides,
+// so a method that cannot work here is never shown: phone codes need an SMS
+// provider, email codes an SMTP server, Google and Apple their client ids.
+func (s *svc) signInMethods() map[string]bool {
+	dev := s.app.Cfg.Dev()
+	return map[string]bool{
+		"phone":  s.canSend("phone"),
+		"email":  s.canSend("email"),
+		"google": dev || len(splitEnv("GOOGLE_CLIENT_IDS")) > 0,
+		"apple":  dev || len(splitEnv("APPLE_CLIENT_IDS")) > 0,
+	}
 }
 
 // refreshIdle is how long an unused refresh token stays valid.
@@ -134,7 +170,7 @@ func (s *svc) otpStart(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 
 	var until time.Time
 	err = s.app.DB.QueryRow(ctx, `select locked_until from otp_locks where target=$1 and locked_until > now()`, target).Scan(&until)
@@ -147,7 +183,8 @@ func (s *svc) otpStart(w http.ResponseWriter, r *http.Request) error {
 	err = s.app.DB.QueryRow(ctx, `select created_at + make_interval(secs => $2) from otp_requests
 		where target=$1 and created_at > now() - make_interval(secs => $2) order by created_at desc limit 1`, target, lim.OTPResendSec).Scan(&until)
 	if err == nil {
-		return tooManyAttempts(until, "Wait a moment before asking for another code.")
+		// Not a lock: the person only has to wait out the resend timer (PRD O3).
+		return httpx.ErrD(http.StatusTooManyRequests, "resend_too_soon", "Wait a moment before asking for another code.", map[string]any{"retryAt": until.UTC()})
 	}
 	if !core.IsNoRows(err) {
 		return err
@@ -202,63 +239,14 @@ func (s *svc) otpVerify(w http.ResponseWriter, r *http.Request) error {
 	}
 	code := strings.TrimSpace(in.Code)
 	ctx := r.Context()
-	lim := s.app.Cfg.Limits
 	var out authResult
 	// fail carries an expected error out of the transaction while still
 	// committing what led to it (the wrong-attempt counters).
 	var fail error
 	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
-		var channel, target, hash string
-		var expired, consumed bool
-		err := tx.QueryRow(ctx, `select channel, target, code_hash, expires_at <= now(), consumed_at is not null
-			from otp_requests where id=$1 for update`, in.RequestID).Scan(&channel, &target, &hash, &expired, &consumed)
-		if core.IsNoRows(err) {
-			fail = errExpiredCode
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		var until time.Time
-		err = tx.QueryRow(ctx, `select locked_until from otp_locks where target=$1 and locked_until > now()`, target).Scan(&until)
-		if err == nil {
-			fail = tooManyAttempts(until, "Too many wrong codes. Try again later.")
-			return nil
-		}
-		if !core.IsNoRows(err) {
-			return err
-		}
-		if expired || consumed {
-			fail = errExpiredCode
-			return nil
-		}
-		if subtle.ConstantTimeCompare([]byte(codeHash(target, code)), []byte(hash)) != 1 {
-			if _, err := tx.Exec(ctx, `update otp_requests set attempts = attempts + 1 where id=$1`, in.RequestID); err != nil {
-				return err
-			}
-			var wrong int
-			if err := tx.QueryRow(ctx, `insert into otp_locks(target, wrong_attempts) values($1, 1)
-				on conflict (target) do update set wrong_attempts = otp_locks.wrong_attempts + 1 returning wrong_attempts`, target).Scan(&wrong); err != nil {
-				return err
-			}
-			if wrong >= lim.OTPMaxWrong {
-				if err := tx.QueryRow(ctx, `update otp_locks set wrong_attempts = 0, locked_until = now() + make_interval(mins => $2)
-					where target=$1 returning locked_until`, target, lim.OTPLockMin).Scan(&until); err != nil {
-					return err
-				}
-				if _, err := tx.Exec(ctx, `update otp_requests set consumed_at = now() where id=$1`, in.RequestID); err != nil {
-					return err
-				}
-				fail = tooManyAttempts(until, "Too many wrong codes. Try again later.")
-				return nil
-			}
-			fail = httpx.ErrD(http.StatusUnprocessableEntity, "wrong_code", "That code isn't right.", map[string]any{"attemptsLeft": lim.OTPMaxWrong - wrong})
-			return nil
-		}
-		if _, err := tx.Exec(ctx, `update otp_requests set consumed_at = now() where id=$1`, in.RequestID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `delete from otp_locks where target=$1`, target); err != nil {
+		channel, target, bad, err := s.consumeCode(ctx, tx, in.RequestID, code)
+		if err != nil || bad != nil {
+			fail = bad
 			return err
 		}
 		out, fail, err = s.signIn(ctx, tx, channel, target)
@@ -271,6 +259,62 @@ func (s *svc) otpVerify(w http.ResponseWriter, r *http.Request) error {
 		return fail
 	}
 	return httpx.OK(w, out)
+}
+
+// consumeCode checks a one-time code inside tx and uses it up. fail is an
+// expected error (wrong or expired code, lock-out) that must still commit the
+// wrong-attempt counters that led to it.
+func (s *svc) consumeCode(ctx context.Context, tx pgx.Tx, requestID, code string) (channel, target string, fail, err error) {
+	lim := s.app.Limits()
+	var hash string
+	var expired, consumed bool
+	err = tx.QueryRow(ctx, `select channel, target, code_hash, expires_at <= now(), consumed_at is not null
+		from otp_requests where id=$1 for update`, requestID).Scan(&channel, &target, &hash, &expired, &consumed)
+	if core.IsNoRows(err) {
+		return "", "", errExpiredCode, nil
+	}
+	if err != nil {
+		return "", "", nil, err
+	}
+	var until time.Time
+	err = tx.QueryRow(ctx, `select locked_until from otp_locks where target=$1 and locked_until > now()`, target).Scan(&until)
+	if err == nil {
+		return "", "", tooManyAttempts(until, "Too many wrong codes. Try again later."), nil
+	}
+	if !core.IsNoRows(err) {
+		return "", "", nil, err
+	}
+	if expired || consumed {
+		return "", "", errExpiredCode, nil
+	}
+	if subtle.ConstantTimeCompare([]byte(codeHash(target, code)), []byte(hash)) != 1 {
+		if _, err := tx.Exec(ctx, `update otp_requests set attempts = attempts + 1 where id=$1`, requestID); err != nil {
+			return "", "", nil, err
+		}
+		var wrong int
+		if err := tx.QueryRow(ctx, `insert into otp_locks(target, wrong_attempts) values($1, 1)
+			on conflict (target) do update set wrong_attempts = otp_locks.wrong_attempts + 1 returning wrong_attempts`, target).Scan(&wrong); err != nil {
+			return "", "", nil, err
+		}
+		if wrong >= lim.OTPMaxWrong {
+			if err := tx.QueryRow(ctx, `update otp_locks set wrong_attempts = 0, locked_until = now() + make_interval(mins => $2)
+				where target=$1 returning locked_until`, target, lim.OTPLockMin).Scan(&until); err != nil {
+				return "", "", nil, err
+			}
+			if _, err := tx.Exec(ctx, `update otp_requests set consumed_at = now() where id=$1`, requestID); err != nil {
+				return "", "", nil, err
+			}
+			return "", "", tooManyAttempts(until, "Too many wrong codes. Try again later."), nil
+		}
+		return "", "", httpx.ErrD(http.StatusUnprocessableEntity, "wrong_code", "That code isn't right.", map[string]any{"attemptsLeft": lim.OTPMaxWrong - wrong}), nil
+	}
+	if _, err := tx.Exec(ctx, `update otp_requests set consumed_at = now() where id=$1`, requestID); err != nil {
+		return "", "", nil, err
+	}
+	if _, err := tx.Exec(ctx, `delete from otp_locks where target=$1`, target); err != nil {
+		return "", "", nil, err
+	}
+	return channel, target, nil, nil
 }
 
 func (s *svc) oauth(w http.ResponseWriter, r *http.Request) error {
@@ -288,19 +332,13 @@ func (s *svc) oauth(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Validation("idToken", "Missing token.")
 	}
 	ctx := r.Context()
-	var subject string
-	if sub, ok := strings.CutPrefix(in.IDToken, "dev:"); ok && s.app.Cfg.Dev() && sub != "" && len(sub) <= 200 {
-		subject = sub
-	} else {
-		var err error
-		if subject, err = Tokens.Verify(ctx, in.Provider, in.IDToken); err != nil || subject == "" {
-			slog.Info("oauth sign-in rejected", "provider", in.Provider, "err", err)
-			return httpx.Err(http.StatusUnauthorized, "invalid_token", "Couldn't sign you in. Try again.")
-		}
+	subject, err := s.providerSubject(ctx, in.Provider, in.IDToken)
+	if err != nil {
+		return err
 	}
 	var out authResult
 	var fail error
-	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
+	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
 		var err error
 		out, fail, err = s.signIn(ctx, tx, in.Provider, subject)
 		return err
@@ -312,6 +350,20 @@ func (s *svc) oauth(w http.ResponseWriter, r *http.Request) error {
 		return fail
 	}
 	return httpx.OK(w, out)
+}
+
+// providerSubject checks a Google or Apple token and returns the account id
+// the provider vouches for.
+func (s *svc) providerSubject(ctx context.Context, provider, idToken string) (string, error) {
+	if sub, ok := strings.CutPrefix(idToken, "dev:"); ok && s.app.Cfg.Dev() && sub != "" && len(sub) <= 200 {
+		return sub, nil
+	}
+	subject, err := Tokens.Verify(ctx, provider, idToken)
+	if err != nil || subject == "" {
+		slog.Info("oauth sign-in rejected", "provider", provider, "err", err)
+		return "", httpx.Err(http.StatusUnauthorized, "invalid_token", "Couldn't sign you in. Try again.")
+	}
+	return subject, nil
 }
 
 // signIn finds or creates the account behind a verified identity and opens a
@@ -363,6 +415,7 @@ func (s *svc) signIn(ctx context.Context, tx pgx.Tx, kind, value string) (out au
 	if out.AccessToken, out.RefreshToken, err = s.newSession(ctx, tx, userID, role); err != nil {
 		return out, nil, err
 	}
+	s.app.Track(userID, core.EventSignIn, nil)
 	if out.OnboardingStep, err = s.effectiveStep(ctx, tx, userID); err != nil {
 		return out, nil, err
 	}

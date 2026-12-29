@@ -14,6 +14,9 @@
     "inFaves": "In your Faves",
     "minimise": "Minimise call",
     "mute": "Mute",
+    "onHold": "On hold while you are on a phone call. Your microphone is off.",
+    "onHoldShort": "On hold",
+    "peerOnHold": "{{name}} is on a phone call. Stay on the line.",
     "reconnecting": "Reconnecting…",
     "reconnectingIn_one": "Reconnecting… {{count}} second left",
     "reconnectingIn_other": "Reconnecting… {{count}} seconds left",
@@ -34,12 +37,14 @@
     "youAreMuted": "You're muted"
   },
   "chat": {
-    "disappears": "These messages go when the call ends.",
+    "disappears": "These messages go when the call ends, unless you two already chat.",
     "empty": "Type something for {{name}}. A link, a song name, anything.",
     "failed": "Not sent",
     "giftReceived": "{{name}} sent you a gift",
     "giftSent": "You sent a gift",
     "placeholder": "Message {{name}}",
+    "reportNote": "Report this gift note",
+    "reportNoteHint": "Press and hold to report this note",
     "title": "Chat in this call",
     "you": "You"
   },
@@ -163,6 +168,7 @@
   },
   "outgoing": {
     "accepted": "{{name}} said yes",
+    "busy": "{{name}} is busy right now",
     "cancelA11y": "Cancel your request to {{name}}",
     "declined": "{{name}} is not available right now",
     "expired": "No answer from {{name}} this time",
@@ -226,7 +232,10 @@
     "phrase2": "Same here!",
     "phrase3": "I can help",
     "send": "Let's talk",
-    "title": "Ask to talk"
+    "title": "Ask to talk",
+    "wakeCall": "Call now",
+    "wakeHint": "{{name}} asked for a wake-up call. The call starts as soon as you tap.",
+    "wakeTaken": "Someone already made that wake-up call. You can still ask {{name}} to talk."
   },
   "ring": {
     "calling": "is calling you",
@@ -234,6 +243,11 @@
     "gone": "That call has ended",
     "video": "Incoming video call",
     "voice": "Incoming call"
+  },
+  "service": {
+    "channel": "Ongoing calls",
+    "text": "Tap to go back to the call",
+    "title": "ShyPy call in progress"
   },
   "video": {
     "ask": "Ask {{name}}",

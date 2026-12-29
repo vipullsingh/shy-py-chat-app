@@ -17,7 +17,7 @@ import { toggleTopicLike, TopicMenu } from '@/features/home/TopicCard';
 import { addComment, patchComment, removeComment, useComments } from '@/features/home/useComments';
 import { UserAvatar } from '@/features/home/UserAvatar';
 import { useSlow } from '@/features/home/useSlow';
-import { languageName, useMeta } from '@/features/onboarding/useMeta';
+import { languageName, useMeta , useNames } from '@/features/onboarding/useMeta';
 import { useOnline } from '@/lib/online';
 import { useConfig, useLimit } from '@/state/auth';
 import { queryClient } from '@/state/query';
@@ -97,6 +97,7 @@ function CommentRow({ comment, topic, reply, onReply, onMenu }: { comment: Comme
 export default function H4Topic() {
   const { c, radius } = useTheme();
   const { t } = useTranslation('home');
+  const names = useNames();
   const insets = useSafeAreaInsets();
   const online = useOnline();
   const meta = useMeta();
@@ -232,7 +233,7 @@ export default function H4Topic() {
   const { author } = topic;
   const active = topic.status === 'active';
   const canComment = active && topic.commentsAllowed;
-  const details = [author.state, languageName(meta.data, topic.language), timeAgo(topic.createdAt)].filter(Boolean).join(' · ');
+  const details = [names.state(author.state), languageName(meta.data, topic.language), timeAgo(topic.createdAt)].filter(Boolean).join(' · ');
 
   const head = (
     <View style={{ gap: 14, paddingBottom: 6 }}>

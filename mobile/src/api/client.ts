@@ -3,11 +3,27 @@
 // - JSON in camelCase. Errors: { error: { code, message, details } } -> ApiError.
 // - Lists: { items, nextCursor } with ?cursor=&limit=.
 // - On 401 the client refreshes the session once (single flight), retries, and signs out if that fails.
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-const DEFAULT_URL = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080';
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_URL).replace(/\/+$/, '');
+import i18n from '@/i18n';
+
+import { localServerMessage } from './serverMessage';
+
+// Without EXPO_PUBLIC_API_URL the API is expected on the machine that serves the bundle, so the same
+// start works on an emulator, a simulator and a real phone on the same Wi-Fi. The Android emulator
+// reaches that machine at 10.0.2.2 when the bundle came through a loopback address.
+function defaultUrl(): string {
+  const port = process.env.EXPO_PUBLIC_API_PORT || '8080';
+  const loopback = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
+  // On the web the page's own address is that machine (a phone's browser opens http://<computer>:8082).
+  const devHost = Platform.OS === 'web' ? (globalThis.location?.hostname ?? '') : (Constants.expoConfig?.hostUri ?? '').split(':')[0];
+  const host = !devHost || devHost === 'localhost' || devHost === '127.0.0.1' ? loopback : devHost;
+  return `http://${host}:${port}`;
+}
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL || defaultUrl()).replace(/\/+$/, '');
 export const API_BASE = `${API_URL}/v1`;
+const APP_VERSION = Constants.expoConfig?.version ?? '';
 
 export class ApiError extends Error {
   constructor(
@@ -92,7 +108,8 @@ function refreshSession(): Promise<boolean> {
 export type RequestOptions = { query?: Query; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal; /** Skip the Authorization header and the refresh flow (sign-in calls). */ anonymous?: boolean; /** Milliseconds before the request is abandoned (default 15 s). */ timeout?: number };
 
 export async function request<T>(method: string, path: string, opts: RequestOptions = {}, retried = false): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers };
+  // App version and platform travel with every call: the server attaches them to analytics events (never any text).
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-App-Version': APP_VERSION, 'X-Platform': Platform.OS, ...opts.headers };
   const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData;
   if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (!opts.anonymous) await tokensReady;
@@ -149,6 +166,6 @@ export async function upload<T>(path: string, fileUri: string, fields: Record<st
 
 /** Turn any thrown value into text that is safe to show. */
 export function errorMessage(e: unknown, fallback = 'Something went wrong. Try again.'): string {
-  if (e instanceof ApiError) return e.isNetwork ? 'Check your connection and try again.' : e.message || fallback;
+  if (e instanceof ApiError) return e.isNetwork ? String(i18n.t('common:error.network')) : (localServerMessage(e) ?? fallback);
   return fallback;
 }

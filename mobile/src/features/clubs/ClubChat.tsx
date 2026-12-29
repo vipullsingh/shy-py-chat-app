@@ -146,6 +146,7 @@ export function ClubChat({ club, onPlus }: { club: Club; /** The + button: photo
   const [menuFor, setMenuFor] = useState<ClubMessage | null>(null);
   const [reply, setReply] = useState<ClubMessage | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
+  const [giftPick, setGiftPick] = useState(false);
   const [sending, setSending] = useState(0);
   const composer = useRef<ComposerHandle>(null);
   const link = useLinkWarning();
@@ -243,6 +244,23 @@ export function ClubChat({ club, onPlus }: { club: Club; /** The + button: photo
     const m = messages.find((x) => x.id === replyTo);
     return m ? { title: m.author?.id === myId ? t('chat.you') : (m.author?.nickname ?? t('common:unavailableUser')), text: previewOf(m) } : { title: t('chat.reply'), text: t('chat.originalGone') };
   };
+  // The composer's gift button (K2): to the person being replied to, or else pick from who wrote recently.
+  const giftPeople = useMemo(() => {
+    const seen = new Map<string, { id: string; nickname: string }>();
+    for (let i = 0; i < messages.length && seen.size < 8; i++) { // newest first
+      const a = messages[i]?.author;
+      if (a && a.id !== myId && !seen.has(a.id)) seen.set(a.id, { id: a.id, nickname: a.nickname });
+    }
+    return [...seen.values()];
+  }, [messages, myId]);
+  const giftTo = (p: { id: string; nickname: string }) => useUI.getState().openGift({ userId: p.id, nickname: p.nickname, context: 'club', contextId: club.id });
+  const pickGiftFor = () => {
+    const to = reply?.author;
+    if (to && to.id !== myId) return giftTo(to);
+    if (!giftPeople.length) return toast(t('chat.giftNobody'));
+    setGiftPick(true);
+  };
+
   const openProfile = useCallback((userId: string) => router.push(`/user/${userId}`), []);
 
   let body;
@@ -314,15 +332,21 @@ export function ClubChat({ club, onPlus }: { club: Club; /** The + button: photo
             ) : null
           }
           left={{ icon: 'plus', label: t('chat.more'), onPress: () => onPlus(() => void pickPhoto()) }}
-          onGift={undefined}
+          onGift={features?.money !== false ? pickGiftFor : undefined}
           onSendText={(text) => void send(async () => ({ kind: 'text', text }))}
           onSendSticker={(stickerId) => void send(async () => ({ kind: 'sticker', stickerId }))}
-          onSendVoice={(uri) => void send(async () => ({ kind: 'voice', uploadId: (await uploadsApi.voice(uri)).uploadId }))}
+          onSendVoice={(uri, durationSec) => void send(async () => ({ kind: 'voice', uploadId: (await uploadsApi.voice(uri)).uploadId, durationSec: Math.max(1, Math.round(durationSec)) }))}
           reply={reply ? { title: reply.author?.id === myId ? t('chat.you') : (reply.author?.nickname ?? t('common:unavailableUser')), text: previewOf(reply) } : null}
           onCancelReply={() => setReply(null)}
         />
       ) : null}
 
+      <ActionSheet
+        visible={giftPick}
+        onClose={() => setGiftPick(false)}
+        title={t('chat.giftWho')}
+        actions={giftPeople.map((p) => ({ key: p.id, icon: 'gift' as const, label: p.nickname, onPress: () => giftTo(p) }))}
+      />
       <ActionSheet
         visible={!!m}
         onClose={() => setMenuFor(null)}
@@ -333,7 +357,7 @@ export function ClubChat({ club, onPlus }: { club: Club; /** The + button: photo
                 member && { key: 'reply', icon: 'reply', label: t('chat.reply'), onPress: () => { setReply(m); composer.current?.focus(); } },
                 member && !mine && !!author && { key: 'mention', icon: 'user', label: t('chat.mention', { name: author.nickname }), onPress: () => composer.current?.insert(`@${author.nickname.replace(/\s+/g, '_')} `) },
                 m.kind === 'text' && !!m.text && { key: 'copy', icon: 'doc', label: t('chat.copy'), onPress: () => { void Clipboard.setStringAsync(m.text ?? '').then(() => toast(t('chat.copied'), 'success')).catch(() => {}); } },
-                !mine && !!author && features?.money !== false && member && { key: 'gift', icon: 'gift', label: t('chat.sendGift', { name: author.nickname }), onPress: () => useUI.getState().openGift({ userId: author.id, nickname: author.nickname, context: 'profile', contextId: author.id }) },
+                !mine && !!author && features?.money !== false && member && { key: 'gift', icon: 'gift', label: t('chat.sendGift', { name: author.nickname }), onPress: () => useUI.getState().openGift({ userId: author.id, nickname: author.nickname, context: 'club', contextId: club.id }) },
                 (mine || can(club.myRole, 'moderate')) && { key: 'delete', icon: 'trash', label: mine ? t('chat.delete') : t('chat.deleteAsMod'), danger: true, disabled: !online, onPress: () => remove(m) },
                 // The shared ReportTarget type has no 'club_message' yet; the API contract does.
                 !mine && { key: 'report', icon: 'flag', label: t('chat.report'), danger: true, onPress: () => useUI.getState().openReport({ type: 'club_message', id: m.id, userId: author?.id, nickname: author?.nickname }) },

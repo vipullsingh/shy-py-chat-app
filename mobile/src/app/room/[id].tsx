@@ -13,6 +13,7 @@ import { showError } from '@/features/chats/errors';
 import { avatarUri, compact, mmss, useMyId, useNow } from '@/features/chats/format';
 import { REACTIONS } from '@/features/chats/stickers';
 import { clubKeys, useClub } from '@/features/clubs/data';
+import { holdRoom, leaveHeldRoom, releaseHeldRoom, useHeldRoom } from '@/features/clubs/heldRoom';
 import { can } from '@/features/clubs/permissions';
 import { BarButton, ListenerDot, OpenSeat, setRoomVolume, SpeakerTile } from '@/features/clubs/RoomParts';
 import { useOnline } from '@/lib/online';
@@ -139,12 +140,32 @@ export default function K4LiveRoom() {
     connect();
   };
 
+  // What the mini room bar needs if this screen closes while the room is live.
+  const live = useRef<{ clubId: string; title: string; clubName: string; muted: boolean; canSpeak: boolean } | null>(null);
+  useEffect(() => {
+    live.current = phase === 'live' && room && me ? { clubId: room.clubId, title: room.title, clubName: room.clubName, muted: me.muted, canSpeak: me.role === 'speaker' && !me.mutedByModerator } : null;
+  }, [phase, room, me]);
+
   useEffect(() => {
     alive.current = true;
     left.current = false;
-    if (!useCall.getState().current) connect();
+    if (!useCall.getState().current) {
+      // Coming back from the mini bar: this screen takes the room over again. Another held room is left.
+      const held = useHeldRoom.getState().held;
+      const handover = !held ? Promise.resolve() : held.roomId === id ? releaseHeldRoom() : leaveHeldRoom();
+      void handover.then(() => alive.current && connect());
+    }
     return () => {
       alive.current = false;
+      const voice = session.current;
+      if (!left.current && live.current && voice) {
+        // Closed without leaving (back, or the minimise button): keep listening from the mini room bar.
+        session.current = null;
+        sessionOffs.current.forEach((off) => off());
+        sessionOffs.current = [];
+        holdRoom({ roomId: id, ...live.current }, voice);
+        return;
+      }
       void dropSession();
       if (!left.current) roomsApi.leave(id).catch(() => {});
     };
@@ -273,6 +294,8 @@ export default function K4LiveRoom() {
   );
   const toggleMute = () => {
     if (!me) return;
+    // A moderator's mute is theirs to lift (K4): say so instead of sending a request the server refuses.
+    if (me.muted && me.mutedByModerator) return toast(t('room.mutedByMod'));
     selfMute.current = true;
     void session.current?.setMuted(!me.muted).catch(() => {});
     void act(me.muted ? 'unmute' : 'mute');
@@ -370,7 +393,7 @@ export default function K4LiveRoom() {
   let status: { icon: 'mic' | 'micoff' | 'hand' | 'speaker' | 'warn' | 'clock'; text: string; tone: 'good' | 'ink2' | 'danger' | 'accent' };
   if (!online || reconnecting) status = { icon: 'warn', text: t('room.reconnecting'), tone: 'accent' };
   else if (audio === 'failed') status = { icon: 'warn', text: t('room.audioFailed'), tone: 'danger' };
-  else if (isSpeaker) status = me.muted ? { icon: 'micoff', text: t('room.stateMuted'), tone: 'ink2' } : { icon: 'mic', text: t('room.stateSpeaking'), tone: 'good' };
+  else if (isSpeaker) status = me.muted ? { icon: 'micoff', text: me.mutedByModerator ? t('room.stateMutedByMod') : t('room.stateMuted'), tone: 'ink2' } : { icon: 'mic', text: t('room.stateSpeaking'), tone: 'good' };
   else if (me.handRaised) status = { icon: 'hand', text: t('room.stateHandRaised'), tone: 'ink2' };
   else status = { icon: 'speaker', text: audio === 'simulated' ? t('room.stateSimulated') : volume === 0 ? t('room.stateSilent') : t('room.stateListening'), tone: 'ink2' };
   const statusColor = status.tone === 'good' ? c.goodInk : status.tone === 'danger' ? c.dangerInk : status.tone === 'accent' ? c.accentInk : c.ink2;
@@ -389,6 +412,7 @@ export default function K4LiveRoom() {
           isMod && person.role === 'listener' && person.handRaised && { key: 'reject', icon: 'close', label: t('room.rejectHand'), onPress: () => void act('reject_hand', person.user.id) },
           isMod && person.role === 'listener' && !person.handRaised && { key: 'invite', icon: 'mic', label: person.invited ? t('room.invitedAlready') : t('room.inviteToSpeak'), disabled: person.invited, onPress: () => void act('invite', person.user.id).then((ok) => ok && toast(t('room.inviteSent', { name: person.user.nickname }), 'success')) },
           isMod && person.role === 'speaker' && !person.muted && { key: 'muteUser', icon: 'micoff', label: t('room.muteSpeaker'), onPress: () => void act('mute_user', person.user.id) },
+          isMod && person.role === 'speaker' && !!person.mutedByModerator && { key: 'unmuteUser', icon: 'mic', label: t('room.allowSpeak'), onPress: () => void act('unmute_user', person.user.id) },
           isMod && person.role === 'speaker' && { key: 'move', icon: 'users', label: t('room.moveToListeners'), onPress: () => void act('move_to_listeners', person.user.id) },
           isMod && !person.moderator && { key: 'mod', icon: 'crown', label: t('room.makeModerator'), onPress: () => void act('make_moderator', person.user.id) },
           (isMod || can(clubRole, 'removeRoomModerator')) && person.moderator && { key: 'unmod', icon: 'crown', label: t('room.removeModerator'), onPress: () => void act('remove_moderator', person.user.id) },
@@ -401,7 +425,7 @@ export default function K4LiveRoom() {
   const header = (
     <View>
       <View style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingLeft: 4, paddingRight: 6, gap: 2 }}>
-        <IconButton icon="down" label={t('room.leave')} onPress={askLeave} />
+        <IconButton icon="down" label={t('room.minimise')} onPress={backToClub} />
         <View style={{ flex: 1 }}>
           <Text variant="caption" color="ink2" numberOfLines={1}>
             {room.clubName}
@@ -592,7 +616,7 @@ export default function K4LiveRoom() {
                   {person.user.nickname}
                 </Text>
                 <Text variant="caption" color="ink2">
-                  {[person.role === 'speaker' ? t('room.speaker') : t('room.listener'), person.moderator ? t('room.moderator') : '', person.muted && person.role === 'speaker' ? t('room.mutedA11y') : ''].filter(Boolean).join(' · ')}
+                  {[person.role === 'speaker' ? t('room.speaker') : t('room.listener'), person.moderator ? t('room.moderator') : '', person.muted && person.role === 'speaker' ? (person.mutedByModerator ? t('room.mutedByModA11y') : t('room.mutedA11y')) : ''].filter(Boolean).join(' · ')}
                 </Text>
               </View>
             </View>

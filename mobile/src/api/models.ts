@@ -68,9 +68,9 @@ export type CallJoin = { call: Call; media: { url: string; token: string; room: 
 
 export type ClubBrief = { id: string; name: string; description: string; coverUrl: string | null; language: string; category: string;
   access: "public" | "request" | "private"; memberCount: number; live: { roomId: string; title: string; listeners: number } | null;
-  myRole: "leader" | "admin" | "member" | null; myStatus: "member" | "requested" | "banned" | null; muted: boolean };
+  myRole: "leader" | "admin" | "member" | null; myStatus: "member" | "requested" | "banned" | null; muted: boolean; full?: boolean };
 export type Club = ClubBrief & { rules: string[]; leaders: UserBrief[]; roomStarters: "members" | "admins" | "leader";
-  slowModeSec: number; roomsPaused: boolean; full: boolean };
+  slowModeSec: number; roomsPaused: boolean; full: boolean; banReason?: string; leadershipOffered?: boolean };
 export type ClubMessage = { id: string; clubId: string; author: UserBrief | null; kind: "text" | "photo" | "voice" | "sticker" | "gift" | "system";
   text: string | null; mediaUrl: string | null; durationSec: number | null; replyTo: string | null;
   reactions: { emoji: string; count: number; mine: boolean }[]; hidden: boolean; createdAt: string };
@@ -78,7 +78,7 @@ export type Member = { user: UserBrief; role: "leader" | "admin" | "member"; joi
 
 export type Room = { id: string; clubId: string; clubName: string; title: string; status: "live" | "ending" | "ended"; endsAt: string | null;
   speakers: RoomPerson[]; listeners: RoomPerson[]; listenerCount: number; me: RoomPerson | null };
-export type RoomPerson = { user: UserBrief; role: "speaker" | "listener"; moderator: boolean; muted: boolean; handRaised: boolean; invited: boolean };
+export type RoomPerson = { user: UserBrief; role: "speaker" | "listener"; moderator: boolean; muted: boolean; mutedByModerator?: boolean; handRaised: boolean; invited: boolean };
 
 export type Conversation = { id: string; peer: UserBrief | null; lastMessage: Message | null; unread: number; pinned: boolean; muted: boolean;
   status: "active" | "request" | "blocked" | "unavailable"; requestFromMe: boolean; canRing: boolean; updatedAt: string };
@@ -86,8 +86,8 @@ export type Message = { id: string; conversationId: string; fromMe: boolean; kin
   text: string | null; mediaUrl: string | null; blurred: boolean; durationSec: number | null; replyTo: string | null;
   reactions: { emoji: string; mine: boolean }[]; status: "sent" | "delivered" | "read" | "deleted"; createdAt: string };
 
-export type Activity = { id: string; kind: "comment" | "reply" | "like" | "fave" | "gift" | "club_invite" | "club_role" | "room_live" | "moderation" | "report_update";
-  actors: UserBrief[]; actorCount: number; text: string; target: { type: "topic" | "user" | "club" | "room" | "restriction" | "coins"; id: string } | null;
+export type Activity = { id: string; kind: "comment" | "reply" | "like" | "fave" | "gift" | "club_invite" | "club_role" | "room_live" | "moderation" | "report_update" | "account";
+  actors: UserBrief[]; actorCount: number; text: string; target: { type: "topic" | "user" | "club" | "room" | "restriction" | "coins" | "export" | "ticket" | "rules" | "clubs" | "gift" | "account"; id: string } | null;
   read: boolean; sticky: boolean; createdAt: string };
 
 export type Gift = { id: string; name: string; category: string; coins: number; art: string; color: string };   // art = icon name

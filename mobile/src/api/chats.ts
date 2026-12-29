@@ -2,7 +2,7 @@
 import { api, type Page } from './client';
 import type { CallJoin, Conversation, Message } from './models';
 
-export type ConversationTab = 'chats' | 'requests';
+export type ConversationTab = 'chats' | 'requests' | 'removed';
 export type MessageInput = { kind: 'text' | 'photo' | 'voice' | 'sticker'; text?: string; uploadId?: string; replyTo?: string; stickerId?: string; clientId: string };
 
 /** Socket payloads. */
@@ -16,8 +16,11 @@ export const chatsApi = {
   decline: (id: string) => api.post<void>(`/conversations/${id}/decline`),
   update: (id: string, patch: { pinned?: boolean; muted?: boolean }) => api.patch<Conversation | void>(`/conversations/${id}`, patch),
   remove: (id: string) => api.delete<void>(`/conversations/${id}`),
+  restore: (id: string) => api.post<Conversation>(`/conversations/${id}/restore`),
   clear: (id: string) => api.post<void>(`/conversations/${id}/clear`),
   messages: (id: string, before?: string | null) => api.get<Page<Message>>(`/conversations/${id}/messages`, { before }),
+  /** M2 search: text messages containing the term, from the whole conversation (newest first). */
+  searchMessages: (id: string, q: string) => api.get<Page<Message>>(`/conversations/${id}/messages`, { q, limit: 50 }),
   send: (id: string, input: MessageInput) => api.post<Message>(`/conversations/${id}/messages`, input),
   deleteMessage: (messageId: string, scope: 'me' | 'everyone') => api.delete<void>(`/messages/${messageId}`, { query: { for: scope } }),
   react: (messageId: string, emoji: string | null) => api.put<Message | void>(`/messages/${messageId}/reaction`, { emoji }),

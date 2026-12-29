@@ -12,14 +12,14 @@ import { useGiftCatalogue } from '@/features/money/GiftArt';
 import { purchase } from '@/features/money/store';
 import { LoadMore, QueryGate, explain, fmtDateTime, fmtNum, qk, showError } from '@/features/profile/shared';
 import { useOnline } from '@/lib/online';
-import { useAuth, useLimit } from '@/state/auth';
+import { useAuth, useConfig, useLimit } from '@/state/auth';
 import { queryClient } from '@/state/query';
 import { toast } from '@/state/ui';
 import { border, useTheme } from '@/theme';
 import { Button, Card, Coin, EmptyState, Field, Icon, ListGroup, ListRow, Radio, Screen, SectionLabel, Sheet, Skeleton, Tag, Text, TopBar } from '@/ui';
 
 const inr = (n: number) => `₹${fmtNum(n)}`;
-const LIMIT_CHOICES = [100, 300, 500, 1000];
+const DEFAULT_LIMIT_CHOICES = [100, 300, 500, 1000];
 type Outcome = { kind: 'success'; balance: number } | { kind: 'pending' } | { kind: 'cancelled' } | { kind: 'failed'; text: string } | null;
 
 function Balance({ store }: { store: CoinStore }) {
@@ -46,7 +46,9 @@ function Balance({ store }: { store: CoinStore }) {
 function LimitSheet({ visible, onClose, store }: { visible: boolean; onClose: () => void; store: CoinStore }) {
   const { t } = useTranslation('money');
   const online = useOnline();
-  const preset = store.monthlyLimit == null || LIMIT_CHOICES.includes(store.monthlyLimit);
+  const offered = useConfig().spendLimits;
+  const choices = offered?.length ? offered : DEFAULT_LIMIT_CHOICES;
+  const preset = store.monthlyLimit == null || choices.includes(store.monthlyLimit);
   const [choice, setChoice] = useState<number | 'none' | 'custom'>(store.monthlyLimit == null ? 'none' : preset ? store.monthlyLimit : 'custom');
   const [custom, setCustom] = useState(preset ? '' : String(store.monthlyLimit));
   const customValue = Number(custom.replace(/\D/g, ''));
@@ -71,7 +73,7 @@ function LimitSheet({ visible, onClose, store }: { visible: boolean; onClose: ()
         </Text>
         <View accessibilityRole="radiogroup">
           <Radio label={t('coins.noLimit')} value={choice === 'none'} onChange={() => setChoice('none')} />
-          {LIMIT_CHOICES.map((n) => (
+          {choices.map((n) => (
             <Radio key={n} label={t('coins.amount', { coins: fmtNum(n) })} value={choice === n} onChange={() => setChoice(n)} />
           ))}
           <Radio label={t('coins.custom')} value={choice === 'custom'} onChange={() => setChoice('custom')} />

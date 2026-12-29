@@ -1,4 +1,5 @@
 // M2 Conversation. Spec: docs/screens/M2.md. Design: design/screens/light/M2-*.svg
+import { useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -215,11 +216,18 @@ export default function M2Conversation() {
   };
 
   // ── List data: pending first (newest), then server messages. The list is inverted. ──
-  const term = searching ? search.trim().toLowerCase() : '';
+  // Search runs on the server, so it covers the whole conversation and not only the loaded pages.
+  const typed = searching ? search.trim() : '';
+  const [term, setTerm] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(typed.length >= 2 ? typed : ''), 300);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const found = useQuery({ queryKey: ['chat-search', id, term], queryFn: () => chatsApi.searchMessages(id, term), enabled: !!term && online, staleTime: 15_000 });
   const items = useMemo<ChatItem[]>(() => {
-    const server = term ? messages.filter((m) => m.status !== 'deleted' && (m.text ?? '').toLowerCase().includes(term)) : messages;
+    const server = term ? (found.data?.items ?? []) : messages;
     return [...(term ? [] : pending.map((p) => ({ key: p.clientId, pending: p }))), ...server.map((m) => ({ key: m.id, message: m }))];
-  }, [messages, pending, term]);
+  }, [messages, pending, term, found.data]);
   const newestOwnId = useMemo(() => messages.find((m) => m.fromMe && m.status !== 'deleted')?.id, [messages]);
   const quoteOf = (replyTo: string | null | undefined) => {
     if (!replyTo) return null;
@@ -264,6 +272,7 @@ export default function M2Conversation() {
   if ((convQ.isLoading || (conv && msgQ.isLoading)) && !slow) body = <SkeletonList count={6} height={44} />;
   else if (convQ.isError || msgQ.isError || slow) body = <ErrorRetry title={t('common:error.loadTitle')} message={t('common:error.network')} retryLabel={t('common:retry')} onRetry={() => { void convQ.refetch(); void msgQ.refetch(); }} />;
   else if (!conv) body = <EmptyState icon="chat" title={t('conv.goneTitle')} message={t('conv.gone')} actionLabel={t('conv.backToChats')} onAction={() => router.replace('/chats')} />;
+  else if (term && found.isLoading) body = <SkeletonList count={4} height={44} />;
   else if (items.length === 0)
     body = term ? <EmptyState icon="search" title={t('list.noResultsTitle')} message={t('conv.searchEmpty')} /> : <EmptyState icon="chat" title={t('conv.emptyTitle', { name })} message={t('conv.empty')} actionLabel={t('conv.sayHi')} onAction={() => composer.current?.focus()} />;
   else

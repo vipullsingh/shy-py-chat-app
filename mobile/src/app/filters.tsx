@@ -2,17 +2,17 @@
 // A sheet over the feed (the route is a transparent modal). Language and category are free; state
 // and age range need ShyPy Plus. Filters persist between sessions (src/features/home/filters.ts).
 import { useQuery } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { topicsApi } from '@/api/topics';
+import { topicsApi, type FeedTab } from '@/api/topics';
 import { AGE_MAX, AGE_MIN, NO_FILTERS, toQuery, useFilters, type Filters } from '@/features/home/filters';
 import { useIsPlusMember } from '@/features/home/helpers';
 import { PickerSheet } from '@/features/onboarding/PickerSheet';
-import { useMeta } from '@/features/onboarding/useMeta';
+import { useMeta , useNames } from '@/features/onboarding/useMeta';
 import { useOnline } from '@/lib/online';
 import { useTheme } from '@/theme';
 import { Button, Chip, ChipFlow, IconButton, ListGroup, ListRow, SectionLabel, Sheet, Skeleton, Text } from '@/ui';
@@ -52,6 +52,7 @@ function ChipPicker({ label, options, value, onChange, loading }: { label: strin
 export default function H2Filters() {
   const { c, radius } = useTheme();
   const { t } = useTranslation('home');
+  const names = useNames();
   const insets = useSafeAreaInsets();
   const online = useOnline();
   const plus = useIsPlusMember();
@@ -59,10 +60,13 @@ export default function H2Filters() {
   const saved = useFilters((s) => s.filters);
   const save = useFilters((s) => s.set);
   const [draft, setDraft] = useState<Filters>(saved);
+  // The count is for the tab the person came from (H1 passes it), so Apply shows what they will actually get.
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const tab: FeedTab = params.tab === 'new' || params.tab === 'faves' ? params.tab : 'foryou';
   const [stateOpen, setStateOpen] = useState(false);
   const [ageOpen, setAgeOpen] = useState(false);
 
-  const count = useQuery({ queryKey: ['feed-count', toQuery(draft, plus)], queryFn: () => topicsApi.feedCount('foryou', toQuery(draft, plus)), staleTime: 15_000, enabled: online });
+  const count = useQuery({ queryKey: ['feed-count', tab, toQuery(draft, plus)], queryFn: () => topicsApi.feedCount(tab, toQuery(draft, plus)), staleTime: 15_000, enabled: online });
   const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
   const apply = () => {
     save(draft);
@@ -94,14 +98,14 @@ export default function H2Filters() {
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 8, gap: 20 }}>
           <ChipPicker label={t('filters.language')} loading={meta.isLoading} value={draft.language} onChange={(language) => patch({ language })} options={(meta.data?.languages ?? []).map((l) => ({ value: l.code, label: l.name }))} />
-          <ChipPicker label={t('filters.category')} loading={meta.isLoading} value={draft.category} onChange={(category) => patch({ category })} options={(meta.data?.categories ?? []).map((k) => ({ value: k.key, label: k.name }))} />
+          <ChipPicker label={t('filters.category')} loading={meta.isLoading} value={draft.category} onChange={(category) => patch({ category })} options={(meta.data?.categories ?? []).map((k) => ({ value: k.key, label: names.category(k.key) }))} />
           {meta.isError && !meta.data ? (
             <Button kind="soft" height={40} label={t('common:retry')} onPress={() => void meta.refetch()} />
           ) : null}
 
           <ListGroup>
             <ListRow icon="bolt" title={t('filters.availableNow')} toggle={draft.availableNow} onToggle={(availableNow) => patch({ availableNow })} />
-            <ListRow icon="pin" title={t('filters.state')} tag={plus ? undefined : t('common:plus')} value={plus ? (draft.state ?? t('filters.anyState')) : t('filters.anyState')} onPress={plus ? () => setStateOpen(true) : needPlus} />
+            <ListRow icon="pin" title={t('filters.state')} tag={plus ? undefined : t('common:plus')} value={plus ? (names.state(draft.state) || t('filters.anyState')) : t('filters.anyState')} onPress={plus ? () => setStateOpen(true) : needPlus} />
             <ListRow icon="calendar" title={t('filters.age')} tag={plus ? undefined : t('common:plus')} value={plus ? ageLabel : t('filters.anyAge')} onPress={plus ? () => setAgeOpen(true) : needPlus} />
           </ListGroup>
           {!plus ? (
@@ -119,7 +123,7 @@ export default function H2Filters() {
         </View>
       </View>
 
-      <PickerSheet visible={stateOpen} onClose={() => setStateOpen(false)} title={t('filters.state')} value={draft.state ?? ''} onPick={(v) => patch({ state: v || null })} searchPlaceholder={t('filters.searchState')} options={[{ value: '', label: t('filters.anyState') }, ...(meta.data?.states ?? []).map((s) => ({ value: s, label: s }))]} />
+      <PickerSheet visible={stateOpen} onClose={() => setStateOpen(false)} title={t('filters.state')} value={draft.state ?? ''} onPick={(v) => patch({ state: v || null })} searchPlaceholder={t('filters.searchState')} options={[{ value: '', label: t('filters.anyState') }, ...(meta.data?.states ?? []).map((s) => ({ value: s, label: names.state(s) }))]} />
       <Sheet visible={ageOpen} onClose={() => setAgeOpen(false)} title={t('filters.age')} footer={<Button label={t('common:done')} onPress={() => setAgeOpen(false)} />}>
         <SectionLabel>{t('filters.ageFrom')}</SectionLabel>
         <ChipFlow options={AGE_FROM.map((a) => ({ value: String(a), label: String(a), disabled: draft.ageMax !== null && a >= draft.ageMax }))} value={[String(draft.ageMin ?? AGE_MIN)]} onToggle={(v) => patch({ ageMin: Number(v) })} />

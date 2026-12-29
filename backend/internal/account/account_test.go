@@ -1,17 +1,22 @@
 package account
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"maps"
 	"mime/multipart"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/vipullsingh/shy-py-chat-app/backend/internal/config"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/core"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/coretest"
 )
@@ -166,6 +171,35 @@ func TestMetaIsComplete(t *testing.T) {
 	}
 }
 
+// Every name the app shows from /meta has a Hindi form (issue 044).
+func TestMetaHindiIsComplete(t *testing.T) {
+	m := ok(t, "GET", "/meta", "", nil)
+	hi := m["hi"].(map[string]any)
+	has := func(kind, name string) {
+		t.Helper()
+		if v, _ := hi[kind].(map[string]any)[name].(string); v == "" {
+			t.Errorf("no Hindi %s name for %q", kind, name)
+		}
+	}
+	for _, s := range m["states"].([]any) {
+		has("states", s.(string))
+	}
+	for _, g := range m["interestGroups"].([]any) {
+		has("interestGroups", g.(map[string]any)["name"].(string))
+		for _, i := range g.(map[string]any)["items"].([]any) {
+			has("interests", i.(string))
+		}
+	}
+	for _, r := range m["presetClubRules"].([]any) {
+		has("presetClubRules", r.(string))
+	}
+	for _, kind := range []string{"categories", "starterPrompts", "clubCategories", "complimentTags"} {
+		for _, k := range m[kind].([]any) {
+			has(kind, k.(map[string]any)["key"].(string))
+		}
+	}
+}
+
 // ---------- sign-in and onboarding ----------
 
 func TestOTPSignInOnboardingBootstrap(t *testing.T) {
@@ -205,11 +239,13 @@ func TestOTPSignInOnboardingBootstrap(t *testing.T) {
 
 	langs := []core.Lang{{Code: "hi", Level: "fluent"}, {Code: "en", Level: "learning"}}
 	for name, body := range map[string]map[string]any{
-		"no language":       {"languages": []core.Lang{}, "interests": []string{}},
-		"unknown language":  {"languages": []core.Lang{{Code: "xx", Level: "good"}}, "interests": []string{}},
-		"two interests":     {"languages": langs, "interests": []string{"Cricket", "Chai"}},
-		"unknown interest":  {"languages": langs, "interests": []string{"Cricket", "Chai", "Nope"}},
-		"unknown state":     {"languages": langs, "state": "Atlantis", "interests": []string{}},
+		"no language":      {"languages": []core.Lang{}, "interests": []string{}},
+		"unknown language": {"languages": []core.Lang{{Code: "xx", Level: "good"}}, "interests": []string{}},
+		"two interests":    {"languages": langs, "interests": []string{"Cricket", "Chai"}},
+		"unknown interest": {"languages": langs, "interests": []string{"Cricket", "Chai", "Nope"}},
+		"unknown state":    {"languages": langs, "state": "Atlantis", "interests": []string{}},
+		"six languages": {"languages": []core.Lang{{Code: "hi", Level: "fluent"}, {Code: "en", Level: "good"}, {Code: "ta", Level: "good"},
+			{Code: "te", Level: "good"}, {Code: "bn", Level: "good"}, {Code: "mr", Level: "good"}}, "interests": []string{}},
 		"too many interest": {"languages": langs, "interests": []string{"Cricket", "Football", "Badminton", "Kabaddi", "Chess", "Gym", "Yoga", "Running", "Cycling", "Basketball", "Tennis", "Books", "Poetry", "Shayari", "Writing", "Dance"}},
 	} {
 		if r := do(t, "POST", "/onboarding/interests", s.Access, body); r.Status != 422 {
@@ -263,6 +299,16 @@ func TestOTPSignInOnboardingBootstrap(t *testing.T) {
 	if !granted["privacy_notice"] || !granted["community_rules"] || granted["marketing"] {
 		t.Fatalf("consents = %v", consents)
 	}
+	// Consent text follows the app language.
+	if consents[0]["title"] != "Privacy notice" {
+		t.Fatalf("English title = %v", consents[0]["title"])
+	}
+	exec(t, `update user_settings set app = app || '{"language":"hi"}' where user_id=$1`, s.ID)
+	coretest.Must(t, do(t, "GET", "/consents", s.Access, nil), 200).JSON(t, &consents)
+	if consents[0]["title"] != "गोपनीयता सूचना" || consents[3]["description"] == "" {
+		t.Fatalf("Hindi consents = %v", consents)
+	}
+	exec(t, `update user_settings set app = app || '{"language":"en"}' where user_id=$1`, s.ID)
 	// Withdrawing the privacy consent is one call, and sends the user back to the notice.
 	ok(t, "PUT", "/consents/privacy_notice", s.Access, map[string]bool{"granted": false})
 	if got := ok(t, "GET", "/bootstrap", s.Access, nil)["onboardingStep"]; got != "rules" {
@@ -285,7 +331,7 @@ func TestOTPRules(t *testing.T) {
 	// Resend unlocks after 30 seconds.
 	phone := newPhone()
 	req := startOTP(t, phone)
-	if d := wantErr(t, start(map[string]string{"channel": "phone", "phone": phone}), 429, "too_many_attempts"); d["retryAt"] == nil {
+	if d := wantErr(t, start(map[string]string{"channel": "phone", "phone": phone}), 429, "resend_too_soon"); d["retryAt"] == nil {
 		t.Fatalf("details = %v", d)
 	}
 
@@ -549,6 +595,12 @@ func TestOtherProfileHonoursPrivacy(t *testing.T) {
 	if me := ok(t, "GET", "/me", owner.Token, nil); len(me["photos"].([]any)) != 2 || me["avatar"].(map[string]any)["status"] != "in_review" {
 		t.Fatalf("owner sees %v", me["photos"])
 	}
+	// The same holds wherever the person is shown as a row or a card.
+	exec(t, `insert into faves(user_id, fave_id) values($1,$2)`, viewer.ID, owner.ID)
+	row := items(t, ok(t, "GET", "/faves?tab=mine", viewer.Token, nil))[0].(map[string]any)["user"].(map[string]any)
+	if av := row["avatar"].(map[string]any); av["kind"] != "illustration" || av["url"] != nil || av["key"] != "moon" {
+		t.Fatalf("a list row shows the unapproved photo: %v", av)
+	}
 }
 
 func TestBlockedOrUnavailableProfilesAre404(t *testing.T) {
@@ -704,9 +756,9 @@ func TestFaves(t *testing.T) {
 	wantErr(t, do(t, "GET", "/faves?tab=nope", me.Token, nil), 422, "validation")
 
 	// The limit (500 by default) is enforced by the server.
-	old := a.Cfg.Limits.FavesMax
-	a.Cfg.Limits.FavesMax = 1
-	defer func() { a.Cfg.Limits.FavesMax = old }()
+	old := a.Limits().FavesMax
+	a.EditLimits(func(l *config.Limits) { l.FavesMax = 1 })
+	defer a.EditLimits(func(l *config.Limits) { l.FavesMax = old })
 	coretest.Must(t, do(t, "PUT", "/faves/"+x.ID, me.Token, nil), 204)
 	if d := wantErr(t, do(t, "PUT", "/faves/"+y.ID, me.Token, nil), 429, "limit_reached"); d["limit"] != float64(1) {
 		t.Fatalf("details = %v", d)
@@ -942,16 +994,27 @@ func TestDevicesAndAccount(t *testing.T) {
 	ok(t, "GET", "/me", first.Access, nil)
 
 	// Export and tickets.
-	exp := ok(t, "POST", "/account/export", first.Access, nil)
-	if exp["status"] != "queued" || exp["ticket"] != ok(t, "POST", "/account/export", first.Access, nil)["ticket"] {
-		t.Fatalf("export = %v", exp)
-	}
+	exportArchive(t, first)
 	g := ok(t, "POST", "/grievances", first.Access, map[string]string{"subject": "My report was ignored", "text": "Please look at it again."})
 	c := ok(t, "POST", "/support/contact", first.Access, map[string]string{"subject": "Help", "text": "I can't hear calls.", "email": "Me@Example.com"})
 	if !strings.HasPrefix(g["ticket"].(string), "GRV-") || !strings.HasPrefix(c["ticket"].(string), "SUP-") {
 		t.Fatalf("tickets %v %v", g, c)
 	}
 	wantErr(t, do(t, "POST", "/grievances", first.Access, map[string]string{"subject": "", "text": "x"}), 422, "validation")
+	// A grievance carries its 7-day deadline; the person can see their own tickets, newest first, and nobody else's.
+	if days := scalar[float64](t, `select extract(epoch from due_at - created_at) / 86400 from tickets where ticket=$1`, g["ticket"]); days < 6.99 || days > 7.01 {
+		t.Fatalf("grievance due in %.2f days, want 7", days)
+	}
+	if scalar[bool](t, `select due_at is not null from tickets where ticket=$1`, c["ticket"]) {
+		t.Fatal("a support request got a legal deadline")
+	}
+	mine := items(t, ok(t, "GET", "/tickets", first.Access, nil))
+	if len(mine) != 2 || mine[0].(map[string]any)["ticket"] != c["ticket"] || mine[1].(map[string]any)["status"] != "open" || mine[1].(map[string]any)["reply"] != nil {
+		t.Fatalf("my tickets = %v", mine)
+	}
+	if n := len(items(t, ok(t, "GET", "/tickets", stranger.Access, nil))); n != 0 {
+		t.Fatalf("a stranger sees %d tickets", n)
+	}
 }
 
 func TestTakeABreak(t *testing.T) {
@@ -1106,10 +1169,173 @@ func TestDeleteAccountCancelAndErase(t *testing.T) {
 	if scalar[bool](t, `select available_until is not null from users where id=$1`, stale.ID) {
 		t.Error("stale availability must be switched off")
 	}
+	// Registration details are kept apart for the retention period, then purged.
+	days := a.Limits().RetentionDays
+	if got := scalar[int](t, `select round(extract(epoch from purge_after - erased_at) / 86400)::int from retained_records
+		where user_id=$1 and identities @> jsonb_build_array(jsonb_build_object('kind','phone','value',$2::text))`, s.ID, phone); got != days {
+		t.Errorf("retained for %d days, want %d", got, days)
+	}
+	exec(t, `update retained_records set purge_after = now() - interval '1 minute' where user_id=$1`, s.ID)
+	if err := sweeper.sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := scalar[int](t, `select count(*)::int from retained_records where user_id=$1`, s.ID); n != 0 {
+		t.Errorf("retained rows after the period: %d", n)
+	}
 	wantErr(t, do(t, "GET", "/me", s.Access, nil), 401, "unauthorized")
 	wantErr(t, do(t, "GET", "/users/"+s.ID, viewer.Token, nil), 404, "not_found")
 	// The number is free again: signing in starts a brand-new account.
 	if fresh := signIn(t, phone); !fresh.IsNew || fresh.ID == s.ID || fresh.Step != "age" {
 		t.Fatalf("fresh = %+v", fresh)
 	}
+}
+
+// Outside dev there is no fixed code. Until a real SMS or email sender is wired
+// in, asking for a code must fail, not pretend it was sent (O3).
+func TestCodeIsNotPretendSentWithoutASender(t *testing.T) {
+	a := coretest.App()
+	saved := a.Cfg.DevOTPCode
+	a.Cfg.DevOTPCode = ""
+	defer func() { a.Cfg.DevOTPCode = saved }()
+	wantErr(t, do(t, "POST", "/auth/otp/start", "", map[string]string{"channel": "phone", "phone": newPhone()}), 502, "send_failed")
+}
+
+// exportArchive checks "download my data" (P9): the request builds a real
+// archive, the link serves it without a sign-in, asking again returns the same
+// one, and it holds the person's own data but nobody else's.
+func exportArchive(t *testing.T, s session) {
+	t.Helper()
+	a := coretest.App()
+	other := coretest.NewUser(t, "Witness")
+	exec(t, `insert into topics(author_id, body, language, category, audience, expires_at) values($1,'Mine to keep','en','chat','everyone', now() + interval '1 day')`, s.ID)
+	exec(t, `insert into reports(reporter_id, target_type, target_id, target_user_id, reason) values($1,'profile',$2::text,$2::uuid,'other')`, other.ID, s.ID)
+
+	exp := ok(t, "POST", "/account/export", s.Access, nil)
+	if exp["status"] != "queued" || !strings.HasPrefix(exp["ticket"].(string), "EXP-") {
+		t.Fatalf("export = %v", exp)
+	}
+	a.Wait()
+	ready := ok(t, "POST", "/account/export", s.Access, nil)
+	if ready["status"] != "ready" || ready["ticket"] != exp["ticket"] || ready["expiresAt"] == nil {
+		t.Fatalf("second ask = %v", ready)
+	}
+	if n := scalar[int](t, `select count(*) from exports where user_id=$1`, s.ID); n != 1 {
+		t.Fatalf("%d archives for one request", n)
+	}
+	if n := scalar[int](t, `select count(*) from activity where user_id=$1 and kind='account'`, s.ID); n != 1 {
+		t.Fatalf("%d ready notices", n)
+	}
+
+	path := strings.TrimPrefix(ready["downloadUrl"].(string), a.Cfg.PublicURL+"/v1")
+	res := coretest.Must(t, do(t, "GET", path, "", nil), 200)
+	zr, err := zip.NewReader(bytes.NewReader(res.Body), int64(len(res.Body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(rc)
+		rc.Close()
+		files[f.Name] = string(b)
+	}
+	for _, name := range []string{"README.txt", "profile.json", "topics.json", "messages_sent.json", "coin_ledger.json", "tickets.json"} {
+		if _, has := files[name]; !has {
+			t.Errorf("archive has no %s", name)
+		}
+	}
+	if !strings.Contains(files["topics.json"], "Mine to keep") || !strings.Contains(files["profile.json"], s.ID) {
+		t.Error("archive is missing the person's own profile or topic")
+	}
+	all := strings.Join(slices.Collect(maps.Values(files)), "\n")
+	if strings.Contains(all, other.ID) {
+		t.Error("archive names the person who reported them")
+	}
+	if strings.Contains(all, "refresh_hash") || strings.Contains(all, "code_hash") {
+		t.Error("archive holds sign-in secrets")
+	}
+
+	wantErr(t, do(t, "GET", "/exports/"+strings.Repeat("0", 48), "", nil), 404, "not_found")
+	// Expired: the link dies, the file goes, and a new request builds a new archive.
+	exec(t, `update exports set expires_at = now() - interval '1 minute' where user_id=$1`, s.ID)
+	wantErr(t, do(t, "GET", path, "", nil), 404, "not_found")
+}
+
+// Withdrawing the analytics consent stops collection and removes what was collected.
+func TestWithdrawingAnalyticsConsentDeletesEvents(t *testing.T) {
+	a := coretest.App()
+	s, _ := onboard(t, "Measured")
+	ok(t, "PUT", "/consents/analytics", s.Access, map[string]bool{"granted": true})
+	ok(t, "POST", "/onboarding/permissions", s.Access, map[string]bool{"notifications": false, "microphone": false})
+	a.Wait()
+	if n := scalar[int](t, `select count(*) from analytics_events where user_id=$1 and name='onboarding_done'`, s.ID); n != 1 {
+		t.Fatalf("%d onboarding_done events with consent", n)
+	}
+	ok(t, "PUT", "/consents/analytics", s.Access, map[string]bool{"granted": false})
+	ok(t, "POST", "/onboarding/permissions", s.Access, map[string]bool{"notifications": false, "microphone": false})
+	a.Wait()
+	if n := scalar[int](t, `select count(*) from analytics_events where user_id=$1`, s.ID); n != 0 {
+		t.Fatalf("%d events left after the consent was withdrawn", n)
+	}
+}
+
+// Sign-in methods can be added and removed, but never the last one, never one
+// that belongs to someone else, and only from a freshly signed-in session (P9).
+func TestLinkAndUnlinkSignInMethods(t *testing.T) {
+	s, phone := onboard(t, "Linker")
+	other, otherPhone := onboard(t, "Neighbour")
+	_ = other
+	kinds := func(acc map[string]any) string {
+		var out []string
+		for _, m := range acc["methods"].([]any) {
+			out = append(out, m.(map[string]any)["kind"].(string))
+		}
+		return strings.Join(out, ",")
+	}
+	emailCode := func(addr string) string {
+		return ok(t, "POST", "/auth/otp/start", "", map[string]string{"channel": "email", "email": addr})["requestId"].(string)
+	}
+
+	// The only method cannot be removed.
+	wantErr(t, do(t, "DELETE", "/account/methods/phone", s.Access, nil), 409, "last_method")
+	wantErr(t, do(t, "DELETE", "/account/methods/email", s.Access, nil), 404, "not_found")
+
+	// Add an email with a code sent to it; a wrong code adds nothing.
+	req := emailCode("linker@example.com")
+	wantErr(t, do(t, "POST", "/account/methods", s.Access, map[string]string{"requestId": req, "code": "000000"}), 422, "wrong_code")
+	if acc := ok(t, "POST", "/account/methods", s.Access, map[string]string{"requestId": req, "code": "123456"}); kinds(acc) != "phone,email" {
+		t.Fatalf("methods = %v", acc["methods"])
+	}
+	// Someone else's number cannot be attached.
+	exec(t, `update otp_requests set created_at = created_at - interval '1 minute' where target=$1`, otherPhone)
+	wantErr(t, do(t, "POST", "/account/methods", s.Access, map[string]string{"requestId": startOTP(t, otherPhone), "code": "123456"}), 409, "method_in_use")
+
+	// A new number replaces the old one, and the old one is free again.
+	newNumber := newPhone()
+	if acc := ok(t, "POST", "/account/methods", s.Access, map[string]string{"requestId": startOTP(t, newNumber), "code": "123456"}); kinds(acc) != "email,phone" {
+		t.Fatalf("methods after new number = %v", acc["methods"])
+	}
+	if back := signIn(t, newNumber); back.ID != s.ID {
+		t.Fatal("the new number does not sign in to the same account")
+	}
+	if fresh := signIn(t, phone); !fresh.IsNew {
+		t.Fatal("the old number still signs in to the account")
+	}
+
+	// Remove the email; the phone is now the last one again.
+	if acc := ok(t, "DELETE", "/account/methods/email", s.Access, nil); kinds(acc) != "phone" {
+		t.Fatalf("methods after unlink = %v", acc["methods"])
+	}
+
+	// An old session cannot change sign-in methods.
+	claims, err := coretest.App().ParseAccess(s.Access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(t, `update sessions set created_at = now() - interval '11 minutes' where id=$1`, claims.SessionID)
+	wantErr(t, do(t, "POST", "/account/methods", s.Access, map[string]string{"requestId": emailCode("late@example.com"), "code": "123456"}), 403, "reauth_required")
+	wantErr(t, do(t, "DELETE", "/account/methods/phone", s.Access, nil), 403, "reauth_required")
 }

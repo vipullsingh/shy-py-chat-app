@@ -21,19 +21,23 @@ import (
 
 // Timings that are implementation detail rather than product limits.
 const (
-	sweepInterval   = 5 * time.Second  // how often the database is reconciled with timers
-	connectGrace    = 15 * time.Second // added to ConnectTimeoutSec before a call is failed
-	mediaTokenTTL   = 10 * time.Minute // join window of a media token; rejoin issues a new one
-	newTopicDelay   = 3 * time.Second  // debounce of the "N new topics" pill
-	focusThrottle   = 30 * time.Second // how often presence.focus touches the database
-	carouselBatch   = 10               // cards per GET /carousel
-	recentSearches  = 10
-	trendingCount   = 8
-	raterWindow     = 20  // ratings looked at to spot people who rate everyone 1 star
-	raterMinSample  = 10  // … once they have given at least this many
-	lowRaterWeight  = 0.3 // weight of such a rating
-	maxRatingTags   = 5
-	maxRatingTagLen = 40
+	sweepInterval    = 5 * time.Second // how often the database is reconciled with timers
+	promoSettleEvery = time.Minute     // how often ended promotions are checked for a refund
+	maxIdemKeyLen    = 200
+	connectGrace     = 15 * time.Second // added to ConnectTimeoutSec before a call is failed
+	mediaTokenTTL    = 10 * time.Minute // join window of a media token; rejoin issues a new one
+	newTopicDelay    = 3 * time.Second  // debounce of the "N new topics" pill
+	focusThrottle    = 30 * time.Second // how often presence.focus touches the database
+	carouselBatch    = 10               // cards per GET /carousel
+	raterWindow      = 20               // ratings looked at to spot people who rate everyone 1 star
+	raterMinSample   = 10               // … once they have given at least this many
+	groupRatingDays  = 30               // window for spotting arranged ratings
+	repeatRatingFree = 2                // ratings of the same person in that window that count in full
+	groupRatingLinks = 2                // linked people giving the same 1 or 5 stars before a rating counts for less
+	callChatKeep     = 500              // in-call chat lines held in memory per call
+	lowRaterWeight   = 0.3              // weight of such a rating
+	maxRatingTags    = 5
+	maxRatingTagLen  = 40
 )
 
 type service struct {
@@ -63,6 +67,7 @@ func register(ctx context.Context, a *core.App) *service {
 	a.Route("GET /v1/feed", s.feed)
 	a.Route("GET /v1/feed/new-count", s.feedNewCount)
 	a.Route("POST /v1/topics", s.createTopic)
+	a.Route("GET /v1/topics/quota", s.topicQuota)
 	a.Route("GET /v1/topics/{id}", s.getTopic)
 	a.Route("PATCH /v1/topics/{id}", s.patchTopic)
 	a.Route("DELETE /v1/topics/{id}", s.deleteTopic)
@@ -101,6 +106,7 @@ func register(ctx context.Context, a *core.App) *service {
 	a.Route("POST /v1/calls/{id}/connected", s.callConnected)
 	a.Route("POST /v1/calls/{id}/end", s.endCallHandler)
 	a.Route("POST /v1/calls/{id}/video", s.callVideo)
+	a.Route("POST /v1/calls/{id}/hold", s.callHold)
 	a.Route("POST /v1/calls/{id}/game", s.callGame)
 	a.Route("POST /v1/calls/{id}/chat", s.callChat)
 	a.Route("POST /v1/calls/{id}/rate", s.rateCall)

@@ -277,16 +277,29 @@ func (s *svc) patchAppSettings(w http.ResponseWriter, r *http.Request) error {
 
 type consentDef struct {
 	Key, Title, Description string
+	TitleHI, DescriptionHI  string
 	// Required consents are needed to use ShyPy; withdrawing one sends the
 	// user back to the rules and privacy step until it is given again.
 	Required bool
 }
 
 var consentCatalog = []consentDef{
-	{"privacy_notice", "Privacy notice", "ShyPy uses your sign-in details, date of birth, profile, topics, messages and call records to run the service and keep it safe.", true},
-	{"community_rules", "Community rules", "You agree to follow the ShyPy community rules.", true},
-	{"marketing", "Offers and tips", "ShyPy may send you notifications about offers, new features and tips.", false},
-	{"analytics", "Usage analytics", "ShyPy may measure how you use the app to improve it. Message, topic and call content is never included.", false},
+	{Key: "privacy_notice", Required: true, Title: "Privacy notice",
+		Description:   "ShyPy uses your sign-in details, date of birth, profile, topics, messages and call records to run the service and keep it safe.",
+		TitleHI:       "गोपनीयता सूचना",
+		DescriptionHI: "ShyPy सेवा चलाने और उसे सुरक्षित रखने के लिए आपके साइन-इन विवरण, जन्म तिथि, प्रोफ़ाइल, टॉपिक, संदेश और कॉल रिकॉर्ड का उपयोग करता है।"},
+	{Key: "community_rules", Required: true, Title: "Community rules",
+		Description:   "You agree to follow the ShyPy community rules.",
+		TitleHI:       "समुदाय के नियम",
+		DescriptionHI: "आप ShyPy के समुदाय नियमों का पालन करने के लिए सहमत हैं।"},
+	{Key: "marketing", Title: "Offers and tips",
+		Description:   "ShyPy may send you notifications about offers, new features and tips.",
+		TitleHI:       "ऑफ़र और सुझाव",
+		DescriptionHI: "ShyPy आपको ऑफ़र, नई सुविधाओं और सुझावों की सूचनाएँ भेज सकता है।"},
+	{Key: "analytics", Title: "Usage analytics",
+		Description:   "ShyPy may measure how you use the app to improve it. Message, topic and call content is never included.",
+		TitleHI:       "उपयोग का विश्लेषण",
+		DescriptionHI: "ऐप को बेहतर बनाने के लिए ShyPy यह माप सकता है कि आप इसे कैसे इस्तेमाल करते हैं। संदेश, टॉपिक और कॉल की सामग्री कभी शामिल नहीं होती।"},
 }
 
 type Consent struct {
@@ -310,9 +323,13 @@ func (s *svc) consents(ctx context.Context, q core.Querier, userID string) ([]Co
 		return nil, err
 	}
 	defer rows.Close()
+	hindi := s.app.UserLanguage(ctx, userID) == "hi"
 	out := make([]Consent, len(consentCatalog))
 	for i, d := range consentCatalog {
 		out[i] = Consent{Key: d.Key, Title: d.Title, Description: d.Description, Required: d.Required}
+		if hindi {
+			out[i].Title, out[i].Description = d.TitleHI, d.DescriptionHI
+		}
 	}
 	for rows.Next() {
 		var key string
@@ -371,6 +388,12 @@ func (s *svc) putConsent(w http.ResponseWriter, r *http.Request) error {
 			}
 			n.Offers = *in.Granted
 			if err := saveSettings(ctx, tx, id, "notifications", n); err != nil {
+				return err
+			}
+		}
+		if key == "analytics" && !*in.Granted {
+			// Withdrawing is as easy as giving (DPDP): collection stops and what was collected goes.
+			if _, err := tx.Exec(ctx, `delete from analytics_events where user_id = $1`, id); err != nil {
 				return err
 			}
 		}

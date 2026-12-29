@@ -3,6 +3,7 @@ package community
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -145,7 +146,7 @@ func (s *svc) listClubMessages(w http.ResponseWriter, r *http.Request) error {
 	offset, limit := httpx.Page(r)
 	visitor := c.role() == ""
 	if visitor {
-		offset, limit = 0, visitorMessageCount
+		offset, limit = 0, s.app.Limits().ClubVisitorMessages
 	}
 	list, err := s.clubMessages(ctx, uid, `cm.club_id = $2 order by cm.created_at desc, cm.id limit $3 offset $4`, c.ID, limit, offset)
 	if err != nil {
@@ -245,7 +246,8 @@ func (s *svc) content(ctx context.Context, userID string, in *messageInput, voic
 		in.Text = strings.TrimSpace(in.Text)
 		return &in.Text, nil, nil
 	case "photo", "voice":
-		if in.Kind == "voice" && in.DurationSec != nil && (*in.DurationSec < 0 || *in.DurationSec > voiceMaxSec) {
+		// The length is required: without it the limit could be skipped by leaving the field out.
+		if in.Kind == "voice" && (in.DurationSec == nil || *in.DurationSec < 1 || *in.DurationSec > voiceMaxSec) {
 			return nil, nil, httpx.Validation("durationSec", fmt.Sprintf("Voice messages can be up to %d seconds.", voiceMaxSec))
 		}
 		url, err := s.chatUpload(ctx, userID, in.UploadID, in.Kind)
@@ -275,7 +277,7 @@ func (s *svc) postClubMessage(w http.ResponseWriter, r *http.Request) error {
 	if err := s.app.Require(ctx, s.app.DB, uid, "messages"); err != nil {
 		return err
 	}
-	body, media, err := s.content(ctx, uid, &in, s.app.Cfg.Limits.ClubVoiceMaxSec)
+	body, media, err := s.content(ctx, uid, &in, s.app.Limits().ClubVoiceMaxSec)
 	if err != nil {
 		return err
 	}
@@ -285,8 +287,8 @@ func (s *svc) postClubMessage(w http.ResponseWriter, r *http.Request) error {
 		if mentioned, stripped, err = s.mentions(ctx, id, in.Text); err != nil {
 			return err
 		}
-		if n := utf8.RuneCountInString(in.Text); n < 1 || n > s.app.Cfg.Limits.MessageMax {
-			return httpx.Validation("text", fmt.Sprintf("Write 1 to %d characters.", s.app.Cfg.Limits.MessageMax))
+		if n := utf8.RuneCountInString(in.Text); n < 1 || n > s.app.Limits().MessageMax {
+			return httpx.Validation("text", fmt.Sprintf("Write 1 to %d characters.", s.app.Limits().MessageMax))
 		}
 		// Safety check on the text without the mentions; an empty rest (only mentions) is fine.
 		if err := core.CheckText(stripped, core.TextRule{}); err != nil {
@@ -360,11 +362,29 @@ func (s *svc) postClubMessage(w http.ResponseWriter, r *http.Request) error {
 	s.app.Go(func(ctx context.Context) {
 		s.publishClubMessage(ctx, msgID, uid)
 		for _, target := range mentioned {
-			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "reply", ActorID: uid, Text: "mentioned you in " + clubName + ".",
+			s.app.Notify(ctx, core.Notice{UserID: target, Kind: "reply", ActorID: uid, Text: "mentioned you in " + clubName + ".", TextHI: "ने " + clubName + " में आपका ज़िक्र किया।",
 				Target: &core.Target{Type: "club", ID: id}, PrefKey: "clubMentions"})
 		}
 	})
 	return httpx.OK(w, msg)
+}
+
+// postClubGift adds a "gift" line to a club's chat when one member sends
+// another a gift from the club (core.App.ClubGift). body names the gift and
+// the receiver; the sender is the author. Mute and slow mode do not apply: it
+// is not a message the sender typed.
+func (s *svc) postClubGift(ctx context.Context, clubID, fromID, body string) {
+	var msgID string
+	err := s.app.DB.QueryRow(ctx, `insert into club_messages(club_id, author_id, kind, body)
+		select $1, $2, 'gift', $3 where exists(select 1 from club_members where club_id = $1 and user_id = $2 and status = 'member')
+		returning id`, clubID, fromID, body).Scan(&msgID)
+	if err != nil {
+		if !core.IsNoRows(err) {
+			slog.Warn("club gift line not posted", "club", clubID, "err", err)
+		}
+		return
+	}
+	s.publishClubMessage(ctx, msgID, fromID)
 }
 
 // removeClubMessage marks a message removed inside tx; ok is false when it was already gone.

@@ -90,19 +90,7 @@ export function useDebounced<T>(value: T, ms = 300): T {
   return v;
 }
 
-/** true once `loading` has lasted 10 seconds: screens then offer a retry instead of more skeletons. */
-export function useSlow(loading: boolean, ms = 10_000): boolean {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (!loading) return;
-    const id = setTimeout(() => setSlow(true), ms);
-    return () => {
-      clearTimeout(id);
-      setSlow(false);
-    };
-  }, [loading, ms]);
-  return loading && slow;
-}
+export { useSlow } from '@/ui/useSlow';
 
 /** Seconds left on a countdown, and a function that starts it (slow mode). */
 export function useCooldown(): [number, (seconds: number) => void] {

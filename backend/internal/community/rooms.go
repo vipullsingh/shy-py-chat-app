@@ -18,14 +18,23 @@ import (
 // rooms row, so seats, hands and moderator rights cannot race. The only
 // in-memory state is the orphan countdown timer, and the sweep job recovers it.
 
+// mediaChange is one person's new standing on the media server: ejected, or
+// allowed (or not) to publish audio.
+type mediaChange struct {
+	user           string
+	publish, eject bool
+}
+
 // roomPerson matches RoomPerson in docs/api.md.
 type roomPerson struct {
-	User       core.UserBrief `json:"user"`
-	Role       string         `json:"role"`
-	Moderator  bool           `json:"moderator"`
-	Muted      bool           `json:"muted"`
-	HandRaised bool           `json:"handRaised"`
-	Invited    bool           `json:"invited"`
+	User      core.UserBrief `json:"user"`
+	Role      string         `json:"role"`
+	Moderator bool           `json:"moderator"`
+	Muted     bool           `json:"muted"`
+	// MutedByModerator: a room moderator muted this speaker, who cannot unmute until a moderator allows it.
+	MutedByModerator bool `json:"mutedByModerator"`
+	HandRaised       bool `json:"handRaised"`
+	Invited          bool `json:"invited"`
 }
 
 // room matches Room in docs/api.md.
@@ -55,7 +64,7 @@ type roomWithMedia struct {
 }
 
 func (s *svc) roomRoutes() {
-	a := s.app
+	a := clubsOnly{s.app}
 	a.Route("POST /v1/clubs/{id}/rooms", s.startRoom)
 	a.Route("GET /v1/rooms/{id}", s.getRoom)
 	a.Route("POST /v1/rooms/{id}/join", s.joinRoom)
@@ -77,7 +86,7 @@ func (s *svc) loadRoom(ctx context.Context, id, viewer string) (room, error) {
 		return rm, err
 	}
 	rm.Speakers, rm.Listeners = []roomPerson{}, []roomPerson{}
-	rows, err := s.app.DB.Query(ctx, `select user_id, role, moderator, muted, hand_raised, invited from room_people
+	rows, err := s.app.DB.Query(ctx, `select user_id, role, moderator, muted, muted_by_mod, hand_raised, invited from room_people
 		where room_id = $1 and present and not removed order by joined_at, user_id`, id)
 	if err != nil {
 		return rm, err
@@ -87,7 +96,7 @@ func (s *svc) loadRoom(ctx context.Context, id, viewer string) (room, error) {
 	var ids []string
 	for rows.Next() {
 		var p roomPerson
-		if err := rows.Scan(&p.User.ID, &p.Role, &p.Moderator, &p.Muted, &p.HandRaised, &p.Invited); err != nil {
+		if err := rows.Scan(&p.User.ID, &p.Role, &p.Moderator, &p.Muted, &p.MutedByModerator, &p.HandRaised, &p.Invited); err != nil {
 			return rm, err
 		}
 		people = append(people, p)
@@ -196,6 +205,7 @@ type personRow struct {
 	Exists                                            bool
 	Role                                              string
 	Moderator, Muted, Hand, Invited, Removed, Present bool
+	MutedByMod                                        bool
 }
 
 // in reports whether the person is in the room right now.
@@ -203,8 +213,8 @@ func (p personRow) in() bool { return p.Exists && p.Present && !p.Removed }
 
 func roomPersonRow(ctx context.Context, tx pgx.Tx, roomID, userID string) (personRow, error) {
 	p := personRow{Exists: true}
-	err := tx.QueryRow(ctx, `select role, moderator, muted, hand_raised, invited, removed, present from room_people where room_id = $1 and user_id = $2`, roomID, userID).
-		Scan(&p.Role, &p.Moderator, &p.Muted, &p.Hand, &p.Invited, &p.Removed, &p.Present)
+	err := tx.QueryRow(ctx, `select role, moderator, muted, hand_raised, invited, removed, present, muted_by_mod from room_people where room_id = $1 and user_id = $2`, roomID, userID).
+		Scan(&p.Role, &p.Moderator, &p.Muted, &p.Hand, &p.Invited, &p.Removed, &p.Present, &p.MutedByMod)
 	if core.IsNoRows(err) {
 		return personRow{}, nil
 	}
@@ -217,9 +227,9 @@ func (s *svc) seatFree(ctx context.Context, tx pgx.Tx, roomID, role string) (boo
 		return false, err
 	}
 	if role == "speaker" {
-		return n < s.app.Cfg.Limits.RoomSpeakers, nil
+		return n < s.app.Limits().RoomSpeakers, nil
 	}
-	return n < s.app.Cfg.Limits.RoomListeners, nil
+	return n < s.app.Limits().RoomListeners, nil
 }
 
 // roomOutcome is what to do after the transaction commits.
@@ -244,7 +254,7 @@ func (s *svc) settle(ctx context.Context, tx pgx.Tx, rr roomRow) (roomOutcome, e
 	case people == 0:
 		out.empty = true
 	case mods == 0 && rr.Status == "live":
-		if _, err := tx.Exec(ctx, `update rooms set status = 'ending', ends_at = now() + make_interval(secs => $2) where id = $1`, rr.ID, float64(s.app.Cfg.Limits.RoomOrphanSec)); err != nil {
+		if _, err := tx.Exec(ctx, `update rooms set status = 'ending', ends_at = now() + make_interval(secs => $2) where id = $1`, rr.ID, float64(s.app.Limits().RoomOrphanSec)); err != nil {
 			return out, err
 		}
 		out.ending = true
@@ -272,7 +282,7 @@ func (s *svc) after(ctx context.Context, roomID string, out roomOutcome) {
 // in endRoom makes a stale timer harmless (a moderator came back, or the
 // countdown was restarted), and sweepRooms covers a restart.
 func (s *svc) armOrphanTimer(roomID string) {
-	d := time.Duration(s.app.Cfg.Limits.RoomOrphanSec)*time.Second + 250*time.Millisecond
+	d := time.Duration(s.app.Limits().RoomOrphanSec)*time.Second + 250*time.Millisecond
 	time.AfterFunc(d, func() {
 		s.app.Go(func(ctx context.Context) {
 			if err := s.endRoom(ctx, roomID, "no_moderator", true); err != nil {
@@ -400,7 +410,7 @@ func (s *svc) startRoom(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	in.Title = strings.TrimSpace(in.Title)
-	if err := core.CheckText(in.Title, core.TextRule{Field: "title", Min: 1, Max: roomTitleMax}); err != nil {
+	if err := core.CheckText(in.Title, core.TextRule{Field: "title", Min: 1, Max: s.app.Limits().RoomTitleMax}); err != nil {
 		return err
 	}
 	if err := s.app.Require(ctx, s.app.DB, uid, "calls"); err != nil {
@@ -461,8 +471,9 @@ func (s *svc) startRoom(w http.ResponseWriter, r *http.Request) error {
 	// Tell the club (K1 live badge, M3 "live rooms in joined clubs"), except people who muted it.
 	if members, err := s.memberIDs(ctx, clubID, true); err == nil {
 		text := fmt.Sprintf("started a live room in %s: %s", clubName, in.Title)
+		textHI := fmt.Sprintf("ने %s में लाइव रूम शुरू किया: %s", clubName, in.Title)
 		s.fanout(members, func(ctx context.Context, id string) {
-			s.app.Notify(ctx, core.Notice{UserID: id, Kind: "room_live", ActorID: uid, Text: text,
+			s.app.Notify(ctx, core.Notice{UserID: id, Kind: "room_live", ActorID: uid, Text: text, TextHI: textHI,
 				Target: &core.Target{Type: "room", ID: roomID}, PrefKey: "clubRooms"})
 			s.app.SendBadges(ctx, id)
 		})
@@ -615,6 +626,7 @@ func (s *svc) roomAction(w http.ResponseWriter, r *http.Request) error {
 		roleChanged bool     // the caller's own role changed → return a fresh media token
 		personal    []string // people whose own state changed → personal room.updated
 		removed     string
+		media       []mediaChange // sent to the media server after commit
 	)
 	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
 		rr, err := lockRoom(ctx, tx, id)
@@ -643,7 +655,7 @@ func (s *svc) roomAction(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 			if !free {
-				return httpx.Conflict("speakers_full", fmt.Sprintf("A room has up to %d speakers.", s.app.Cfg.Limits.RoomSpeakers))
+				return httpx.Conflict("speakers_full", fmt.Sprintf("A room has up to %d speakers.", s.app.Limits().RoomSpeakers))
 			}
 			return nil
 		}
@@ -672,6 +684,9 @@ func (s *svc) roomAction(w http.ResponseWriter, r *http.Request) error {
 				if actor.Role != "speaker" {
 					return httpx.Conflict("not_speaker", "Only speakers have a microphone.")
 				}
+				if actor.MutedByMod {
+					return httpx.Conflict("muted_by_moderator", "A moderator muted you. You can speak again when they allow it.")
+				}
 				if err := s.app.Require(ctx, tx, uid, "calls"); err != nil {
 					return err
 				}
@@ -681,7 +696,8 @@ func (s *svc) roomAction(w http.ResponseWriter, r *http.Request) error {
 					return httpx.Conflict("not_speaker", "You're already listening.")
 				}
 				roleChanged = true
-				err = set(uid, `role = 'listener', muted = true`)
+				media = append(media, mediaChange{user: uid})
+				err = set(uid, `role = 'listener', muted = true, muted_by_mod = false`)
 			case "accept_invite":
 				if !actor.Invited || actor.Role != "listener" {
 					return httpx.Conflict("not_invited", "You haven't been invited to speak.")
@@ -693,7 +709,7 @@ func (s *svc) roomAction(w http.ResponseWriter, r *http.Request) error {
 					return err
 				}
 				roleChanged = true
-				err = set(uid, `role = 'speaker', invited = false, hand_raised = false, muted = true`)
+				err = set(uid, `role = 'speaker', invited = false, hand_raised = false, muted = true, muted_by_mod = false`)
 			}
 			if err != nil {
 				return err
@@ -708,7 +724,7 @@ func (s *svc) roomAction(w http.ResponseWriter, r *http.Request) error {
 			return nil
 
 		// ----- things a moderator does to someone else -----
-		case "accept_hand", "reject_hand", "invite", "mute_user", "move_to_listeners", "remove", "make_moderator", "remove_moderator":
+		case "accept_hand", "reject_hand", "invite", "mute_user", "unmute_user", "move_to_listeners", "remove", "make_moderator", "remove_moderator":
 			allowed := isMod
 			if in.Action == "remove_moderator" {
 				allowed = allowed || can(mem.role(), permRemoveRoomModerator)
@@ -735,7 +751,8 @@ func (s *svc) roomAction(w http.ResponseWriter, r *http.Request) error {
 				if err := speakerSeat(); err != nil {
 					return err
 				}
-				err = set(in.UserID, `role = 'speaker', hand_raised = false, invited = false, muted = true`)
+				media = append(media, mediaChange{user: in.UserID, publish: true})
+				err = set(in.UserID, `role = 'speaker', hand_raised = false, invited = false, muted = true, muted_by_mod = false`)
 			case "reject_hand":
 				err = set(in.UserID, `hand_raised = false`)
 			case "invite":
@@ -747,12 +764,26 @@ func (s *svc) roomAction(w http.ResponseWriter, r *http.Request) error {
 				if target.Role != "speaker" {
 					return httpx.Conflict("not_speaker", "Only speakers have a microphone.")
 				}
-				err = set(in.UserID, `muted = true`)
+				// Muting someone else sticks until a moderator lifts it, and their audio is cut on the media server.
+				if in.UserID == uid {
+					err = set(in.UserID, `muted = true`)
+				} else {
+					media = append(media, mediaChange{user: in.UserID})
+					err = set(in.UserID, `muted = true, muted_by_mod = true`)
+				}
+			case "unmute_user":
+				// Lets the speaker unmute again; it never turns their microphone on for them.
+				if target.Role != "speaker" {
+					return httpx.Conflict("not_speaker", "Only speakers have a microphone.")
+				}
+				media = append(media, mediaChange{user: in.UserID, publish: true})
+				err = set(in.UserID, `muted_by_mod = false`)
 			case "move_to_listeners":
 				if target.Role != "speaker" {
 					return httpx.Conflict("not_speaker", "This person is already listening.")
 				}
-				err = set(in.UserID, `role = 'listener', muted = true`)
+				media = append(media, mediaChange{user: in.UserID})
+				err = set(in.UserID, `role = 'listener', muted = true, muted_by_mod = false`)
 			case "remove":
 				if in.UserID == uid {
 					return httpx.Validation("userId", "Leave the room instead.")
@@ -766,6 +797,7 @@ func (s *svc) roomAction(w http.ResponseWriter, r *http.Request) error {
 					return httpx.ErrForbidden
 				}
 				removed = in.UserID
+				media = append(media, mediaChange{user: in.UserID, eject: true})
 				if err := set(in.UserID, `removed = true, present = false, hand_raised = false, invited = false, left_at = now()`); err != nil {
 					return err
 				}
@@ -795,6 +827,14 @@ func (s *svc) roomAction(w http.ResponseWriter, r *http.Request) error {
 		}
 	} else {
 		s.after(ctx, id, out)
+	}
+	// The media server follows the database: publishing is revoked or restored, and a removed person is disconnected.
+	for _, m := range media {
+		if m.eject {
+			s.app.Eject("room-"+id, m.user)
+		} else {
+			s.app.SetPublish("room-"+id, m.user, m.publish)
+		}
 	}
 	if removed != "" {
 		s.app.Hub.Send(removed, "room.removed", map[string]string{"roomId": id, "reason": "removed"})
@@ -872,7 +912,7 @@ func (s *svc) roomChat(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	in.Text = strings.TrimSpace(in.Text)
-	if err := core.CheckText(in.Text, core.TextRule{Min: 1, Max: s.app.Cfg.Limits.CommentMax}); err != nil {
+	if err := core.CheckText(in.Text, core.TextRule{Min: 1, Max: s.app.Limits().CommentMax}); err != nil {
 		return err
 	}
 	if err := s.app.Require(ctx, s.app.DB, uid, "messages"); err != nil {

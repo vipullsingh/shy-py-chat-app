@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -18,7 +19,7 @@ var (
 	errGiftsPaused = httpx.Conflict("gifts_paused", "Gifts to this person are paused for now.")
 )
 
-var giftContexts = map[string]bool{"call": true, "room": true, "chat": true, "topic": true, "profile": true}
+var giftContexts = map[string]bool{"call": true, "room": true, "chat": true, "topic": true, "profile": true, "club": true}
 
 // getGifts returns the catalogue with what the picker needs about the receiver.
 func (s *service) getGifts(w http.ResponseWriter, r *http.Request) error {
@@ -84,7 +85,7 @@ func (s *service) sendGift(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	idem, err := idemKey(r)
+	idem, err := spendKey(r)
 	if err != nil {
 		return err
 	}
@@ -101,13 +102,13 @@ func (s *service) sendGift(w http.ResponseWriter, r *http.Request) error {
 	if !giftContexts[in.Context.Type] {
 		return httpx.Validation("context", "Unknown context.")
 	}
-	needsID := in.Context.Type == "call" || in.Context.Type == "room"
+	needsID := in.Context.Type == "call" || in.Context.Type == "room" || in.Context.Type == "club"
 	if (needsID || in.Context.ID != "") && !core.IsUUID(in.Context.ID) {
 		return httpx.Validation("context", "Unknown context.")
 	}
 	note := strings.TrimSpace(in.Note)
 	if note != "" {
-		if err := core.CheckText(note, core.TextRule{Field: "note", Max: s.app.Cfg.Limits.GiftNoteMax}); err != nil {
+		if err := core.CheckText(note, core.TextRule{Field: "note", Max: s.app.Limits().GiftNoteMax}); err != nil {
 			return err
 		}
 	}
@@ -115,13 +116,11 @@ func (s *service) sendGift(w http.ResponseWriter, r *http.Request) error {
 	if err := s.app.Require(ctx, s.app.DB, uid, "gifts"); err != nil {
 		return err
 	}
-	ledgerKey := ""
-	if idem != "" {
-		ledgerKey = "gift:" + idem
-	}
+	ledgerKey := "gift:" + idem
 
 	var balance, sent24h int
 	replayed, paused := false, false
+	var sentID string // the user_gifts row, so a note can be reported
 	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
 		// Lock the sender first: concurrent sends serialise here, so the checks below cannot race.
 		if err := tx.QueryRow(ctx, `select coins from users where id=$1 for update`, uid).Scan(&balance); err != nil {
@@ -169,14 +168,14 @@ func (s *service) sendGift(w http.ResponseWriter, r *http.Request) error {
 			where from_id=$1 and to_id=$2 and created_at > now() - interval '24 hours'`, uid, in.ToUserID).Scan(&sent24h); err != nil {
 			return err
 		}
-		if sent24h+g.Coins > scamCoinsPerDay {
+		if sent24h+g.Coins > s.app.Limits().ScamCoinsPerDay {
 			paused = true
 			return errGiftsPaused
 		}
 		if err := s.app.CheckSpend(ctx, tx, uid, g.Coins); err != nil {
 			return err
 		}
-		if g.Coins > s.app.Cfg.Limits.ConfirmSpendOver && !in.ConfirmLarge {
+		if g.Coins > s.app.Limits().ConfirmSpendOver && !in.ConfirmLarge {
 			return httpx.ErrD(http.StatusConflict, "confirm_required", "Confirm this gift to send it.", map[string]any{"coins": g.Coins})
 		}
 		var again bool
@@ -193,9 +192,8 @@ func (s *service) sendGift(w http.ResponseWriter, r *http.Request) error {
 		if in.Context.ID != "" {
 			ctxID = &in.Context.ID
 		}
-		_, err = tx.Exec(ctx, `insert into user_gifts(to_id, from_id, gift_id, coins, note, context_type, context_id) values($1,$2,$3,$4,$5,$6,$7)`,
-			in.ToUserID, uid, g.ID, g.Coins, note, in.Context.Type, ctxID)
-		return err
+		return tx.QueryRow(ctx, `insert into user_gifts(to_id, from_id, gift_id, coins, note, context_type, context_id)
+			values($1,$2,$3,$4,$5,$6,$7) returning id`, in.ToUserID, uid, g.ID, g.Coins, note, in.Context.Type, ctxID).Scan(&sentID)
 	})
 	if paused {
 		s.app.Go(func(ctx context.Context) { s.fileScamReport(ctx, uid, in.ToUserID, sent24h, g.Coins) })
@@ -205,7 +203,7 @@ func (s *service) sendGift(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !replayed {
 		s.app.CoinsChanged(uid, balance)
-		s.app.Go(func(ctx context.Context) { s.announceGift(ctx, uid, in, g, note) })
+		s.app.Go(func(ctx context.Context) { s.announceGift(ctx, uid, in, g, note, sentID) })
 	}
 	return httpx.OK(w, map[string]int{"balance": balance})
 }
@@ -221,6 +219,10 @@ func (s *service) checkGiftContext(ctx context.Context, q core.Querier, uid stri
 			in.Context.ID, uid, in.ToUserID).Scan(&ok)
 	case "room":
 		err = q.QueryRow(ctx, `select exists(select 1 from rooms where id=$1 and status <> 'ended')`, in.Context.ID).Scan(&ok)
+	case "club":
+		// A club gift is between two members of that club (K2).
+		err = q.QueryRow(ctx, `select (select count(*) from club_members m join clubs c on c.id = m.club_id
+			where m.club_id=$1 and c.status='active' and m.status='member' and m.user_id in ($2,$3)) = 2`, in.Context.ID, uid, in.ToUserID).Scan(&ok)
 	default:
 		return nil
 	}
@@ -235,19 +237,31 @@ func (s *service) checkGiftContext(ctx context.Context, q core.Querier, uid stri
 
 // announceGift animates the gift for both people (or everyone in the room) and
 // tells the receiver.
-func (s *service) announceGift(ctx context.Context, from string, in giftSendReq, g Gift, note string) {
+func (s *service) announceGift(ctx context.Context, from string, in giftSendReq, g Gift, note, sentID string) {
 	brief, ok, err := s.app.Brief(ctx, s.app.DB, from)
 	if err != nil || !ok {
 		return
 	}
-	event := map[string]any{"giftId": g.ID, "from": brief, "toUserId": in.ToUserID, "note": note}
+	event := map[string]any{"id": sentID, "giftId": g.ID, "from": brief, "toUserId": in.ToUserID, "note": note}
 	if in.Context.Type == "room" {
 		s.app.Hub.Publish("room:"+in.Context.ID, "room.gift", event)
 	} else {
 		s.app.Hub.SendMany([]string{from, in.ToUserID}, "call.gift", event)
 	}
+	if in.Context.Type == "club" && s.app.ClubGift != nil {
+		// The club sees who gave what to whom; the note stays between the two people.
+		if to, ok, err := s.app.Brief(ctx, s.app.DB, in.ToUserID); err == nil && ok {
+			s.app.ClubGift(ctx, in.Context.ID, from, g.Name+" → "+to.Nickname)
+		}
+	}
+	// A gift with a note opens the gift itself, where the note can be read and
+	// reported (R1); one without a note opens the sender's profile.
+	target := &core.Target{Type: "user", ID: from}
+	if note != "" {
+		target = &core.Target{Type: "gift", ID: sentID}
+	}
 	s.app.Notify(ctx, core.Notice{UserID: in.ToUserID, Kind: "gift", ActorID: from,
-		Text: brief.Nickname + " sent you a gift: " + g.Name, Target: &core.Target{Type: "user", ID: from}, PrefKey: "gifts"})
+		Text: brief.Nickname + " sent you a gift: " + g.Name, TextHI: brief.Nickname + " ने आपको एक उपहार भेजा: " + g.Name, Target: target, PrefKey: "gifts"})
 	s.app.SendBadges(ctx, in.ToUserID)
 }
 
@@ -273,6 +287,39 @@ func (s *service) fileScamReport(ctx context.Context, from, to string, sent24h, 
 }
 
 // hideGift hides every received gift of one type from my profile (S3: receivers can hide or remove any gift).
+// receivedGift returns one gift the caller received, with its note. This is
+// where a gift note can be read again and reported.
+func (s *service) receivedGift(w http.ResponseWriter, r *http.Request) error {
+	ctx, me := r.Context(), httpx.UserID(r.Context())
+	id, err := core.PathID(r, "id")
+	if err != nil {
+		return err
+	}
+	var from *string
+	out := struct {
+		ID        string          `json:"id"`
+		GiftID    string          `json:"giftId"`
+		From      *core.UserBrief `json:"from"`
+		Note      string          `json:"note"`
+		CreatedAt time.Time       `json:"createdAt"`
+	}{ID: id}
+	err = s.app.DB.QueryRow(ctx, `select gift_id, from_id::text, note, created_at from user_gifts where id=$1 and to_id=$2`, id, me).
+		Scan(&out.GiftID, &from, &out.Note, &out.CreatedAt)
+	if core.IsNoRows(err) {
+		return httpx.ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	if from != nil {
+		if b, ok, err := s.app.Brief(ctx, s.app.DB, *from); err != nil {
+			return err
+		} else if ok {
+			out.From = &b
+		}
+	}
+	return httpx.OK(w, out)
+}
+
 func (s *service) hideGift(w http.ResponseWriter, r *http.Request) error {
 	giftID := r.PathValue("giftId")
 	if len(giftID) == 0 || len(giftID) > 64 {

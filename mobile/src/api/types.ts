@@ -25,6 +25,8 @@ export type RemoteConfig = {
   limits?: Record<string, number>;
   prices?: Record<string, number>;
   features?: Record<string, boolean>;
+  /** Monthly spending limits offered on S2. */
+  spendLimits?: number[];
   [key: string]: unknown;
 };
 

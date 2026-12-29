@@ -19,7 +19,11 @@
           "audio",
           "voip"
         ]
-      }
+      },
+      "usesAppleSignIn": true,
+      "associatedDomains": [
+        "applinks:shypy.in"
+      ]
     },
     "android": {
       "adaptiveIcon": {
@@ -38,6 +42,28 @@
         "POST_NOTIFICATIONS",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_MICROPHONE"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "shypy.in",
+              "pathPrefix": "/t/"
+            },
+            {
+              "scheme": "https",
+              "host": "shypy.in",
+              "pathPrefix": "/u/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
       ]
     },
     "web": {
@@ -67,7 +93,7 @@
         {
           "photosPermission": "ShyPy lets you pick a profile photo or a photo to send.",
           "cameraPermission": "ShyPy uses the camera for profile photos, only when you ask.",
-          "microphonePermission": false
+          "microphonePermission": "ShyPy needs the microphone for voice calls and live rooms."
         }
       ],
       "@livekit/react-native-expo-plugin",
@@ -78,7 +104,8 @@
           "microphonePermission": "ShyPy needs the microphone for voice calls and live rooms."
         }
       ],
-      "expo-audio"
+      "expo-audio",
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": true,

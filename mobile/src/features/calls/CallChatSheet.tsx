@@ -1,10 +1,11 @@
 // In-call text panel (C4 "Chat"). Messages live only in memory: they go when the call ends.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { useOnline } from '@/lib/online';
 import { useLimit } from '@/state/auth';
+import { useUI } from '@/state/ui';
 import { useTheme } from '@/theme';
 import { Field, Icon, IconButton, Sheet, Text } from '@/ui';
 
@@ -25,6 +26,12 @@ export function CallChatSheet({ peerName }: { peerName: string }) {
     if (!body) return;
     setText('');
     void sendChat(body);
+  };
+
+  // The report sheet must not open on top of this one.
+  const reportNote = (id: string) => {
+    setChatOpen(false);
+    useUI.getState().openReport({ type: 'gift_note', id, nickname: peerName });
   };
 
   return (
@@ -53,12 +60,21 @@ export function CallChatSheet({ peerName }: { peerName: string }) {
       ) : (
         lines.map((l) =>
           l.kind === 'gift' ? (
-            <View key={l.id} style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: c.accentSoft }}>
+            <Pressable
+              key={l.id}
+              disabled={!l.giftNoteId}
+              onLongPress={() => l.giftNoteId && reportNote(l.giftNoteId)}
+              accessibilityRole={l.giftNoteId ? 'button' : 'text'}
+              accessibilityLabel={l.text}
+              accessibilityHint={l.giftNoteId ? t('chat.reportNoteHint') : undefined}
+              accessibilityActions={l.giftNoteId ? [{ name: 'activate', label: t('chat.reportNote') }] : undefined}
+              onAccessibilityAction={() => l.giftNoteId && reportNote(l.giftNoteId)}
+              style={{ alignSelf: 'center', minHeight: l.giftNoteId ? 44 : undefined, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: c.accentSoft }}>
               <Icon name="gift" size={16} color="accentInk" />
               <Text variant="label" color="accentInk" style={{ flexShrink: 1 }}>
                 {l.text}
               </Text>
-            </View>
+            </Pressable>
           ) : (
             <View key={l.id} style={{ alignSelf: l.fromMe ? 'flex-end' : 'flex-start', maxWidth: '82%', gap: 2 }}>
               <View accessible accessibilityLabel={`${l.fromMe ? t('chat.you') : peerName}: ${l.text}`} style={{ borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: l.fromMe ? c.primarySoft : c.surface2, opacity: l.failed ? 0.6 : 1 }}>

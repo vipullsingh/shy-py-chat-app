@@ -11,7 +11,8 @@ import { GiftArt, useGiftCatalogue } from '@/features/money/GiftArt';
 import { useAuth } from '@/state/auth';
 import { queryClient } from '@/state/query';
 import { toast } from '@/state/ui';
-import { border, avatarColors, useTheme } from '@/theme';
+import { shareUrl } from '@/lib/share';
+import { avatarColors, border, useTheme } from '@/theme';
 import { Button, Card, Chip, Cover, Dialog, EmptyState, Icon, SectionLabel, Skeleton, Tabs, Tag, Text } from '@/ui';
 
 import { ProfileAvatar } from './ProfileAvatar';
@@ -286,7 +287,7 @@ export function TopicsAndClubs({ userId, ownerName }: { userId?: string; ownerNa
 
 /** Share a profile link through the system share sheet. */
 export async function shareProfile(userId: string, text: string): Promise<void> {
-  const url = `https://shypy.in/u/${userId}`;
+  const url = shareUrl('u', userId);
   try {
     await Share.share({ message: `${text}\n${url}`, url });
   } catch {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -118,7 +119,7 @@ func (s *service) createRequest(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	if in.Source == "" {
 		in.Source = "profile"
 	}
@@ -263,25 +264,49 @@ func (s *service) createRequest(w http.ResponseWriter, r *http.Request) error {
 		return httpx.OK(w, req)
 	}
 
+	if in.Source == "carousel" {
+		s.app.Track(me, core.EventCardRequest, r)
+	}
 	// A request lasts two minutes: a timer closes it on time and the sweep covers restarts.
 	time.AfterFunc(secs(lim.RequestTTLSec), func() { s.expireRequest(id) })
 	s.app.Hub.Send(to, "request.incoming", req)
 	s.app.Go(func(ctx context.Context) {
 		s.app.SendBadges(ctx, to)
-		// Push only for the first waiting request; the rest are grouped behind it.
+		// The first waiting request gets its own push. Later ones are grouped:
+		// one push with the count, carrying the same collapse key, so the
+		// device shows a single notification that is replaced, not a stack.
 		var waiting int
-		if err := s.app.DB.QueryRow(ctx, `select count(*) from talk_requests where to_id = $1 and status = 'waiting' and expires_at > now()`, to).Scan(&waiting); err != nil || waiting != 1 {
+		if err := s.app.DB.QueryRow(ctx, `select count(*) from talk_requests where to_id = $1 and status = 'waiting' and expires_at > now()`, to).Scan(&waiting); err != nil || waiting < 1 {
 			return
 		}
-		s.app.PushIfAllowed(ctx, to, "talkRequests", "ShyPy", req.From.Nickname+" wants to talk", map[string]string{"kind": "talk_request", "requestId": id})
+		data := map[string]string{"kind": "talk_request", "collapseKey": pushGroupRequests}
+		body := req.From.Nickname + " wants to talk"
+		hindi := s.app.UserLanguage(ctx, to) == "hi"
+		if hindi {
+			body = req.From.Nickname + " आपसे बात करना चाहते हैं"
+		}
+		if waiting == 1 {
+			data["requestId"] = id
+		} else {
+			data["count"] = strconv.Itoa(waiting)
+			body = strconv.Itoa(waiting) + " people want to talk"
+			if hindi {
+				body = strconv.Itoa(waiting) + " लोग आपसे बात करना चाहते हैं"
+			}
+		}
+		s.app.PushIfAllowed(ctx, to, "talkRequests", "ShyPy", body, data)
 	})
 	return httpx.OK(w, req)
 }
+
+// pushGroupRequests is the collapse key shared by talk-request pushes.
+const pushGroupRequests = "talk_requests"
 
 const (
 	usageRequests         = "talk_requests"
 	usageCarouselRequests = "carousel_requests"
 	usageCarouselCards    = "carousel_cards"
+	usageTopics           = "topics"
 )
 
 // inCall reports which of the given users are in a call that has not ended.
@@ -371,6 +396,7 @@ func (s *service) expireRequest(id string) {
 		tag, err := s.app.DB.Exec(ctx, `update talk_requests set status = 'expired', closed_at = now() where id = $1 and status = 'waiting'`, id)
 		if err == nil && tag.RowsAffected() > 0 {
 			s.requestsChanged([]string{id})
+			s.trackExpired(ctx, []string{id})
 		}
 	})
 }
@@ -382,7 +408,22 @@ func (s *service) sweepRequests(ctx context.Context) error {
 		return err
 	}
 	s.requestsChanged(ids)
+	s.trackExpired(ctx, ids)
 	return nil
+}
+
+// trackExpired records request_expire for the people whose requests ran out.
+func (s *service) trackExpired(ctx context.Context, ids []string) {
+	if len(ids) == 0 {
+		return
+	}
+	senders, err := collect(ctx, s.app.DB, `select from_id::text from talk_requests where id = any($1::uuid[])`, ids)
+	if err != nil {
+		return
+	}
+	for _, u := range senders {
+		s.app.Track(u, core.EventRequestExpire, nil)
+	}
 }
 
 // acceptRequest is the one atomic step of the product: it locks both people,

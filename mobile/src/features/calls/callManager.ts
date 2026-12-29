@@ -5,13 +5,14 @@
 // Other areas start a direct ring with `startRing(userId)` (contacts who allow it, Faves).
 import { router } from 'expo-router';
 
-import { callKeys, callsApi, type Call, type CallChatEvent, type CallGameEvent, type CallGiftEvent, type CallJoin, type CallVideoEvent, type EndReason, type GameAction, type GameKey } from '@/api/calls';
+import { callKeys, callsApi, type Call, type CallChatEvent, type CallGameEvent, type CallGiftEvent, type CallHoldEvent, type CallJoin, type CallVideoEvent, type EndReason, type GameAction, type GameKey } from '@/api/calls';
 import { ApiError, errorMessage } from '@/api/client';
 import i18n from '@/i18n';
 import { useCall } from '@/state/call';
 import { queryClient } from '@/state/query';
 import { toast, useUI } from '@/state/ui';
 import { createVoiceSession, type VoiceSession } from '@/voice';
+import { onPhoneCall } from '@/voice/callService';
 
 import { LIVE_RESET, useCallUI, type EndedBy } from './store';
 import { haptic, limit, myId, toPeer } from './util';
@@ -194,6 +195,14 @@ function activate(call: Call, s: VoiceSession) {
         if (!ended) void end('failed');
       });
     }),
+    // An ordinary phone call came in and was answered: this call waits "on hold" with the
+    // microphone off, and picks up where it was (muted or not) when the phone call ends.
+    onPhoneCall((active) => {
+      if (active === ui().held) return;
+      set({ held: active });
+      void callsApi.hold(call.id, active).catch(() => {}); // tells the other person; not vital
+      void s.setMuted(active || !!useCall.getState().current?.muted).catch(() => {});
+    }),
   ];
   cacheCall(call);
   set({ ...LIVE_RESET, phase: 'active', call, ended: null });
@@ -358,7 +367,8 @@ export function toggleMute() {
   if (!cur) return;
   const muted = !cur.muted;
   useCall.getState().update({ muted });
-  void session?.setMuted(muted).catch(() => {});
+  // On hold the microphone stays off; the choice is applied when the phone call ends.
+  if (!ui().held) void session?.setMuted(muted).catch(() => {});
 }
 
 export function toggleSpeaker() {
@@ -423,6 +433,12 @@ export async function stopVideo(tellServer = true) {
 }
 
 export const setCamera = (on: boolean) => camera(on);
+
+export function onHoldEvent(e: CallHoldEvent) {
+  const s = ui();
+  if (s.call?.id !== e.callId || e.fromUserId === myId()) return;
+  set({ peerHeld: !!e.held });
+}
 
 export function onVideoEvent(e: CallVideoEvent) {
   const s = ui();
@@ -497,7 +513,7 @@ export function onGiftEvent(e: CallGiftEvent) {
   if (!s.call || s.phase !== 'active') return;
   const fromMe = e.from.id === myId();
   const text = fromMe ? t('chat.giftSent') : t('chat.giftReceived', { name: e.from.nickname });
-  set({ chat: [...s.chat, { id: chatId++, fromMe, text: e.note ? `${text} “${e.note}”` : text, kind: 'gift' }], unread: s.chatOpen || fromMe ? s.unread : s.unread + 1 });
+  set({ chat: [...s.chat, { id: chatId++, fromMe, text: e.note ? `${text} “${e.note}”` : text, kind: 'gift', giftNoteId: !fromMe && e.note && e.id ? e.id : undefined }], unread: s.chatOpen || fromMe ? s.unread : s.unread + 1 });
   if (!fromMe) {
     haptic('success');
     toast(text, 'success');

@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/core"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/realtime"
@@ -18,6 +21,7 @@ func (s *service) startJobs() {
 	s.app.Hub.OnPresence = s.onPresence
 	s.app.Hub.Handle("presence.focus", s.onFocus)
 	s.app.Every(s.ctx, "talk.sweep", sweepInterval, s.sweep)
+	s.app.Every(s.ctx, "talk.promotions", promoSettleEvery, s.settlePromotions)
 }
 
 func (s *service) sweep(ctx context.Context) error {
@@ -55,15 +59,25 @@ func (s *service) callStarted(c callRow) {
 }
 
 func (s *service) connectTimeout() time.Duration {
-	return secs(s.app.Cfg.Limits.ConnectTimeoutSec) + connectGrace
+	return secs(s.app.Limits().ConnectTimeoutSec) + connectGrace
 }
 
 // callFinished runs once a call is known to have ended: it drops the game and
 // video state and tells both people.
 func (s *service) callFinished(c callRow) {
 	s.mu.Lock()
+	lc := s.live[c.ID]
 	delete(s.live, c.ID)
 	s.mu.Unlock()
+	if lc != nil {
+		lc.mu.Lock()
+		lines := lc.chat
+		lc.chat = nil
+		lc.mu.Unlock()
+		if len(lines) > 0 {
+			s.app.Go(func(ctx context.Context) { s.keepCallChat(ctx, c, lines) })
+		}
+	}
 	s.app.EndMedia(c.Room)
 	s.callChanged(c)
 	s.presenceChanged(c.A, c.B)
@@ -88,7 +102,7 @@ func (s *service) sweepCalls(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	reconnect := secs(s.app.Cfg.Limits.ReconnectSec)
+	reconnect := secs(s.app.Limits().ReconnectSec)
 	now := time.Now()
 	stillOpen := make(map[string]bool, len(open))
 	for _, c := range open {
@@ -109,7 +123,13 @@ func (s *service) sweepCalls(ctx context.Context) error {
 				}
 				since = s.boot
 			}
-			if now.Sub(since) > reconnect {
+			// The app connection is gone, but while LiveKit still has the person in
+			// the room the audio is fine: give it longer before ending the call.
+			limit := reconnect
+			if s.app.MediaPresent(c.Room, u) {
+				limit = max(reconnect, secs(s.app.Limits().MediaHoldSec))
+			}
+			if now.Sub(since) > limit {
 				if _, _, err := s.endCall(ctx, c.ID, nil, "dropped", ""); err != nil {
 					return err
 				}
@@ -168,7 +188,7 @@ func (s *service) onPresence(userID string, online bool) {
 	s.presenceChanged(userID)
 	if !online {
 		// Reconnect for up to 20 seconds, then the call ends (PRD C4).
-		time.AfterFunc(secs(s.app.Cfg.Limits.ReconnectSec), func() { s.dropIfStillOffline(userID) })
+		time.AfterFunc(secs(s.app.Limits().ReconnectSec), func() { s.dropIfStillOffline(userID) })
 	}
 }
 
@@ -178,7 +198,7 @@ func (s *service) dropIfStillOffline(userID string) {
 	}
 	s.mu.Lock()
 	since, gone := s.offlineSince[userID]
-	if gone && time.Since(since) >= secs(s.app.Cfg.Limits.ReconnectSec) {
+	if gone && time.Since(since) >= secs(s.app.Limits().ReconnectSec) {
 		delete(s.offlineSince, userID)
 	} else {
 		gone = false // they came back and left again: a newer timer owns this
@@ -188,12 +208,22 @@ func (s *service) dropIfStillOffline(userID string) {
 		return
 	}
 	s.app.Go(func(ctx context.Context) {
-		ids, err := collect(ctx, s.app.DB, `select id::text from calls where status <> 'ended' and (user_a = $1 or user_b = $1)`, userID)
+		open, err := queryCalls(ctx, s.app.DB, `where c.status <> 'ended' and (c.user_a = $1 or c.user_b = $1)`, userID)
 		if err != nil {
 			return
 		}
-		for _, id := range ids {
-			_, _, _ = s.endCall(ctx, id, nil, "dropped", "")
+		for _, c := range open {
+			if s.app.MediaPresent(c.Room, userID) {
+				// Still in the media room: leave the call up. The sweep ends it if
+				// the app connection stays away past Limits.MediaHoldSec.
+				s.mu.Lock()
+				if _, set := s.offlineSince[userID]; !set && !s.app.Hub.Online(userID) {
+					s.offlineSince[userID] = since
+				}
+				s.mu.Unlock()
+				continue
+			}
+			_, _, _ = s.endCall(ctx, c.ID, nil, "dropped", "")
 		}
 	})
 }
@@ -253,7 +283,7 @@ func (s *service) onFocus(c *realtime.Conn, _ json.RawMessage) {
 	s.app.Go(func(ctx context.Context) {
 		_, _ = s.app.DB.Exec(ctx, `update users set last_seen_at = now(),
 			available_until = case when available_until > now() then now() + make_interval(mins => $2) else available_until end
-			where id = $1`, userID, s.app.Cfg.Limits.AvailableIdleMin)
+			where id = $1`, userID, s.app.Limits().AvailableIdleMin)
 	})
 }
 
@@ -317,4 +347,44 @@ func (s *service) sweepWake(ctx context.Context) error {
 		s.app.Hub.SendMany(available, "topic.new", map[string]int{"count": len(due)})
 	}
 	return nil
+}
+
+// keepCallChat carries the in-call chat over into the two people's chat, but
+// only when they are chat contacts (an accepted conversation, no block) at the
+// moment the call ends. Otherwise the lines are dropped and were never stored.
+// Both people already saw the lines, so nothing is counted unread or pushed.
+func (s *service) keepCallChat(ctx context.Context, c callRow, lines []chatLine) {
+	var conv string
+	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `select id::text from conversations where user_a = least($1::uuid, $2::uuid) and user_b = greatest($1::uuid, $2::uuid)
+			and status = 'active' and not exists(select 1 from blocks b where (b.user_id = $1 and b.blocked_id = $2) or (b.user_id = $2 and b.blocked_id = $1))
+			for update`, c.A, c.B).Scan(&conv)
+		if core.IsNoRows(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var last string
+		for _, l := range lines {
+			if err := tx.QueryRow(ctx, `insert into messages(conversation_id, sender_id, kind, body, status, created_at)
+				values($1,$2,'text',$3,'read',$4) returning id::text`, conv, l.from, l.text, l.at).Scan(&last); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `update conversations set updated_at = now(), last_message_id = $2 where id = $1`, conv, last); err != nil {
+			return err
+		}
+		// The chat comes back for either person who had removed it.
+		_, err = tx.Exec(ctx, `insert into conversation_state(conversation_id, user_id) values($1,$2),($1,$3)
+			on conflict (conversation_id, user_id) do update set deleted_at = null`, conv, c.A, c.B)
+		return err
+	})
+	if err != nil {
+		slog.Error("keep call chat", "call", c.ID, "err", err)
+		return
+	}
+	if conv != "" {
+		s.app.Hub.SendMany([]string{c.A, c.B}, "call.chat.kept", map[string]string{"callId": c.ID, "conversationId": conv})
+	}
 }

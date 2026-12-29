@@ -10,7 +10,7 @@ import { onboardingApi } from '@/api/onboarding';
 import { advance, recoverStep, STEP_NUMBER } from '@/features/onboarding/flow';
 import { PickerSheet } from '@/features/onboarding/PickerSheet';
 import { OnboardingShell } from '@/features/onboarding/Shell';
-import { useMeta } from '@/features/onboarding/useMeta';
+import { useMeta , useNames } from '@/features/onboarding/useMeta';
 import { currentLanguage } from '@/i18n';
 import { useOnline } from '@/lib/online';
 import { useLimit } from '@/state/auth';
@@ -22,10 +22,12 @@ const LEVELS: Lang['level'][] = ['fluent', 'good', 'learning'];
 export default function O7Interests() {
   const { c, radius } = useTheme();
   const { t } = useTranslation('onboarding');
+  const names = useNames();
   const online = useOnline();
   const meta = useMeta();
   const minInterests = useLimit('interestsMin', 3);
   const maxInterests = useLimit('interestsMax', 15);
+  const maxLanguages = useLimit('languagesMax', 5);
 
   // Start with the language the app is shown in. The person can change or remove it.
   const [languages, setLanguages] = useState<Lang[]>(() => [{ code: currentLanguage(), level: 'fluent' }]);
@@ -43,9 +45,9 @@ export default function O7Interests() {
     const l = allLanguages.find((x) => x.code === code);
     return l ? (l.name === l.nativeName ? l.name : `${l.name} · ${l.nativeName}`) : code.toUpperCase();
   };
-  const unusedLanguages = allLanguages.filter((l) => !languages.some((x) => x.code === l.code));
+  const unusedLanguages = languages.length >= maxLanguages ? [] : allLanguages.filter((l) => !languages.some((x) => x.code === l.code));
   const languageHits = needle ? unusedLanguages.filter((l) => l.name.toLowerCase().includes(needle) || l.nativeName.toLowerCase().includes(needle)) : [];
-  const groups = (meta.data?.interestGroups ?? []).map((g) => ({ name: g.name, items: needle ? g.items.filter((i) => i.toLowerCase().includes(needle)) : g.items })).filter((g) => g.items.length);
+  const groups = (meta.data?.interestGroups ?? []).map((g) => ({ name: g.name, items: needle ? g.items.filter((i) => i.toLowerCase().includes(needle) || names.interest(i).includes(needle)) : g.items })).filter((g) => g.items.length);
 
   const addLanguage = (code: string) => setLanguages((list) => (list.some((l) => l.code === code) ? list : [...list, { code, level: 'good' }]));
   const toggleInterest = (name: string) => {
@@ -134,7 +136,7 @@ export default function O7Interests() {
         </View>
       </View>
 
-      <Field label={t('interests.state')} placeholder={t('interests.statePlaceholder')} value={state ?? ''} icon="pin" rightIcon="down" onPress={() => setStateOpen(true)} />
+      <Field label={t('interests.state')} placeholder={t('interests.statePlaceholder')} value={names.state(state)} icon="pin" rightIcon="down" onPress={() => setStateOpen(true)} />
       {state ? (
         <Pressable onPress={() => setState(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('interests.clearState')} style={{ alignSelf: 'flex-start', marginTop: -8, minHeight: 32, justifyContent: 'center' }}>
           <Text variant="label" color="primaryText">
@@ -163,12 +165,12 @@ export default function O7Interests() {
             {groups.map((g) => (
               <View key={g.name} style={{ gap: 8 }}>
                 <Text variant="label" color="ink2">
-                  {g.name}
+                  {names.interestGroup(g.name)}
                 </Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   {g.items.map((item) => {
                     const on = interests.includes(item);
-                    return <Chip key={item} label={item} active={on} icon={on ? 'check' : undefined} disabled={!on && interests.length >= maxInterests} onPress={() => toggleInterest(item)} />;
+                    return <Chip key={item} label={names.interest(item)} active={on} icon={on ? 'check' : undefined} disabled={!on && interests.length >= maxInterests} onPress={() => toggleInterest(item)} />;
                   })}
                 </View>
               </View>
@@ -180,7 +182,7 @@ export default function O7Interests() {
       </View>
 
       <PickerSheet visible={langOpen} onClose={() => setLangOpen(false)} title={t('interests.addLanguage')} options={unusedLanguages.map((l) => ({ value: l.code, label: l.name, sub: l.nativeName !== l.name ? l.nativeName : undefined }))} onPick={addLanguage} searchPlaceholder={t('interests.searchLanguages')} emptyText={t('interests.nothingFound')} />
-      <PickerSheet visible={stateOpen} onClose={() => setStateOpen(false)} title={t('interests.state')} options={(meta.data?.states ?? []).map((s) => ({ value: s, label: s }))} value={state} onPick={setState} searchPlaceholder={t('interests.searchStates')} emptyText={t('interests.nothingFound')} />
+      <PickerSheet visible={stateOpen} onClose={() => setStateOpen(false)} title={t('interests.state')} options={(meta.data?.states ?? []).map((s) => ({ value: s, label: names.state(s) }))} value={state} onPick={setState} searchPlaceholder={t('interests.searchStates')} emptyText={t('interests.nothingFound')} />
     </OnboardingShell>
   );
 }

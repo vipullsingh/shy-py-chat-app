@@ -33,7 +33,7 @@ type coinsView struct {
 }
 
 func (s *service) coinPack(productID string) (config.CoinPack, bool) {
-	for _, p := range s.app.Cfg.Coins {
+	for _, p := range s.app.Prices().Coins {
 		if p.ProductID == productID {
 			return p, true
 		}
@@ -42,7 +42,7 @@ func (s *service) coinPack(productID string) (config.CoinPack, bool) {
 }
 
 func (s *service) coinsView(ctx context.Context, uid string) (coinsView, error) {
-	v := coinsView{Packs: s.app.Cfg.Coins}
+	v := coinsView{Packs: s.app.Prices().Coins}
 	if v.Packs == nil {
 		v.Packs = []config.CoinPack{}
 	}
@@ -153,7 +153,7 @@ func (s *service) setCoinLimit(w http.ResponseWriter, r *http.Request) error {
 	var limit *int
 	if in.MonthlyLimit != nil {
 		n, err := in.MonthlyLimit.Int64()
-		if err != nil || n < 0 || n > maxMonthlyLimit {
+		if err != nil || n < 0 || n > int64(s.app.Limits().SpendLimitMax) {
 			return httpx.Validation("monthlyLimit", "Enter a whole number of coins.")
 		}
 		v := int(n)
@@ -169,9 +169,7 @@ func (s *service) setCoinLimit(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, v)
 }
 
-// refund (moderators/admins) records a store refund: the purchase is marked
-// refunded and its coins are removed, even below zero (spending then pauses
-// until the balance is back above zero). A refunded Plus purchase ends the plan.
+// refund (admins) records a store refund by hand.
 func (s *service) refund(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	var in struct {
@@ -183,12 +181,24 @@ func (s *service) refund(w http.ResponseWriter, r *http.Request) error {
 	if !core.IsUUID(in.PurchaseID) {
 		return httpx.Validation("purchaseId", "Unknown purchase.")
 	}
+	actor := httpx.UserID(ctx)
+	balance, err := s.refundPurchase(ctx, in.PurchaseID, &actor)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"purchaseId": in.PurchaseID, "status": "refunded", "balance": balance, "paused": balance < 0})
+}
+
+// refundPurchase marks a purchase refunded and removes its coins, even below
+// zero (spending then pauses until the balance is back above zero). A refunded
+// Plus purchase ends the plan. A repeat changes nothing and returns the same
+// balance. actor is the admin, or nil when the store's own notice did it.
+func (s *service) refundPurchase(ctx context.Context, purchaseID string, actor *string) (balance int, err error) {
 	var uid string
-	var balance int
 	changed := false
-	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
+	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
 		var kind, product, status string
-		err := tx.QueryRow(ctx, `select user_id, kind, product_id, status from purchases where id=$1 for update`, in.PurchaseID).Scan(&uid, &kind, &product, &status)
+		err := tx.QueryRow(ctx, `select user_id, kind, product_id, status from purchases where id=$1 for update`, purchaseID).Scan(&uid, &kind, &product, &status)
 		if core.IsNoRows(err) {
 			return httpx.ErrNotFound
 		}
@@ -198,7 +208,7 @@ func (s *service) refund(w http.ResponseWriter, r *http.Request) error {
 		if status == "refunded" { // a repeat returns the first result
 			return tx.QueryRow(ctx, `select coins from users where id=$1`, uid).Scan(&balance)
 		}
-		if _, err = tx.Exec(ctx, `update purchases set status='refunded' where id=$1`, in.PurchaseID); err != nil {
+		if _, err = tx.Exec(ctx, `update purchases set status='refunded' where id=$1`, purchaseID); err != nil {
 			return err
 		}
 		switch kind {
@@ -207,13 +217,13 @@ func (s *service) refund(w http.ResponseWriter, r *http.Request) error {
 			if !ok {
 				// The pack left the catalogue: take back what the ledger says was credited.
 				if err = tx.QueryRow(ctx, `select coalesce(sum(amount),0)::int from coin_ledger where user_id=$1 and reason='purchase' and reference=$2`,
-					uid, in.PurchaseID).Scan(&pack.Coins); err != nil {
+					uid, purchaseID).Scan(&pack.Coins); err != nil {
 					return err
 				}
 			}
 			var replayed bool
 			balance, replayed, err = s.app.MoveCoins(ctx, tx, core.CoinMove{UserID: uid, Amount: -pack.Coins, Reason: "refund",
-				Note: "Store refund", Reference: in.PurchaseID, IdemKey: "refund:" + in.PurchaseID, AllowNegative: true})
+				Note: "Store refund", Reference: purchaseID, IdemKey: "refund:" + purchaseID, AllowNegative: true})
 			if err != nil {
 				return err
 			}
@@ -227,16 +237,16 @@ func (s *service) refund(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
-		data, _ := json.Marshal(map[string]any{"userId": uid, "kind": kind, "productId": product})
+		data, _ := json.Marshal(map[string]any{"userId": uid, "kind": kind, "productId": product, "byStore": actor == nil})
 		_, err = tx.Exec(ctx, `insert into audit_log(actor_id, action, target_type, target_id, data) values($1,'refund','purchase',$2,$3)`,
-			httpx.UserID(ctx), in.PurchaseID, data)
+			actor, purchaseID, data)
 		return err
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if changed {
 		s.app.CoinsChanged(uid, balance)
 	}
-	return httpx.OK(w, map[string]any{"purchaseId": in.PurchaseID, "status": "refunded", "balance": balance, "paused": balance < 0})
+	return balance, nil
 }

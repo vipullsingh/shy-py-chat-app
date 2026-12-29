@@ -13,6 +13,8 @@ import { border, useTheme } from '@/theme';
 import { Avatar, Button, Text } from '@/ui';
 
 import { TimeRing } from './parts';
+import { useHeldRoom } from '@/features/clubs/heldRoom';
+
 import { BAR_STEP, secondsLeft, useNow, useOverlayPlace } from './util';
 
 export function OutgoingRequestBar() {
@@ -21,6 +23,7 @@ export function OutgoingRequestBar() {
   const place = useOverlayPlace();
   const outgoing = useRequests((s) => s.outgoing);
   const inCall = useCall((s) => !!s.current);
+  const inRoom = useHeldRoom((s) => !!s.held); // the mini room bar sits in the same place as the mini call bar
   const ttl = useLimit('requestTtlSec', 120);
   const waiting = outgoing.filter((r) => r.status === 'waiting');
   const now = useNow(1000, waiting.length > 0);
@@ -43,7 +46,7 @@ export function OutgoingRequestBar() {
   };
 
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: place.bottom + (inCall ? BAR_STEP : 0), gap: 8, zIndex: 20 }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: place.bottom + (inCall || inRoom ? BAR_STEP : 0), gap: 8, zIndex: 20 }}>
       {waiting.map((r) => {
         const left = secondsLeft(r.expiresAt, now);
         return (

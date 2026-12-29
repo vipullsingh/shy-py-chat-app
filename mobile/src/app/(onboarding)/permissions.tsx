@@ -9,6 +9,7 @@ import { ApiError } from '@/api/client';
 import { onboardingApi } from '@/api/onboarding';
 import { advance, recoverStep, STEP_NUMBER } from '@/features/onboarding/flow';
 import { requestMicrophone, requestNotifications } from '@/features/onboarding/permissions';
+import { registerDevice } from '@/lib/device';
 import { OnboardingShell } from '@/features/onboarding/Shell';
 import { useOnline } from '@/lib/online';
 import { useTheme } from '@/theme';
@@ -72,6 +73,7 @@ export default function O8Permissions() {
     setAsking(which);
     const granted = which === 'notifications' ? await requestNotifications() : await requestMicrophone();
     (which === 'notifications' ? setNotifications : setMicrophone)(granted ? 'allowed' : 'denied');
+    if (which === 'notifications' && granted) void registerDevice(); // now there is a push token to send
     setAsking(null);
   };
 

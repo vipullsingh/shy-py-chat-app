@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useReduceMotion } from '@/lib/a11y';
 import { TAB_BAR_GAP, TAB_BAR_HEIGHT } from '@/lib/layout';
+import { useConfig } from '@/state/auth';
 import { useTabBadges, type TabBadge } from '@/state/badges';
 import { bar, border, motion, useTheme } from '@/theme';
 import { Icon, Text, type IconName } from '@/ui';
@@ -68,10 +69,12 @@ export function FloatingTabBar({ state, emitter, navigateToTab }: TabBarProps) {
   const { c } = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  // Clubs are a later release: the tab is hidden until the server turns the feature on.
+  const clubsOn = useConfig().features?.clubs !== false;
   const badges = useTabBadges();
   const [itemWidth, setItemWidth] = useState(0);
 
-  const shown = state.routes.map((route, index) => ({ route, index, tab: NAV_TABS.find((x) => x.route === route.name) })).filter((x): x is { route: { key: string; name: string }; index: number; tab: (typeof NAV_TABS)[number] } => !!x.tab);
+  const shown = state.routes.map((route, index) => ({ route, index, tab: NAV_TABS.find((x) => x.route === route.name) })).filter((x): x is { route: { key: string; name: string }; index: number; tab: (typeof NAV_TABS)[number] } => !!x.tab && !(x.tab.key === 'clubs' && !clubsOn));
   const selected = Math.max(
     0,
     shown.findIndex((x) => x.index === state.index),

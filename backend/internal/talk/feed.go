@@ -3,6 +3,7 @@ package talk
 import (
 	"encoding/base64"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,7 +49,7 @@ func (f *feedQuery) sql(extra string, limit, offset int) string {
 
 func (s *service) feedQuery(r *http.Request, v viewer) (*feedQuery, string, error) {
 	q := r.URL.Query()
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	f := &feedQuery{where: []string{liveSQL, audienceSQL}}
 	f.args.add(v.ID)
 
@@ -118,7 +119,7 @@ func (s *service) feedQuery(r *http.Request, v viewer) (*feedQuery, string, erro
 
 // feedPage reads ?cursor and ?limit; the cursor is the number of feed positions already served.
 func (s *service) feedPage(r *http.Request) (pos, limit int) {
-	limit = s.app.Cfg.Limits.FeedPage
+	limit = s.app.Limits().FeedPage
 	if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v > 0 {
 		limit = min(v, 50)
 	}
@@ -167,7 +168,7 @@ func (s *service) feed(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	const isPromoted = `(t.promoted_until is not null and t.promoted_until > now())`
-	every := max(s.app.Cfg.Limits.PromotedEvery, 2)
+	every := max(s.app.Limits().PromotedEvery, 2)
 	var total int // promoted topics this viewer could see
 	if err := s.app.DB.QueryRow(ctx, `select count(*)`+topicFrom+`where `+strings.Join(f.where, " and ")+` and `+isPromoted, f.whereArgs()...).Scan(&total); err != nil {
 		return err
@@ -193,6 +194,7 @@ func (s *service) feed(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	items := make([]Topic, 0, limit)
+	var shown []string // promoted topics served in this page (H5 delivery)
 	oi, pi := 0, 0
 	lastPromoted := -every
 	if before > 0 {
@@ -203,6 +205,7 @@ fill:
 		switch {
 		case i%every == promotedSlot && pi < len(promoted):
 			items = append(items, promoted[pi])
+			shown = append(shown, promoted[pi].ID)
 			pi, lastPromoted = pi+1, i
 		case oi < len(organic):
 			items = append(items, organic[oi])
@@ -211,11 +214,13 @@ fill:
 			// Nothing else left: one more promoted topic may close the list,
 			// still keeping to one in every block.
 			items = append(items, promoted[pi])
+			shown = append(shown, promoted[pi].ID)
 			break fill
 		default:
 			break fill
 		}
 	}
+	s.promoShown(shown)
 	next := ""
 	if oi < len(organic) {
 		next = feedCursor(pos + len(items))
@@ -229,9 +234,19 @@ func (s *service) feedNewCount(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return httpx.Validation("since", "Use an RFC 3339 time.")
 	}
+	// The pill promises what a refresh will show, so it counts with the same tab and filters as the feed.
+	v, err := s.viewer(ctx, s.app.DB, me)
+	if err != nil {
+		return err
+	}
+	f, _, err := s.feedQuery(r, v)
+	if err != nil {
+		return err
+	}
+	args := append(slices.Clone(f.whereArgs()), since)
 	var n int
-	err = s.app.DB.QueryRow(ctx, `select count(*)`+topicFrom+`where `+liveSQL+` and `+audienceSQL+`
-		and t.author_id <> $1 and greatest(t.created_at, coalesce(t.wake_at, t.created_at)) > $2`, me, since).Scan(&n)
+	err = s.app.DB.QueryRow(ctx, `select count(*)`+topicFrom+`where `+strings.Join(f.where, " and ")+`
+		and t.author_id <> $1 and greatest(t.created_at, coalesce(t.wake_at, t.created_at)) > $`+strconv.Itoa(len(args)), args...).Scan(&n)
 	if err != nil {
 		return err
 	}

@@ -3,6 +3,7 @@ package community
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -107,6 +108,7 @@ func (s *svc) actOnClubReport(w http.ResponseWriter, r *http.Request) error {
 	}
 	var in struct {
 		Action string `json:"action"`
+		Reason string `json:"reason"` // for "ban": what the member is told (K6)
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -116,12 +118,19 @@ func (s *svc) actOnClubReport(w http.ResponseWriter, r *http.Request) error {
 	if !isMute && in.Action != "dismiss" && in.Action != "delete" && in.Action != "ban" {
 		return httpx.Validation("action", "Unknown action.")
 	}
+	// What a banned member is told (K6): the moderator's own words, or else what the report was about.
+	banReason := ""
+	if in.Action == "ban" && strings.TrimSpace(in.Reason) != "" {
+		if banReason, err = s.cleanReason(in.Reason); err != nil {
+			return err
+		}
+	}
 	var removedMessage, bannedUser string
 	var rooms []string
 	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
-		var typ, targetID string
+		var typ, targetID, why string
 		var targetUser *string
-		err := tx.QueryRow(ctx, `select target_type, target_id, target_user_id from reports where id = $1 and club_id = $2 and club_status = 'open'`, rid, c.ID).Scan(&typ, &targetID, &targetUser)
+		err := tx.QueryRow(ctx, `select target_type, target_id, target_user_id, reason from reports where id = $1 and club_id = $2 and club_status = 'open'`, rid, c.ID).Scan(&typ, &targetID, &targetUser, &why)
 		if core.IsNoRows(err) {
 			return httpx.ErrNotFound
 		}
@@ -163,7 +172,10 @@ func (s *svc) actOnClubReport(w http.ResponseWriter, r *http.Request) error {
 					return err
 				}
 			} else {
-				if rooms, err = s.banMember(ctx, tx, c.ID, uid, c.role(), *targetUser, "Reported content"); err != nil {
+				if banReason == "" {
+					banReason = reportedFor(why)
+				}
+				if rooms, err = s.banMember(ctx, tx, c.ID, uid, c.role(), *targetUser, banReason); err != nil {
 					return err
 				}
 				bannedUser = *targetUser
@@ -183,7 +195,20 @@ func (s *svc) actOnClubReport(w http.ResponseWriter, r *http.Request) error {
 		s.app.Hub.Publish("club:"+c.ID, "club.message.removed", map[string]string{"id": removedMessage, "clubId": c.ID})
 	}
 	if bannedUser != "" {
-		s.afterBan(c.ID, c.Name, bannedUser, "Reported content", rooms)
+		s.afterBan(c.ID, c.Name, bannedUser, banReason, rooms)
 	}
 	return httpx.NoContent(w)
+}
+
+// reportedFor words a ban reason from the reason of the report that led to it.
+func reportedFor(reason string) string {
+	labels := map[string]string{
+		"underage": "someone may be under 18", "sexual": "sexual content", "harassment": "harassment or hate",
+		"threat": "a threat", "self_harm": "a self-harm concern", "scam": "scam or spam",
+		"personal_data": "sharing personal data", "impersonation": "impersonation",
+	}
+	if l, ok := labels[reason]; ok {
+		return "Reported for " + l + "."
+	}
+	return "Reported for breaking the club rules."
 }

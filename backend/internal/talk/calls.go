@@ -199,6 +199,10 @@ func (s *service) callViews(ctx context.Context, rows []callRow, viewerID string
 			if reason == "hangup" && (c.EndedBy == nil || *c.EndedBy != viewerID) {
 				reason = "peer_hangup"
 			}
+			// A block is known only to the person who blocked (PRD R2): to the other it is an ordinary hang-up.
+			if reason == "blocked" && (c.EndedBy == nil || *c.EndedBy != viewerID) {
+				reason = "peer_hangup"
+			}
 			v.EndReason = &reason
 		}
 		out = append(out, v)
@@ -494,7 +498,7 @@ func (s *service) callVideo(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if !s.app.Cfg.Features.Video {
-		return httpx.ErrNotFound
+		return httpx.Err(http.StatusForbidden, "feature_off", "This isn't available yet.")
 	}
 	c, err := s.participantCall(ctx, s.app.DB, r)
 	if err != nil {
@@ -508,7 +512,7 @@ func (s *service) callVideo(w http.ResponseWriter, r *http.Request) error {
 	switch in.Action {
 	case "request":
 		// Video needs two minutes of voice first, unless the two already chat with each other.
-		if c.ConnectedAt == nil || s.app.Now().Sub(*c.ConnectedAt) < secs(s.app.Cfg.Limits.VideoMinVoiceSec) {
+		if c.ConnectedAt == nil || s.app.Now().Sub(*c.ConnectedAt) < secs(s.app.Limits().VideoMinVoiceSec) {
 			contacts, err := s.areContacts(ctx, c.A, c.B)
 			if err != nil {
 				return err
@@ -554,7 +558,33 @@ func (s *service) callVideo(w http.ResponseWriter, r *http.Request) error {
 	return httpx.NoContent(w)
 }
 
-// callChat relays in-call text. It is never stored (PRD C4).
+// callHold tells the other person that this one took an ordinary phone call
+// and the ShyPy call is waiting, or that they are back (C4 "on hold"). Nothing
+// is stored: the state lives for the length of the phone call.
+func (s *service) callHold(w http.ResponseWriter, r *http.Request) error {
+	ctx, me := r.Context(), uid(r)
+	var in struct {
+		Held *bool `json:"held"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if in.Held == nil {
+		return httpx.Validation("held", "Send true or false.")
+	}
+	c, err := s.participantCall(ctx, s.app.DB, r)
+	if err != nil {
+		return err
+	}
+	if c.Status != "active" {
+		return httpx.Conflict("call_not_active", "The call isn't connected.")
+	}
+	s.app.Hub.SendMany([]string{c.A, c.B}, "call.hold", map[string]any{"callId": c.ID, "fromUserId": me, "held": *in.Held})
+	return httpx.NoContent(w)
+}
+
+// callChat relays in-call text. It is held in memory for the length of the
+// call and disappears with it, unless the two are chat contacts by then (PRD C4).
 func (s *service) callChat(w http.ResponseWriter, r *http.Request) error {
 	ctx, me := r.Context(), uid(r)
 	var in struct {
@@ -564,7 +594,7 @@ func (s *service) callChat(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	in.Text = strings.TrimSpace(in.Text)
-	if err := core.CheckText(in.Text, core.TextRule{Field: "text", Min: 1, Max: s.app.Cfg.Limits.MessageMax}); err != nil {
+	if err := core.CheckText(in.Text, core.TextRule{Field: "text", Min: 1, Max: s.app.Limits().MessageMax}); err != nil {
 		return err
 	}
 	c, err := s.participantCall(ctx, s.app.DB, r)
@@ -574,7 +604,14 @@ func (s *service) callChat(w http.ResponseWriter, r *http.Request) error {
 	if c.Status == "ended" {
 		return errCallEnded
 	}
-	s.app.Hub.SendMany([]string{c.A, c.B}, "call.chat", map[string]any{"callId": c.ID, "fromUserId": me, "text": in.Text, "at": s.app.Now().UTC()})
+	at := s.app.Now().UTC()
+	lc := s.liveCall(c)
+	lc.mu.Lock()
+	if len(lc.chat) < callChatKeep {
+		lc.chat = append(lc.chat, chatLine{from: me, text: in.Text, at: at})
+	}
+	lc.mu.Unlock()
+	s.app.Hub.SendMany([]string{c.A, c.B}, "call.chat", map[string]any{"callId": c.ID, "fromUserId": me, "text": in.Text, "at": at})
 	return httpx.NoContent(w)
 }
 
@@ -604,7 +641,7 @@ func (s *service) rateCall(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	// Only finished calls that lasted over a minute can be rated.
 	if c.Status != "ended" || c.ConnectedAt == nil || c.EndedAt == nil || c.EndedAt.Sub(*c.ConnectedAt) < secs(lim.RateMinCallSec) {
 		return httpx.Conflict("call_too_short", "Only calls over a minute can be rated.")
@@ -623,6 +660,21 @@ func (s *service) rateCall(w http.ResponseWriter, r *http.Request) error {
 		}
 		weight := 1.0
 		if given >= raterMinSample && ones*10 >= given*9 {
+			weight = lowRaterWeight
+		}
+		// So do ratings that look arranged: the same person rating someone again
+		// and again, or a circle of people who follow each other all giving one
+		// person the same extreme rating.
+		var repeats, circle int
+		if err := tx.QueryRow(ctx, `select
+				(select count(*) from ratings where from_id = $1 and to_id = $2 and created_at > now() - make_interval(days => $3)),
+				(select count(*) from ratings g where g.to_id = $2 and g.from_id <> $1 and g.stars = $4
+					and g.created_at > now() - make_interval(days => $3)
+					and exists(select 1 from faves f where (f.user_id = $1 and f.fave_id = g.from_id) or (f.user_id = g.from_id and f.fave_id = $1)))`,
+			me, peer, groupRatingDays, in.Stars).Scan(&repeats, &circle); err != nil {
+			return err
+		}
+		if repeats >= repeatRatingFree || ((in.Stars == 1 || in.Stars == 5) && circle >= groupRatingLinks) {
 			weight = lowRaterWeight
 		}
 		tag, err := tx.Exec(ctx, `insert into ratings(call_id, from_id, to_id, stars, tags, weight) values($1,$2,$3,$4,$5,$6)
@@ -651,7 +703,7 @@ func (s *service) callHistory(w http.ResponseWriter, r *http.Request) error {
 	ctx, me := r.Context(), uid(r)
 	rows, err := queryCalls(ctx, s.app.DB, `where (c.user_a = $1 or c.user_b = $1)
 		and not exists(select 1 from call_hidden h where h.call_id = c.id and h.user_id = $1)
-		order by c.created_at desc, c.id limit $2`, me, s.app.Cfg.Limits.CallHistoryMax)
+		order by c.created_at desc, c.id limit $2`, me, s.app.Limits().CallHistoryMax)
 	if err != nil {
 		return err
 	}

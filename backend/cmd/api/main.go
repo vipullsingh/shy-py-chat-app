@@ -21,6 +21,7 @@ import (
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/db"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/httpx"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/money"
+	"github.com/vipullsingh/shy-py-chat-app/backend/internal/push"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/safety"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/talk"
 )
@@ -66,12 +67,37 @@ func run() error {
 	defer pool.Close()
 
 	app := core.New(cfg, pool)
+	// Limits and prices an admin changed from the console: read now, and again
+	// every minute so a change made on another node arrives here too.
+	if err := app.ReloadConfig(ctx); err != nil {
+		return err
+	}
+	app.Every(ctx, "config-reload", time.Minute, app.ReloadConfig)
 	if err := app.LoadWordlist(ctx); err != nil {
 		return err
 	}
-	app.Public("GET /v1/health", func(w http.ResponseWriter, _ *http.Request) error {
+	// Push notifications: FCM and APNs when their keys are configured, else the default that only logs.
+	sender, err := push.New(cfg.Push, pool)
+	if err != nil {
+		return err
+	}
+	if sender != nil {
+		app.Push = sender.Push
+		slog.Info("push notifications on", "platforms", sender.Platforms())
+	} else {
+		slog.Warn("push notifications are not configured: set FCM_CREDENTIALS_FILE and APNS_KEY_FILE")
+	}
+	// Health is registered on the mux directly so a load balancer's checks are
+	// never rate limited. It fails when the database cannot be reached.
+	app.Mux.Handle("GET /v1/health", httpx.H(func(w http.ResponseWriter, r *http.Request) error {
+		pctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := pool.Ping(pctx); err != nil {
+			slog.Error("health: database unreachable", "err", err)
+			return httpx.Err(http.StatusServiceUnavailable, "unavailable", "The service is starting or its database is down.")
+		}
 		return httpx.OK(w, map[string]any{"ok": true, "online": app.Hub.OnlineCount()})
-	})
+	}))
 	// One WebSocket per app session; the access token travels in ?token=.
 	app.Mux.HandleFunc("GET /v1/ws", func(w http.ResponseWriter, r *http.Request) {
 		claims, err := app.ParseAccess(httpx.BearerToken(r))

@@ -63,6 +63,7 @@
   },
   "gift": {
     "balance": "Your balance",
+    "block": "Block {{name}}",
     "category": {
       "all": "All",
       "festive": "Festive",
@@ -80,6 +81,7 @@
     "low": "Not enough coins for this gift.",
     "noCash": "Gifts are a thank-you. They have no cash value and can't be resold.",
     "note": "Add a note (optional)",
+    "noteLabel": "Note: {{note}}",
     "off": "{{name}} has gifts turned off.",
     "offTitle": "No gifts right now",
     "openCoins": "Open Coins",
@@ -88,11 +90,15 @@
     "pick": "Pick a gift",
     "received": "{{name}} sent you {{gift}}",
     "receivedPlain": "{{name}} sent a gift",
+    "receivedTitle": "Gift",
+    "reportNote": "Report this note",
     "send": "Send · {{coins}} coins",
     "sent": "Sent to {{name}}",
     "sentBody": "{{gift}} is on its way and will show on their profile.",
+    "someone": "Someone",
     "spendingPaused": "Spending is paused until your balance is back above zero.",
     "title": "Send a gift to {{name}}",
+    "viewProfile": "View {{name}}'s profile",
     "wish": "Wish"
   },
   "plus": {

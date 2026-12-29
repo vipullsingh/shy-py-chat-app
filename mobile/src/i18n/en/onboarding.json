@@ -37,6 +37,7 @@
     "invalidPhone": "Enter a valid 10-digit mobile number.",
     "locked": "Too many wrong codes. Try again after {{time}}.",
     "lockedPlain": "Too many wrong codes. Try again in 30 minutes.",
+    "resendTooSoon": "Please wait a moment before asking for another code.",
     "phoneLabel": "Mobile number",
     "phonePlaceholder": "10-digit mobile number",
     "phoneTitle": "What's your number?",
@@ -163,6 +164,7 @@
     "photoHint": "A face photo is never required. Photos are checked before others see them.",
     "photoRejected": "That photo can't be used: {{reason}}. We've kept your illustration.",
     "photoRejectedDefault": "it breaks our photo rules",
+    "photoReason": {"nudity": "it shows nudity or sexual content", "minor": "it appears to show someone under 18", "violence": "it shows violence or something graphic", "other": "it breaks our photo rules"},
     "pickIllustration": "Or pick a ShyPy illustration",
     "removePhoto": "Remove photo",
     "sub": "No real name or face photo needed.",
@@ -212,6 +214,7 @@
     "legalAnd": " and ",
     "legalPrefix": "By continuing you agree to our ",
     "legalSuffix": ".",
+    "noMethods": "Sign-in is not available right now. Please try again later.",
     "panelDot": "Panel {{n}}: {{title}}",
     "panelHint": "Panel {{n}} of {{total}}. Swipe for the next one.",
     "panels": {

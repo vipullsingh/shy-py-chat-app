@@ -35,6 +35,7 @@ type clubBrief struct {
 	MyRole      *string   `json:"myRole"`
 	MyStatus    *string   `json:"myStatus"`
 	Muted       bool      `json:"muted"`
+	Full        bool      `json:"full"` // no room for another member (K1: shown before a join attempt)
 }
 
 // club matches Club in docs/api.md.
@@ -45,7 +46,10 @@ type club struct {
 	RoomStarters string           `json:"roomStarters"`
 	SlowModeSec  int              `json:"slowModeSec"`
 	RoomsPaused  bool             `json:"roomsPaused"`
-	Full         bool             `json:"full"`
+	// BanReason is set only for a viewer who is banned from this club (K6).
+	BanReason *string `json:"banReason,omitempty"`
+	// LeadershipOffered: the leader has been away and this viewer is asked to lead the club (K5).
+	LeadershipOffered bool `json:"leadershipOffered,omitempty"`
 }
 
 // clubRow is a club as one viewer sees it, plus what handlers need for checks.
@@ -72,7 +76,7 @@ func (c *clubRow) canRead() bool {
 const clubCols = `c.id, c.name, c.description, c.cover_url, c.language, c.category, c.access, c.member_count,
 	r.id, r.title,
 	(select count(*) from room_people p where p.room_id = r.id and p.present and not p.removed and p.role = 'listener')::int as listeners,
-	m.role, m.status, coalesce(m.notif_muted, false), c.rules, c.room_starters, c.slow_mode_sec, c.rooms_paused, c.leader_id`
+	m.role, m.status, coalesce(m.notif_muted, false), c.rules, c.room_starters, c.slow_mode_sec, c.rooms_paused, c.leader_id, m.ban_reason, coalesce(c.leader_offer_to = $1, false)`
 
 const clubFrom = ` from clubs c
 	left join lateral (select id, title from rooms where club_id = c.id and status <> 'ended' order by started_at desc limit 1) r on true
@@ -88,10 +92,10 @@ func (s *svc) queryClubs(ctx context.Context, q core.Querier, viewer, tail strin
 	var out []clubRow
 	for rows.Next() {
 		var c clubRow
-		var roomID, roomTitle, role, status *string
+		var roomID, roomTitle, role, status, banReason *string
 		var listeners int
 		if err := rows.Scan(&c.ID, &c.Name, &c.Description, &c.CoverURL, &c.Language, &c.Category, &c.Access, &c.MemberCount,
-			&roomID, &roomTitle, &listeners, &role, &status, &c.Muted, &c.Rules, &c.RoomStarters, &c.SlowModeSec, &c.RoomsPaused, &c.leaderID); err != nil {
+			&roomID, &roomTitle, &listeners, &role, &status, &c.Muted, &c.Rules, &c.RoomStarters, &c.SlowModeSec, &c.RoomsPaused, &c.leaderID, &banReason, &c.LeadershipOffered); err != nil {
 			return nil, err
 		}
 		if roomID != nil && roomTitle != nil {
@@ -100,6 +104,9 @@ func (s *svc) queryClubs(ctx context.Context, q core.Querier, viewer, tail strin
 		if status != nil {
 			c.memStatus = *status
 			c.MyStatus = status
+			if *status == "banned" && banReason != nil && *banReason != "" {
+				c.BanReason = banReason
+			}
 			if role != nil && *status == "member" {
 				c.memRole = *role
 				c.MyRole = role
@@ -109,7 +116,7 @@ func (s *svc) queryClubs(ctx context.Context, q core.Querier, viewer, tail strin
 			c.Rules = []string{}
 		}
 		c.Leaders = []core.UserBrief{}
-		c.Full = c.MemberCount >= s.app.Cfg.Limits.ClubMembersMax
+		c.Full = c.MemberCount >= s.app.Limits().ClubMembersMax
 		out = append(out, c)
 	}
 	return out, rows.Err()
@@ -156,7 +163,7 @@ func (s *svc) withLeaders(ctx context.Context, c *clubRow) error {
 }
 
 func (s *svc) clubRoutes() {
-	a := s.app
+	a := clubsOnly{s.app}
 	a.Route("GET /v1/clubs", s.listClubs)
 	a.Route("POST /v1/clubs", s.createClub)
 	a.Route("GET /v1/clubs/{id}", s.getClub)
@@ -180,6 +187,7 @@ func (s *svc) clubRoutes() {
 	a.Route("GET /v1/clubs/{id}/bans", s.listBans)
 	a.Route("DELETE /v1/clubs/{id}/bans/{userId}", s.unban)
 	a.Route("POST /v1/clubs/{id}/transfer", s.transferClub)
+	a.Route("POST /v1/clubs/{id}/leadership-offer", s.answerLeadershipOffer)
 	a.Route("POST /v1/clubs/{id}/invite", s.inviteToClub)
 
 	a.Route("GET /v1/clubs/{id}/reports", s.listClubReports)
@@ -193,7 +201,9 @@ const (
 	rankLanguage  = `(c.language = any($4::text[])) desc`
 	rankLive      = `(r.id is not null) desc`
 	rankInterests = `exists(select 1 from unnest($5::text[]) i where c.category ilike i or c.name ilike '%' || i || '%' or c.description ilike '%' || i || '%') desc`
-	rankSize      = `c.member_count desc, c.id`
+	// K1: a club with recent upheld reports (ShyPy moderators acted on them) ranks below one without.
+	rankRecord = `(select count(*) from reports rp where rp.club_id = c.id and rp.status = 'actioned' and rp.closed_at > now() - make_interval(days => $8)) asc`
+	rankSize   = `c.member_count desc, c.id`
 )
 
 func (s *svc) listClubs(w http.ResponseWriter, r *http.Request) error {
@@ -211,17 +221,17 @@ func (s *svc) listClubs(w http.ResponseWriter, r *http.Request) error {
 	switch section {
 	case "live":
 		where = visible + open + ` and r.id is not null`
-		order = `listeners desc, ` + rankLanguage + `, ` + rankInterests + `, ` + rankSize
+		order = `listeners desc, ` + rankLanguage + `, ` + rankInterests + `, ` + rankRecord + `, ` + rankSize
 	case "mine":
 		where = `c.status = 'active' and m.status = 'member'`
-		order = rankLive + `, m.joined_at desc, ` + rankLanguage + `, ` + rankInterests + `, c.id`
+		order = rankLive + `, m.joined_at desc, ` + rankLanguage + `, ` + rankInterests + `, c.id, $8::int`
 	case "discover":
 		where = visible + open
-		order = rankLanguage + `, ` + rankLive + `, ` + rankInterests + `, ` + rankSize
+		order = rankLanguage + `, ` + rankLive + `, ` + rankRecord + `, ` + rankInterests + `, ` + rankSize
 	case "suggested":
 		// K1: three suggestions based on interests for someone with no clubs.
 		where = visible + ` and c.access <> 'private' and m.user_id is null`
-		order = rankInterests + `, ` + rankLanguage + `, ` + rankLive + `, ` + rankSize
+		order = rankInterests + `, ` + rankLanguage + `, ` + rankRecord + `, ` + rankLive + `, ` + rankSize
 		offset, limit = 0, 3
 	default:
 		return httpx.Validation("section", "Unknown section.")
@@ -232,7 +242,7 @@ func (s *svc) listClubs(w http.ResponseWriter, r *http.Request) error {
 	}
 	tail := `where ` + where + ` and ($2 = '' or c.category = $2) and ($3 = '' or c.name ilike $3 or c.description ilike $3)
 		order by ` + order + ` limit $6 offset $7`
-	list, err := s.queryClubs(ctx, s.app.DB, uid, tail, qs.Get("category"), likePattern(qs.Get("q")), langs, interests, limit, offset)
+	list, err := s.queryClubs(ctx, s.app.DB, uid, tail, qs.Get("category"), likePattern(qs.Get("q")), langs, interests, limit, offset, s.app.Limits().ClubRecordDays)
 	if err != nil {
 		return err
 	}
@@ -281,7 +291,7 @@ type clubInput struct {
 
 // validate checks the fields that are present and normalises them in place.
 func (in *clubInput) validate(s *svc) error {
-	l := s.app.Cfg.Limits
+	l := s.app.Limits()
 	if in.Name != nil {
 		*in.Name = strings.TrimSpace(*in.Name)
 		if err := core.CheckText(*in.Name, core.TextRule{Field: "name", Min: l.ClubNameMin, Max: l.ClubNameMax}); err != nil {
@@ -315,7 +325,7 @@ func (in *clubInput) validate(s *svc) error {
 			}
 			if !slices.Contains(presetClubRules, rule) {
 				custom++
-				if err := core.CheckText(rule, core.TextRule{Field: "rules", Min: 1, Max: clubRuleMaxLen}); err != nil {
+				if err := core.CheckText(rule, core.TextRule{Field: "rules", Min: 1, Max: s.app.Limits().ClubRuleMax}); err != nil {
 					return err
 				}
 			}
@@ -326,8 +336,8 @@ func (in *clubInput) validate(s *svc) error {
 		}
 		*in.Rules = rules
 	}
-	if in.SlowModeSec != nil && *in.SlowModeSec != 0 && (*in.SlowModeSec < slowModeMinSec || *in.SlowModeSec > slowModeMaxSec) {
-		return httpx.Validation("slowModeSec", fmt.Sprintf("Slow mode is off (0) or %d to %d seconds.", slowModeMinSec, slowModeMaxSec))
+	if in.SlowModeSec != nil && *in.SlowModeSec != 0 && (*in.SlowModeSec < s.app.Limits().SlowModeMinSec || *in.SlowModeSec > s.app.Limits().SlowModeMaxSec) {
+		return httpx.Validation("slowModeSec", fmt.Sprintf("Slow mode is off (0) or %d to %d seconds.", s.app.Limits().SlowModeMinSec, s.app.Limits().SlowModeMaxSec))
 	}
 	return nil
 }
@@ -360,9 +370,9 @@ func (s *svc) ledLimit(ctx context.Context, q core.Querier, userID string) (limi
 	var led int
 	err = q.QueryRow(ctx, `select u.plan_tier = 'plus', (select count(*) from clubs where leader_id = u.id and status = 'active')::int
 		from users u where u.id = $1`, userID).Scan(&plus, &led)
-	limit = s.app.Cfg.Limits.FreeClubsLed
+	limit = s.app.Limits().FreeClubsLed
 	if plus {
-		limit = s.app.Cfg.Limits.PlusClubsLed
+		limit = s.app.Limits().PlusClubsLed
 	}
 	return limit, plus, led >= limit, err
 }
@@ -379,7 +389,7 @@ func (s *svc) createClub(w http.ResponseWriter, r *http.Request) error {
 	if err := in.validate(s); err != nil {
 		return err
 	}
-	l := s.app.Cfg.Limits
+	l := s.app.Limits()
 	or := func(p *string, def string) string {
 		if p != nil {
 			return *p
@@ -571,7 +581,7 @@ func (s *svc) deleteClub(w http.ResponseWriter, r *http.Request) error {
 	}
 	var roomIDs []string
 	err = s.app.Tx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `update clubs set status = 'deleting', delete_at = now() + make_interval(days => $2) where id = $1 and status = 'active'`, c.ID, clubDeleteDays)
+		tag, err := tx.Exec(ctx, `update clubs set status = 'deleting', delete_at = now() + make_interval(days => $2) where id = $1 and status = 'active'`, c.ID, s.app.Limits().ClubDeleteDays)
 		if err != nil {
 			return err
 		}
@@ -595,9 +605,10 @@ func (s *svc) deleteClub(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	text := fmt.Sprintf("%s was deleted by its leader. Its chat and topics will be removed in %d days.", c.Name, clubDeleteDays)
+	text := fmt.Sprintf("%s was deleted by its leader. Its chat and topics will be removed in %d days.", c.Name, s.app.Limits().ClubDeleteDays)
+	textHI := fmt.Sprintf("%s को उसके लीडर ने हटा दिया है। इसकी चैट और टॉपिक %d दिन में हटा दिए जाएँगे।", c.Name, s.app.Limits().ClubDeleteDays)
 	s.fanout(members, func(ctx context.Context, id string) {
-		s.app.Notify(ctx, core.Notice{UserID: id, Kind: "club_role", Text: text, NoPush: true})
+		s.app.Notify(ctx, core.Notice{UserID: id, Kind: "club_role", Text: text, TextHI: textHI, NoPush: true, Target: &core.Target{Type: "clubs", ID: c.ID}})
 	})
 	return httpx.NoContent(w)
 }
@@ -625,7 +636,7 @@ func (s *svc) addMember(ctx context.Context, tx pgx.Tx, clubID, userID, status s
 		if err := tx.QueryRow(ctx, `select member_count from clubs where id = $1`, clubID).Scan(&count); err != nil {
 			return err
 		}
-		if count >= s.app.Cfg.Limits.ClubMembersMax {
+		if count >= s.app.Limits().ClubMembersMax {
 			return httpx.Conflict("club_full", "This club is full.")
 		}
 		if _, err := tx.Exec(ctx, `update clubs set member_count = member_count + 1 where id = $1`, clubID); err != nil {

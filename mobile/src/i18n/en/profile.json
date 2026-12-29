@@ -18,11 +18,13 @@
     "devices": "Active devices",
     "export": "Download my data",
     "exportAction": "Request my data",
-    "exportBody": "We'll put together a copy of your profile, topics, chats and settings and email you a link.",
+    "exportBody": "We'll put together a copy of your profile, topics, chats and settings for you to download.",
     "exportDoneTitle": "Request received",
-    "exportQueued": "We're preparing your data. You'll get an email when it's ready.",
-    "exportQueuedEmail": "We're preparing your data. We'll send the link to {{email}}.",
-    "exportSub": "Get a copy by email",
+    "exportDownload": "Download",
+    "exportQueued": "We're preparing your data. We'll tell you in Activity when it's ready to download.",
+    "exportReady": "Your data is ready. The download link works until {{date}}.",
+    "exportReadyTitle": "Your data is ready",
+    "exportSub": "Get a copy of what ShyPy holds about you",
     "lastSeen": "Last active {{when}}",
     "logoutDevice": "Log out {{device}}",
     "logoutDeviceBody": "That device will need to sign in again.",
@@ -292,6 +294,21 @@
     "learning": "Learning"
   },
   "loadMore": "Show more",
+  "methods": {
+    "add": "Add",
+    "addEmail": "Add an email",
+    "addEmailBody": "We'll send a code to this email. After that you can sign in with it too.",
+    "addPhone": "Add a phone number",
+    "addPhoneBody": "We'll send a code to this number. After that you can sign in with it too.",
+    "added": "Sign-in method added",
+    "inUse": "This is already used by another account.",
+    "last": "Add another way to sign in before you remove this one.",
+    "remove": "Remove",
+    "removeBody": "You won't be able to sign in with {{label}} any more. Your other sign-in methods keep working.",
+    "removeLabel": "Remove {{method}} sign-in",
+    "removeTitle": "Remove {{method}} sign-in?",
+    "removed": "Sign-in method removed"
+  },
   "notif": {
     "from": "From",
     "offersSub": "Off until you choose to turn it on",
@@ -360,6 +377,8 @@
     "notAccepting": "Not taking talk requests right now.",
     "otherInterests": "More interests",
     "photo": "Photo {{n}} of {{name}}",
+    "photoHint": "Opens Report and Block for this photo",
+    "photoMenu": "Photo",
     "privateBody": "{{name}} keeps their profile private.",
     "privateTitle": "Private profile",
     "removeFave": "Remove from Faves",
@@ -367,6 +386,7 @@
     "removeFromTheirsSub": "They won't be told.",
     "removedFromTheirs": "You're off {{name}}'s Faves",
     "report": "Report {{name}}",
+    "reportPhoto": "Report this photo",
     "requestSent": "Message request sent to {{name}}",
     "share": "Share profile",
     "sharedClubs": "Shared clubs",
@@ -415,12 +435,21 @@
       "none": "No one"
     }
   },
+  "removedChats": {
+    "empty": "No removed chats",
+    "lastActive": "Last active {{date}}",
+    "note": "Putting a chat back doesn't bring back the messages you cleared. The other person always keeps their copy.",
+    "open": "Open",
+    "restore": "Put back",
+    "restoreName": "Put the chat with {{name}} back in Chats",
+    "restored": "The chat with {{name}} is back in Chats"
+  },
   "settings": {
     "about": "About",
     "account": "Account",
     "app": "App",
     "archived": "Archived and cleared chats",
-    "archivedBody": "Cleared chats are removed from this device and your account only. The other person keeps their copy. Deleted chats can't be brought back.",
+    "archivedBody": "Chats you delete are listed here and can be put back. Clearing a chat removes its messages from your account only; the other person keeps their copy, and cleared messages can't be brought back.",
     "blocked": "Blocked people",
     "calls": "Calls",
     "coins": "Coins",
@@ -449,6 +478,7 @@
       "light": "Light",
       "system": "System"
     },
+    "tickets": "My requests",
     "title": "Settings",
     "version": "ShyPy {{version}}"
   },
@@ -484,6 +514,19 @@
     "sendAgain": "Try sending again",
     "sent": "Sent. We'll get back to you.",
     "subject": "Subject"
+  },
+  "tickets": {
+    "answered": "Answered",
+    "contact": "Contact us",
+    "due": "reply due by {{date}}",
+    "empty": "No requests yet",
+    "emptyBody": "Complaints to the Grievance Officer and messages to support show up here with their replies.",
+    "open": "Waiting for a reply",
+    "reply": "Reply",
+    "replyOn": "Reply on {{date}}",
+    "sentContact": "Support request, sent {{date}}",
+    "sentGrievance": "Complaint, sent {{date}}",
+    "title": "My requests"
   },
   "time": {
     "day": "{{n}} d ago",

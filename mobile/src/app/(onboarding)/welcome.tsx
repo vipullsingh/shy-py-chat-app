@@ -15,6 +15,7 @@ import { Glass, GlassScope, PhotoBackdrop, type BackdropPhoto } from '@/features
 import { LINKS } from '@/features/onboarding/links';
 import { OAuthCancelled, signInWithProvider, type OAuthProvider } from '@/features/onboarding/oauth';
 import { UpdateGate } from '@/features/onboarding/UpdateGate';
+import { useMeta } from '@/features/onboarding/useMeta';
 import i18n, { currentLanguage, LANGUAGES, setLanguage, type AppLanguage } from '@/i18n';
 import { useReduceMotion } from '@/lib/a11y';
 import { useOnline } from '@/lib/online';
@@ -51,6 +52,15 @@ export default function O2Welcome() {
   const [busy, setBusy] = useState<OAuthProvider | null>(null);
   const [failed, setFailed] = useState(false);
   const [adultsOnly, setAdultsOnly] = useState(false);
+  // The server says which sign-in methods work (GET /meta). Until it answers, phone codes stay
+  // hidden: they need an SMS provider, which is not set up yet.
+  const methods = useMeta().data?.signIn ?? { phone: false, email: true, google: true, apple: true };
+  const offered = [
+    methods.phone ? ('phone' as const) : null,
+    methods.google ? ('google' as const) : null,
+    methods.apple && Platform.OS === 'ios' ? ('apple' as const) : null,
+    methods.email ? ('email' as const) : null,
+  ].filter((m) => m !== null);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const [steering, setSteering] = useState(false);
   const reduceMotion = useReduceMotion();
@@ -190,10 +200,41 @@ export default function O2Welcome() {
                 </Text>
               </View>
             ) : null}
-            <Button label={t('welcome.phone')} icon="phone" onPress={() => openCode('phone')} disabled={!!busy} />
-            <Button kind="glass" height={48} label={t('welcome.google')} icon="google" loading={busy === 'google'} disabled={!online || (!!busy && busy !== 'google')} onPress={() => void oauth('google')} />
-            {Platform.OS === 'ios' ? <Button kind="glass" height={48} label={t('welcome.apple')} icon="apple" loading={busy === 'apple'} disabled={!online || (!!busy && busy !== 'apple')} onPress={() => void oauth('apple')} /> : null}
-            <Button kind="ghost" height={44} full label={t('welcome.email')} icon="mail" onPress={() => openCode('email')} disabled={!!busy} />
+            {/* The server says which methods work (GET /meta); the first on offer is the one
+                primary button, the rest stay quiet glass/ghost. */}
+            {offered.map((method, i) => {
+              const primary = i === 0;
+              if (method === 'phone' || method === 'email')
+                return (
+                  <Button
+                    key={method}
+                    kind={primary ? undefined : 'ghost'}
+                    height={primary ? undefined : 44}
+                    full={primary ? undefined : true}
+                    label={t(`welcome.${method}`)}
+                    icon={method === 'phone' ? 'phone' : 'mail'}
+                    onPress={() => openCode(method)}
+                    disabled={!!busy}
+                  />
+                );
+              return (
+                <Button
+                  key={method}
+                  kind={primary ? undefined : 'glass'}
+                  height={primary ? undefined : 48}
+                  label={t(`welcome.${method}`)}
+                  icon={method}
+                  loading={busy === method}
+                  disabled={!online || (!!busy && busy !== method)}
+                  onPress={() => void oauth(method)}
+                />
+              );
+            })}
+            {offered.length === 0 ? (
+              <Text variant="label" align="center" style={{ color: night.ink2 }}>
+                {t('welcome.noMethods')}
+              </Text>
+            ) : null}
             <Text variant="caption" align="center" style={{ color: night.ink2 }}>
               {t('welcome.legalPrefix')}
               <Text variant="caption" weight="bold" color="primaryText" accessibilityRole="link" onPress={() => openLink(LINKS.terms)}>

@@ -17,7 +17,7 @@ import { useOnline } from '@/lib/online';
 import { useSocketEvent } from '@/realtime/socket';
 import { queryClient, toast, useBadges, useLimit, useUI } from '@/state';
 import { useTheme } from '@/theme';
-import { Button, Dialog, EmptyState, ErrorRetry, Field, Screen, SkeletonList, Tabs, TopBar } from '@/ui';
+import { Button, Dialog, EmptyState, ErrorRetry, Field, Screen, SkeletonList, SwipeRow, Tabs, TopBar } from '@/ui';
 
 export default function M1Chats() {
   const bottomPad = useTabBarSpace() + 16;
@@ -153,7 +153,14 @@ export default function M1Chats() {
         }}
         renderItem={({ item }) =>
           tab === 'chats' ? (
-            <ConversationRow conv={item} onPress={() => router.push(`/chat/${item.id}`)} onLongPress={() => setMenu(item)} />
+            <SwipeRow
+              actions={[
+                { key: 'pin', icon: 'pin', label: item.pinned ? t('list.unpin') : t('list.pin'), disabled: !online, onPress: () => pin(item) },
+                { key: 'mute', icon: 'moon', label: item.muted ? t('list.unmute') : t('list.mute'), disabled: !online, onPress: () => update.mutate({ conv: item, patch: { muted: !item.muted } }) },
+                { key: 'delete', icon: 'trash', label: t('list.delete'), danger: true, disabled: !online, onPress: () => setConfirmDelete(item) },
+              ]}>
+              <ConversationRow conv={item} onPress={() => router.push(`/chat/${item.id}`)} onLongPress={() => setMenu(item)} />
+            </SwipeRow>
           ) : (
             <RequestCard
               conv={item}

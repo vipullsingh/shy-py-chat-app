@@ -7,8 +7,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"fmt"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/core"
 	"github.com/vipullsingh/shy-py-chat-app/backend/internal/httpx"
+	"strings"
+	"unicode/utf8"
 )
 
 type messageReaction struct {
@@ -183,12 +186,20 @@ func (s *svc) listMessages(w http.ResponseWriter, r *http.Request) error {
 		}
 		beforeID = &before
 	}
+	// ?q= searches the text of the whole conversation (M2), not just what the app has loaded.
+	// The term is matched literally and is never logged.
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if n := utf8.RuneCountInString(q); q != "" && (n < searchMinLen || n > searchMaxLen) {
+		return httpx.Validation("q", fmt.Sprintf("Search for %d to %d characters.", searchMinLen, searchMaxLen))
+	}
+	like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
 	_, limit := httpx.Page(r)
 	ids, err := stringIDs(ctx, s.app.DB, `select m.id from messages m
 		left join conversation_state st on st.conversation_id = m.conversation_id and st.user_id = $2
 		where m.conversation_id = $1 and not ($2::uuid = any(m.deleted_for)) and m.created_at > coalesce(st.cleared_at, '-infinity')
 		  and ($3::uuid is null or (m.created_at, m.id) < (select b.created_at, b.id from messages b where b.id = $3::uuid))
-		order by m.created_at desc, m.id desc limit $4`, id, uid, beforeID, limit+1)
+		  and ($5 = '' or (m.kind = 'text' and m.status <> 'deleted' and m.body ilike $6))
+		order by m.created_at desc, m.id desc limit $4`, id, uid, beforeID, limit+1, q, like)
 	if err != nil {
 		return err
 	}
@@ -223,7 +234,7 @@ func (s *svc) sendMessage(w http.ResponseWriter, r *http.Request) error {
 	if len(in.ClientID) > 64 {
 		return httpx.Validation("clientId", "Too long.")
 	}
-	l := s.app.Cfg.Limits
+	l := s.app.Limits()
 	if err := s.app.Require(ctx, s.app.DB, uid, "messages"); err != nil {
 		return err
 	}
@@ -378,7 +389,7 @@ func (s *svc) messageRow(ctx context.Context, id, userID string) (messageRow, er
 			coalesce(m.sender_id = $2, false), m.created_at < now() - make_interval(secs => $3)
 		from messages m join conversations c on c.id = m.conversation_id
 		where m.id = $1 and (c.user_a = $2 or c.user_b = $2) and not ($2::uuid = any(m.deleted_for))`,
-		id, userID, float64(s.app.Cfg.Limits.DeleteForAllSec)).Scan(&m.ConvID, &m.Peer, &m.Status, &m.ConvStatus, &m.Mine, &m.TooLate)
+		id, userID, float64(s.app.Limits().DeleteForAllSec)).Scan(&m.ConvID, &m.Peer, &m.Status, &m.ConvStatus, &m.Mine, &m.TooLate)
 	if core.IsNoRows(err) {
 		return m, httpx.ErrNotFound
 	}

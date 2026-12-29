@@ -2,7 +2,10 @@ package money
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -163,4 +166,75 @@ func isPlatformError(err error) bool {
 	d, _ := he.Details.(map[string]string)
 	_, ok := d["platform"]
 	return ok
+}
+
+// ---------- store refund notices ----------
+
+// RefundNotifier is implemented by a store verifier that can also read the
+// store's server notifications (App Store Server Notifications, Google Play
+// real-time developer notifications). ParseRefund checks that the notice
+// really comes from the store and returns the transaction it refunds;
+// refunded is false for every other kind of notice.
+type RefundNotifier interface {
+	ParseRefund(ctx context.Context, platform string, header http.Header, body []byte) (transactionID string, refunded bool, err error)
+}
+
+// noticeMax bounds a store notice body.
+const noticeMax = 1 << 20
+
+// storeNotice is the webhook the stores call. A refund takes the coins back
+// (or ends Plus) exactly once, the same way an admin's manual refund does.
+// Anything that is not a refund of a purchase we know is acknowledged and
+// ignored, so the store does not keep retrying it.
+func (s *service) storeNotice(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	platform := r.PathValue("platform")
+	body, err := io.ReadAll(io.LimitReader(r.Body, noticeMax+1))
+	if err != nil || len(body) > noticeMax {
+		return httpx.Validation("body", "The notice is too large.")
+	}
+	var ident string
+	switch platform {
+	case "ios", "android":
+		notifier, ok := s.store.(RefundNotifier)
+		if !ok {
+			return errStoreNotConfigured
+		}
+		tx, refunded, err := notifier.ParseRefund(ctx, platform, r.Header, body)
+		if err != nil {
+			slog.Warn("store notice refused", "platform", platform, "err", err)
+			return httpx.ErrUnauthorized
+		}
+		if !refunded || tx == "" {
+			return httpx.NoContent(w)
+		}
+		ident = "tx:" + tx
+	case "dev":
+		// Dev servers only: {"receipt": "..."} names a test purchase.
+		if !s.app.Cfg.Dev() {
+			return httpx.ErrNotFound
+		}
+		var in struct {
+			Receipt string `json:"receipt"`
+		}
+		if json.Unmarshal(body, &in) != nil || strings.TrimSpace(in.Receipt) == "" {
+			return httpx.Validation("receipt", "Name the test purchase.")
+		}
+		ident = in.Receipt
+	default:
+		return httpx.ErrNotFound
+	}
+	var purchaseID string
+	err = s.app.DB.QueryRow(ctx, `select id::text from purchases where receipt_hash = $1`, core.Hash(platform+":"+ident)).Scan(&purchaseID)
+	if core.IsNoRows(err) {
+		slog.Warn("store refund for an unknown purchase", "platform", platform)
+		return httpx.NoContent(w)
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := s.refundPurchase(ctx, purchaseID, nil); err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
 }

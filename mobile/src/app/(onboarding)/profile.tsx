@@ -68,7 +68,7 @@ export default function O6Profile() {
     } catch (e) {
       // A rejected photo falls back to the illustration and says why.
       setPhoto(null);
-      if (e instanceof ApiError && e.code === 'content_rejected') setPhotoNote(t('profile.photoRejected', { reason: typeof e.details.reason === 'string' ? e.details.reason : t('profile.photoRejectedDefault') }));
+      if (e instanceof ApiError && e.code === 'content_rejected') setPhotoNote(t('profile.photoRejected', { reason: t(`profile.photoReason.${String(e.details.reasonCode)}`, { defaultValue: t('profile.photoRejectedDefault') }) }));
       else if (e instanceof ApiError && e.isNetwork) setPhotoNote(t('common:error.network'));
       else setPhotoNote(t('profile.photoFailed'));
     } finally {

@@ -9,7 +9,7 @@ import { ApiError } from '@/api/client';
 import type { Lang, Me } from '@/api/models';
 import { profileApi, type AvatarInput, type MePatch } from '@/api/profile';
 import { settingsApi } from '@/api/settings';
-import { AvatarSheet, InterestsSheet, LanguagesSheet, WISHLIST_MAX, WishlistSheet, pickImage } from '@/features/profile/EditSheets';
+import { AvatarSheet, InterestsSheet, LanguagesSheet, WishlistSheet, pickImage } from '@/features/profile/EditSheets';
 import { AVATAR_SHAPES, ProfileAvatar } from '@/features/profile/ProfileAvatar';
 import { OptionSheet, QueryGate, daysUntil, explain, openPlus, qk, setMeCache, showError, useMeQuery, useMeta, useMoneyEnabled, usePlus } from '@/features/profile/shared';
 import { useAfterSheet } from '@/lib/afterSheet';
@@ -19,6 +19,7 @@ import { queryClient } from '@/state/query';
 import { toast } from '@/state/ui';
 import { avatarPalette, border, useTheme } from '@/theme';
 import { Button, Card, Cover, Dialog, Field, Icon, ListGroup, ListRow, Screen, SectionLabel, SkeletonList, Tag, Text, TopBar } from '@/ui';
+import { useNames } from '@/features/onboarding/useMeta';
 
 type Gender = Me['genderRaw'];
 const GENDERS: Gender[] = ['woman', 'man', 'non_binary', 'na'];
@@ -143,6 +144,7 @@ function Photos({ me }: { me: Me }) {
 
 function Form({ me, showGender }: { me: Me; showGender: boolean }) {
   const { t } = useTranslation('profile');
+  const names = useNames();
   const { c } = useTheme();
   const online = useOnline();
   const meta = useMeta();
@@ -150,6 +152,8 @@ function Form({ me, showGender }: { me: Me; showGender: boolean }) {
   const money = useMoneyEnabled();
   const nicknameMin = useLimit('nicknameMin', 3);
   const nicknameMax = useLimit('nicknameMax', 20);
+  const languagesMax = useLimit('languagesMax', 5);
+  const wishlistMax = useLimit('wishlistMax', 20);
   const bioMax = useLimit('bioMax', 300);
   const interestsMax = useLimit('interestsMax', 15);
   const changeDays = useLimit('nicknameChangeDays', 14);
@@ -242,7 +246,7 @@ function Form({ me, showGender }: { me: Me; showGender: boolean }) {
     },
   });
 
-  const stateOptions = [{ value: '', label: t('edit.stateNone') }, ...(meta.data?.states ?? (base.state ? [base.state] : [])).map((s) => ({ value: s, label: s }))];
+  const stateOptions = [{ value: '', label: t('edit.stateNone') }, ...(meta.data?.states ?? (base.state ? [base.state] : [])).map((s) => ({ value: s, label: names.state(s) }))];
   const langNames = draft.languages.map((l) => meta.data?.languages.find((m) => m.code === l.code)?.name ?? l.code.toUpperCase()).join(', ');
   const previewName = draft.nickname || me.nickname;
   const palette = avatarPalette.map(([bg]) => bg.toUpperCase());
@@ -299,14 +303,14 @@ function Form({ me, showGender }: { me: Me; showGender: boolean }) {
       <ListGroup>
         <ListRow title={t('edit.gender')} value={t(`gender.${draft.gender}`)} onPress={() => setSheet('gender')} />
         <ListRow title={t('edit.showGender')} sub={draft.gender === 'na' ? t('edit.showGenderNa') : undefined} toggle={draft.gender !== 'na' && draft.showGender} disabled={draft.gender === 'na'} onToggle={(showGender) => set({ showGender })} />
-        <ListRow title={t('edit.state')} value={draft.state ?? t('edit.stateNone')} onPress={() => setSheet('state')} />
+        <ListRow title={t('edit.state')} value={names.state(draft.state) || t('edit.stateNone')} onPress={() => setSheet('state')} />
         <ListRow title={t('edit.showState')} sub={t('edit.showStateSub')} toggle={!!draft.state && draft.showState} disabled={!draft.state} onToggle={(showState) => set({ showState })} />
       </ListGroup>
 
       <ListGroup>
         <ListRow title={t('edit.languages')} sub={langNames || t('edit.none')} onPress={() => setSheet('languages')} />
         <ListRow title={t('edit.interests')} value={t('edit.countOf', { count: draft.interests.length, max: interestsMax })} onPress={() => setSheet('interests')} />
-        {money ? <ListRow title={t('edit.wishlist')} value={t('edit.giftCount', { count: draft.wishlist.length, max: WISHLIST_MAX })} onPress={() => setSheet('wishlist')} /> : null}
+        {money ? <ListRow title={t('edit.wishlist')} value={t('edit.giftCount', { count: draft.wishlist.length, max: wishlistMax })} onPress={() => setSheet('wishlist')} /> : null}
       </ListGroup>
       {fieldErrors.languages || fieldErrors.interests || fieldErrors.wishlist ? (
         <Text variant="caption" color="dangerInk" style={{ marginTop: -12 }}>
@@ -379,9 +383,9 @@ function Form({ me, showGender }: { me: Me; showGender: boolean }) {
       />
       <OptionSheet visible={sheet === 'gender'} title={t('edit.gender')} options={GENDERS.map((g) => ({ value: g, label: t(`gender.${g}`) }))} value={draft.gender} onPick={(gender) => set({ gender })} onClose={() => setSheet(null)} />
       <OptionSheet visible={sheet === 'state'} title={t('edit.state')} options={stateOptions} value={draft.state ?? ''} onPick={(state) => set({ state: state || null })} onClose={() => setSheet(null)} />
-      <LanguagesSheet visible={sheet === 'languages'} onClose={() => setSheet(null)} value={draft.languages} onChange={(languages) => set({ languages })} max={5} />
+      <LanguagesSheet visible={sheet === 'languages'} onClose={() => setSheet(null)} value={draft.languages} onChange={(languages) => set({ languages })} max={languagesMax} />
       <InterestsSheet visible={sheet === 'interests'} onClose={() => setSheet(null)} value={draft.interests} onChange={(interests) => set({ interests })} max={interestsMax} />
-      <WishlistSheet visible={sheet === 'wishlist'} onClose={() => setSheet(null)} value={draft.wishlist} onChange={(wishlist) => set({ wishlist })} />
+      <WishlistSheet visible={sheet === 'wishlist'} onClose={() => setSheet(null)} value={draft.wishlist} onChange={(wishlist) => set({ wishlist })} max={wishlistMax} />
 
       <Dialog
         visible={leave}

@@ -183,7 +183,7 @@ func (s *service) cards(ctx context.Context, v viewer, ids []string) ([]card, er
 
 // carouselLimits reports what is left of the free daily Carousel limits (nil = unlimited).
 func (s *service) carouselLimits(ctx context.Context, me string) (cardsLeft, requestsLeft *int, err error) {
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	if cardsLeft, err = s.app.Remaining(ctx, s.app.DB, me, usageCarouselCards, lim.FreeCarouselCards); err != nil {
 		return nil, nil, err
 	}
@@ -203,7 +203,7 @@ func (s *service) carouselLimits(ctx context.Context, me string) (cardsLeft, req
 
 // countCard uses up one of the free daily Carousel cards (a card counts once it is skipped or asked).
 func (s *service) countCard(ctx context.Context, q core.Querier, me string) error {
-	return s.app.Use(ctx, q, me, usageCarouselCards, s.app.Cfg.Limits.FreeCarouselCards, true, "You've seen today's Carousel cards.")
+	return s.app.Use(ctx, q, me, usageCarouselCards, s.app.Limits().FreeCarouselCards, true, "You've seen today's Carousel cards.")
 }
 
 var errSwitchOff = httpx.Conflict("switch_off", "Turn on Available to talk to use the Carousel.")
@@ -217,7 +217,7 @@ func (s *service) carousel(w http.ResponseWriter, r *http.Request) error {
 	if !v.Available {
 		return errSwitchOff
 	}
-	lim := s.app.Cfg.Limits
+	lim := s.app.Limits()
 	cardsLeft, requestsLeft, err := s.carouselLimits(ctx, me)
 	if err != nil {
 		return err
@@ -307,7 +307,7 @@ func (s *service) carouselUndo(w http.ResponseWriter, r *http.Request) error {
 	var at time.Time
 	err = s.app.DB.QueryRow(ctx, `select skipped_id, at from carousel_skips k
 		where k.user_id = $1 and k.at > now() - make_interval(hours => $2) and `+core.NotBlockedSQL("k.skipped_id", "$1")+`
-		order by k.at desc limit 1`, me, s.app.Cfg.Limits.SkipReturnHours).Scan(&id, &at)
+		order by k.at desc limit 1`, me, s.app.Limits().SkipReturnHours).Scan(&id, &at)
 	if core.IsNoRows(err) {
 		return nothing
 	}

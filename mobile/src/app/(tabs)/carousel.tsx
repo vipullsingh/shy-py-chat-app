@@ -15,7 +15,7 @@ import { carouselApi, type CarouselCard, type CarouselDeck } from '@/api/carouse
 import { clockTime, openTalk, showActionError, useIsPlusMember } from '@/features/home/helpers';
 import { UserAvatar } from '@/features/home/UserAvatar';
 import { useSlow } from '@/features/home/useSlow';
-import { languageName, useMeta } from '@/features/onboarding/useMeta';
+import { languageName, useMeta, useNames } from '@/features/onboarding/useMeta';
 import { useTabBarSpace } from '@/lib/layout';
 import { useOnline } from '@/lib/online';
 import { useAuth, useConfig, useLimit } from '@/state/auth';
@@ -32,6 +32,7 @@ const DECK_KEY = ['carousel'] as const;
 function PersonCard({ card, onMenu }: { card: CarouselCard; onMenu?: () => void }) {
   const { c } = useTheme();
   const { t } = useTranslation('home');
+  const names = useNames();
   const meta = useMeta();
   const [bg] = avatarColors(card.nickname);
   return (
@@ -53,7 +54,7 @@ function PersonCard({ card, onMenu }: { card: CarouselCard; onMenu?: () => void 
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <Icon name="pin" size={16} color={c.ink2} />
               <Text variant="label" weight="regular" color="ink2">
-                {card.state}
+                {names.state(card.state)}
               </Text>
             </View>
           ) : null}

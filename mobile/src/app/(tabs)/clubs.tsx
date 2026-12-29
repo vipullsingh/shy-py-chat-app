@@ -10,7 +10,7 @@ import { flat } from '@/features/chats/data';
 import { useDebounced, useSlow } from '@/features/chats/format';
 import { DiscoverCard, LiveTile, MyClubRow } from '@/features/clubs/ClubCards';
 import { useClubActions, useClubList } from '@/features/clubs/data';
-import { useMeta } from '@/features/onboarding/useMeta';
+import { useMeta, useNames } from '@/features/onboarding/useMeta';
 import { useTabBarSpace } from '@/lib/layout';
 import { useOnline } from '@/lib/online';
 import { useSocketEvent } from '@/realtime/socket';
@@ -22,6 +22,7 @@ export default function K1Clubs() {
   const bottomPad = useTabBarSpace() + 16;
   const { c } = useTheme();
   const { t } = useTranslation('clubs');
+  const names = useNames();
   const online = useOnline();
   const enabled = useConfig().features?.clubs !== false;
   const meta = useMeta().data;
@@ -166,7 +167,7 @@ export default function K1Clubs() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 12 }}>
             <Chip label={t('home.allCategories')} active={category === ''} onPress={() => setCategory('')} />
             {(meta?.clubCategories ?? []).map((k) => (
-              <Chip key={k.key} label={k.name} active={category === k.key} onPress={() => setCategory(k.key)} />
+              <Chip key={k.key} label={names.clubCategory(k.key)} active={category === k.key} onPress={() => setCategory(k.key)} />
             ))}
           </ScrollView>
           <View style={{ paddingHorizontal: 16, gap: 10 }}>

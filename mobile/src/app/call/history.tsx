@@ -1,7 +1,7 @@
 // C8 Call history. Spec: docs/screens/C8.md. Design: design/screens/dark/C8-call-history.svg
 import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 
@@ -10,12 +10,12 @@ import { errorMessage, type Page } from '@/api/client';
 import { MessageRequestDialog } from '@/features/calls/MessageRequestDialog';
 import { avatarUri } from '@/features/calls/util';
 import { useOnline } from '@/lib/online';
+import { useLimit } from '@/state/auth';
 import { queryClient } from '@/state/query';
 import { toast, useUI } from '@/state/ui';
 import { useTheme } from '@/theme';
-import { Avatar, EmptyState, ErrorRetry, Icon, IconButton, ListGroup, ListRow, Screen, Sheet, SkeletonList, Text, TopBar } from '@/ui';
+import { Avatar, EmptyState, ErrorRetry, Icon, IconButton, ListGroup, ListRow, Screen, Sheet, SkeletonList, SwipeRow, Text, TopBar, useSlow } from '@/ui';
 
-const REPORT_DAYS = 30;
 type Pages = InfiniteData<Page<Call>, string | null>;
 
 const patchHistory = (fn: (items: Call[]) => Call[]) => queryClient.setQueryData<Pages>(callKeys.history, (old) => (old ? { ...old, pages: old.pages.map((p) => ({ ...p, items: fn(p.items) })) } : old));
@@ -47,19 +47,11 @@ export default function C8CallHistory() {
   });
   const [menu, setMenu] = useState<Call | null>(null);
   const [messageTo, setMessageTo] = useState<{ id: string; nickname: string } | null>(null);
-  const [slow, setSlow] = useState(false);
   const [opened] = useState(() => Date.now());
   const calls = (query.data?.pages.flatMap((p) => p?.items ?? []) ?? []).filter((x) => x.status === 'ended');
 
   // Skeletons give way to a retry state after 10 seconds (PRD section 2).
-  useEffect(() => {
-    if (!query.isPending) return;
-    const timer = setTimeout(() => setSlow(true), 10_000);
-    return () => {
-      clearTimeout(timer);
-      setSlow(false);
-    };
-  }, [query.isPending]);
+  const slow = useSlow(query.isPending);
 
   const length = (sec: number) => (sec < 60 ? t('history.seconds', { count: Math.max(1, Math.round(sec)) }) : t('history.minutes', { count: Math.round(sec / 60) }));
 
@@ -104,55 +96,58 @@ export default function C8CallHistory() {
     }
   };
 
-  const canReport = (call: Call) => !!call.peer && opened - Date.parse(call.endedAt ?? call.startedAt ?? '') < REPORT_DAYS * 86_400_000;
+  const reportDays = useLimit('callReportDays', 30);
+  const canReport = (call: Call) => !!call.peer && opened - Date.parse(call.endedAt ?? call.startedAt ?? '') < reportDays * 86_400_000;
 
   const row = ({ item }: { item: Call }) => {
     const peer = item.peer;
     const when = [dayLabel(item.endedAt ?? item.startedAt, i18n.language, t), length(item.durationSec)].filter(Boolean).join(' · ');
     const topic = item.topic?.text ?? t('history.noTopic');
     return (
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8 }}>
-        <Pressable
-          onPress={peer ? () => router.push(`/user/${peer.id}`) : undefined}
-          onLongPress={() => setMenu(item)}
-          accessibilityRole="button"
-          accessibilityLabel={`${peer?.nickname ?? t('common:unavailableUser')}, ${when}, ${topic}`}
-          accessibilityHint={t('history.rowHint')}
-          style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 80, paddingVertical: 10, opacity: pressed ? 0.7 : 1 })}>
-          {peer ? (
-            <Avatar name={peer.nickname} uri={avatarUri(peer)} size={44} />
-          ) : (
-            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="user" size={22} color="ink3" />
+      <SwipeRow actions={[{ key: 'delete', icon: 'trash', label: t('history.delete'), danger: true, disabled: !online, onPress: () => void remove(item) }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8 }}>
+          <Pressable
+            onPress={peer ? () => router.push(`/user/${peer.id}`) : undefined}
+            onLongPress={() => setMenu(item)}
+            accessibilityRole="button"
+            accessibilityLabel={`${peer?.nickname ?? t('common:unavailableUser')}, ${when}, ${topic}`}
+            accessibilityHint={t('history.rowHint')}
+            style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 80, paddingVertical: 10, opacity: pressed ? 0.7 : 1 })}>
+            {peer ? (
+              <Avatar name={peer.nickname} uri={avatarUri(peer)} size={44} />
+            ) : (
+              <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="user" size={22} color="ink3" />
+              </View>
+            )}
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text weight="bold" color={peer ? 'ink' : 'ink3'} numberOfLines={1}>
+                {peer?.nickname ?? t('common:unavailableUser')}
+              </Text>
+              <Text variant="caption" size={12.5} color="ink2" numberOfLines={1}>
+                {when}
+              </Text>
+              <Text variant="caption" size={12.5} color="ink3" numberOfLines={1}>
+                {topic}
+              </Text>
             </View>
-          )}
-          <View style={{ flex: 1, gap: 1 }}>
-            <Text weight="bold" color={peer ? 'ink' : 'ink3'} numberOfLines={1}>
-              {peer?.nickname ?? t('common:unavailableUser')}
-            </Text>
-            <Text variant="caption" size={12.5} color="ink2" numberOfLines={1}>
-              {when}
-            </Text>
-            <Text variant="caption" size={12.5} color="ink3" numberOfLines={1}>
-              {topic}
-            </Text>
-          </View>
-        </Pressable>
-        {peer ? (
-          <>
-            <Pressable
-              onPress={online ? () => void toggleFave(item) : undefined}
-              accessibilityRole="button"
-              accessibilityState={{ selected: item.peerIsFave, disabled: !online }}
-              accessibilityLabel={item.peerIsFave ? t('history.unfaveA11y', { name: peer.nickname }) : t('history.faveA11y', { name: peer.nickname })}
-              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: online ? 1 : 0.4 }}>
-              <Icon name="heart" size={22} color={item.peerIsFave ? 'primary' : 'ink3'} filled={item.peerIsFave} />
-            </Pressable>
-            <IconButton icon="chat" size={22} label={t('history.messageA11y', { name: peer.nickname })} color={c.ink2} disabled={!online} onPress={() => void message(item)} />
-          </>
-        ) : null}
-        <IconButton icon="more" size={22} label={t('history.moreA11y')} color={c.ink3} onPress={() => setMenu(item)} />
-      </View>
+          </Pressable>
+          {peer ? (
+            <>
+              <Pressable
+                onPress={online ? () => void toggleFave(item) : undefined}
+                accessibilityRole="button"
+                accessibilityState={{ selected: item.peerIsFave, disabled: !online }}
+                accessibilityLabel={item.peerIsFave ? t('history.unfaveA11y', { name: peer.nickname }) : t('history.faveA11y', { name: peer.nickname })}
+                style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: online ? 1 : 0.4 }}>
+                <Icon name="heart" size={22} color={item.peerIsFave ? 'primary' : 'ink3'} filled={item.peerIsFave} />
+              </Pressable>
+              <IconButton icon="chat" size={22} label={t('history.messageA11y', { name: peer.nickname })} color={c.ink2} disabled={!online} onPress={() => void message(item)} />
+            </>
+          ) : null}
+          <IconButton icon="more" size={22} label={t('history.moreA11y')} color={c.ink3} onPress={() => setMenu(item)} />
+        </View>
+      </SwipeRow>
     );
   };
 
