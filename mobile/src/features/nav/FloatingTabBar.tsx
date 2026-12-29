@@ -7,16 +7,15 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useReduceMotion } from '@/lib/a11y';
-import { TAB_BAR_GAP, TAB_BAR_HEIGHT } from '@/lib/layout';
+import { TAB_BAR_HEIGHT, useTabBarBottom } from '@/lib/layout';
 import { useConfig } from '@/state/auth';
 import { useTabBadges, type TabBadge } from '@/state/badges';
 import { bar, border, motion, useTheme } from '@/theme';
 import { Icon, Text, type IconName } from '@/ui';
 
-import { GlassSurface } from './GlassSurface';
+import { GlassPill, GlassSurface, liquidGlass } from './GlassSurface';
 
 export type NavTabKey = 'home' | 'carousel' | 'clubs' | 'chats' | 'profile';
 
@@ -48,7 +47,11 @@ function Selected({ index, width }: { index: number; width: number }) {
   }, [index, width, still, x]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   if (!width) return null;
-  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: bar.pad, top: bar.pad, width, height: INNER, borderRadius: INNER / 2, backgroundColor: c.primarySoft }, style]} />;
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: bar.pad, top: bar.pad, width, height: INNER }, style]}>
+      <GlassPill radius={INNER / 2} tint={c.primarySoft} style={{ flex: 1 }} />
+    </Animated.View>
+  );
 }
 
 function Badge({ badge }: { badge: TabBadge }) {
@@ -68,7 +71,7 @@ function Badge({ badge }: { badge: TabBadge }) {
 export function FloatingTabBar({ state, emitter, navigateToTab }: TabBarProps) {
   const { c } = useTheme();
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
+  const bottom = useTabBarBottom();
   // Clubs are a later release: the tab is hidden until the server turns the feature on.
   const clubsOn = useConfig().features?.clubs !== false;
   const badges = useTabBadges();
@@ -81,22 +84,22 @@ export function FloatingTabBar({ state, emitter, navigateToTab }: TabBarProps) {
   );
 
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: bar.inset, right: bar.inset, bottom: insets.bottom + TAB_BAR_GAP }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: bar.inset, right: bar.inset, bottom }}>
       <View
         // The lift that makes it read as floating. Hard sticker shadows belong on buttons; a bar
-        // hovering over moving content needs the soft one, as Apple's own does.
+        // hovering over moving content needs the soft one, as Apple's own does. Liquid Glass casts
+        // its own shadow, so ours would only double it there.
         style={{
           borderRadius: TAB_BAR_HEIGHT / 2,
-          shadowColor: c.shadow,
-          shadowOpacity: bar.shadowOpacity,
+          shadowColor: liquidGlass ? undefined : c.shadow,
+          shadowOpacity: liquidGlass ? 0 : bar.shadowOpacity,
           shadowRadius: bar.shadowRadius,
           shadowOffset: { width: 0, height: bar.shadowY },
           elevation: Platform.OS === 'android' ? 8 : 0,
           backgroundColor: Platform.OS === 'android' ? c.barFillFlat : undefined,
         }}>
-        <GlassSurface radius={TAB_BAR_HEIGHT / 2}>
+        <GlassSurface radius={TAB_BAR_HEIGHT / 2} behind={<Selected index={selected} width={itemWidth} />}>
           <View accessibilityRole="tablist" style={{ flexDirection: 'row', height: TAB_BAR_HEIGHT, padding: bar.pad }} onLayout={(e) => setItemWidth((e.nativeEvent.layout.width - bar.pad * 2) / Math.max(1, shown.length))}>
-            <Selected index={selected} width={itemWidth} />
             {shown.map(({ route, index, tab }) => {
               const on = state.index === index;
               const label = t(`common:tabs.${tab.key}`);

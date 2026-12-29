@@ -159,7 +159,7 @@ export default function K3CreateClub() {
     );
 
   return (
-    <Screen scroll padded header={header} footer={footer}>
+    <Screen modal scroll padded header={header} footer={footer}>
       {step === 0 ? (
         <View style={{ gap: 18 }}>
           <Pressable onPress={() => void pickCover()} accessibilityRole="button" accessibilityLabel={cover ? t('create.changeCover') : t('create.addCover')} style={{ borderRadius: 18, overflow: 'hidden' }}>

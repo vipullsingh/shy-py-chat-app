@@ -191,7 +191,7 @@ export default function H3NewTopic() {
   // Held for review: the topic exists but is not public yet.
   if (held)
     return (
-      <Screen header={<TopBar close title={t('compose.title')} onBack={leave} />} footer={<Button label={t('common:done')} onPress={leave} />}>
+      <Screen modal header={<TopBar close title={t('compose.title')} onBack={leave} />} footer={<Button label={t('common:done')} onPress={leave} />}>
         <EmptyState icon="clock" title={t('compose.heldTitle')} message={t('compose.heldBody')} actionLabel={t('compose.heldView')} onAction={() => router.replace(`/topic/${held.id}`)} />
       </Screen>
     );
@@ -203,6 +203,7 @@ export default function H3NewTopic() {
 
   return (
     <Screen
+      modal
       scroll
       padded
       header={<TopBar close title={t('compose.title')} onBack={requestClose} />}

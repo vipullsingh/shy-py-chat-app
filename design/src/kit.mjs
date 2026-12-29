@@ -350,13 +350,14 @@ const TABS = [
   ['Chats', 'chat'],
   ['Profile', 'user'],
 ];
-// Bottom navigation: a glass pill floating over the content, clear of the home indicator.
+// Bottom navigation: a glass pill floating over the content, near the bottom edge (it reaches
+// into the home-indicator strip, as the system tab bar does, instead of sitting above it).
 // The app draws it with real Liquid Glass / blur (mobile/src/features/nav); a mockup can only show
 // the translucent fill, which is the part legibility actually rests on. badges: { Home: 'dot', Chats: 3 }
 export const tabBar = (active, badges = {}) => {
   const { gap, inset, pad } = TOKENS.bar;
   const h = TOKENS.control.tabBar;
-  const y = H - 24 - gap - h; // 24: the home-indicator safe area
+  const y = H - gap - h; // gap is measured from the screen edge, not from the safe area
   const w = (W - inset * 2 - pad * 2) / TABS.length;
   let s = rect(inset, y, W - inset * 2, h, { r: h / 2, fill: T.barFillFlat, stroke: T.barLine, filter: 'url(#lift)' });
   const sel = TABS.findIndex(([label]) => label === active);
@@ -374,7 +375,7 @@ export const tabBar = (active, badges = {}) => {
 };
 // Mini call bar shown above the tab bar on every screen during a call.
 export const miniCallBar = (name = 'Meera', time = '04:32') => {
-  const y = H - 24 - TOKENS.bar.gap - TOKENS.control.tabBar - 60;
+  const y = H - TOKENS.bar.gap - TOKENS.control.tabBar - 60;
   return (
     rect(12, y, W - 24, 52, { r: 26, fill: T.good }) +
     avatar(38, y + 26, 16, name) +

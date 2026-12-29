@@ -249,7 +249,7 @@ export default function S1ShyPyPlus() {
   }, [inCall, t]);
 
   return (
-    <Screen header={<TopBar close onBack={close} title={t('plus.title')} />} scroll contentStyle={{ paddingHorizontal: 16, paddingTop: 4, gap: 16 }}>
+    <Screen modal header={<TopBar close onBack={close} title={t('plus.title')} />} scroll contentStyle={{ paddingHorizontal: 16, paddingTop: 4, gap: 16 }}>
       <QueryGate
         query={info}
         skeleton={

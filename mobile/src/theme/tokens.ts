@@ -31,7 +31,7 @@ export const avatarPalette: readonly (readonly [string, string])[] = [
 ];
 
 // Geometry of the floating glass navigation pill (see `bar*` colours in the themes).
-export const bar = {blur: 34, gap: 10, inset: 14, pad: 6, shadowOpacity: 0.2, shadowRadius: 16, shadowY: 8} as const;
+export const bar = {blur: 34, gap: 20, inset: 14, merge: 18, overlap: 14, pad: 6, shadowOpacity: 0.2, shadowRadius: 16, shadowY: 8} as const;
 
 // Frosted panels over a photo (O2 sign-in). Blur radii, translucent fills and the photo scrim.
 export const glass = {blur: 48, photoBlur: 0, maxWidth: 430, fade: ['rgba(20, 6, 15, 0)', 'rgba(20, 6, 15, 1)'], blurSoft: 28, fill: 'rgba(255, 255, 255, 0.10)', fillStrong: 'rgba(255, 255, 255, 0.16)', line: 'rgba(255, 255, 255, 0.26)', scrim: ['rgba(20, 6, 15, 0.50)', 'rgba(20, 6, 15, 0.10)', 'rgba(20, 6, 15, 0.10)', 'rgba(20, 6, 15, 0.80)', 'rgba(20, 6, 15, 1)']} as const;

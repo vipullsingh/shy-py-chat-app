@@ -6,7 +6,7 @@ import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { TalkRequest as ApiTalkRequest, UserBrief } from '@/api/models';
-import { BAR_STEP, TAB_BAR_SPACE, TAB_PATHS } from '@/lib/layout';
+import { BAR_STEP, TAB_PATHS, useTabBarSpace } from '@/lib/layout';
 import { useAuth } from '@/state/auth';
 import { useCall, type CallPeer } from '@/state/call';
 import { useRequests, type TalkRequest } from '@/state/requests';
@@ -75,11 +75,13 @@ export function haptic(kind: 'light' | 'success' | 'warning' = 'light'): void {
 export function useOverlayPlace(): { visible: boolean; bottom: number; onCallScreen: boolean } {
   const pathname = usePathname() || '/';
   const insets = useSafeAreaInsets();
+  const tabSpace = useTabBarSpace();
   const ready = useAuth((s) => s.status === 'signedIn' && (s.bootstrap?.onboardingStep ?? 'done') === 'done' && s.bootstrap?.restriction?.level !== 'ban');
   const onCallScreen = /^\/call\/(?!history)/.test(pathname);
   const blocked = onCallScreen || pathname.startsWith('/room/') || pathname === '/restricted';
   const onTabs = TAB_PATHS.includes(pathname);
-  return { visible: ready && !blocked, bottom: insets.bottom + (onTabs ? TAB_BAR_SPACE : 0) + 8, onCallScreen };
+  // On a tab root the bars stack above the floating tab bar; elsewhere above the safe area.
+  return { visible: ready && !blocked, bottom: (onTabs ? tabSpace : insets.bottom) + 8, onCallScreen };
 }
 
 /** Height of one overlay bar, including the gap under it. Bars stack on top of each other. */

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, Pressable, View, type DimensionValue, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { TAB_BAR_SPACE } from '@/lib/layout';
+import { useTabBarSpace } from '@/lib/layout';
 import { useOnline } from '@/lib/online';
 import { useUI } from '@/state/ui';
 import { motion, useTheme } from '@/theme';
@@ -96,12 +96,12 @@ export function OfflineBanner({ label = 'No connection' }: { label?: string }) {
  */
 export function ToastHost({ bottomOffset }: { bottomOffset?: number } = {}) {
   const { c } = useTheme();
-  const insets = useSafeAreaInsets();
+  const tabSpace = useTabBarSpace();
   const toasts = useUI((s) => s.toasts);
   const dismiss = useUI((s) => s.dismissToast);
   if (!toasts.length) return null;
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: bottomOffset ?? insets.bottom + TAB_BAR_SPACE + 8, gap: 8, zIndex: 60 }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: bottomOffset ?? tabSpace + 8, gap: 8, zIndex: 60 }}>
       {toasts.map((t) => (
         <Pressable key={t.id} onPress={() => dismiss(t.id)} accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 16, backgroundColor: c.ink }}>
           <Icon name={t.tone === 'success' ? 'check' : t.tone === 'error' ? 'warn' : 'info'} size={20} color={c.bg} />

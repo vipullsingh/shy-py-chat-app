@@ -22,6 +22,12 @@ export type ScreenProps = {
   backdrop?: ReactNode;
   /** Which safe-area edges this screen handles. Tab screens leave out 'bottom'. */
   edges?: readonly ('top' | 'bottom')[];
+  /**
+   * This route is presented as a modal (`presentation: 'modal'` in the Stack). On iOS the sheet
+   * already starts below the status bar, so the top inset on top of it is dead space above the
+   * header. Android shows these full screen, so there it keeps the inset.
+   */
+  modal?: boolean;
   /** Pull to refresh (only with `scroll`). */
   onRefresh?: () => void;
   refreshing?: boolean;
@@ -79,11 +85,13 @@ export function useKeyboardUp(active: boolean): boolean {
 }
 
 /** Base of every screen: background, safe areas, optional scrolling and keyboard avoidance. */
-export function Screen({ children, header, footer, scroll, padded, bg = 'default', backdrop, edges = ['top', 'bottom'], onRefresh, refreshing, keyboard = true, contentStyle, style, testID }: ScreenProps) {
+export function Screen({ children, header, footer, scroll, padded, bg = 'default', backdrop, edges = ['top', 'bottom'], modal, onRefresh, refreshing, keyboard = true, contentStyle, style, testID }: ScreenProps) {
   const { c, isDark, night, brandGradient } = useTheme();
   const insets = useSafeAreaInsets();
   const { inset: keyboardInset, up: keyboardUp } = useKeyboardInset(keyboard);
   const bottomInset = edges.includes('bottom') && !keyboardUp ? insets.bottom : 0;
+  // An iOS modal sheet already clears the status bar: adding the inset would be dead space.
+  const topInset = edges.includes('top') && !(modal && Platform.OS === 'ios') ? insets.top : 0;
   const gradient = bg === 'night' ? ([night.top, night.bottom] as const) : bg === 'brand' ? brandGradient : null;
   const pad: ViewStyle = { paddingHorizontal: padded ? screenTokens.margin : 0 };
   const body = scroll ? (
@@ -99,7 +107,7 @@ export function Screen({ children, header, footer, scroll, padded, bg = 'default
     <View style={[{ flex: 1 }, pad, contentStyle]}>{children}</View>
   );
   const inner = (
-    <Animated.View style={{ flex: 1, paddingTop: edges.includes('top') ? insets.top : 0, paddingBottom: keyboard ? keyboardInset : 0 }}>
+    <Animated.View style={{ flex: 1, paddingTop: topInset, paddingBottom: keyboard ? keyboardInset : 0 }}>
       {header}
       {body}
       {footer ? <View style={{ paddingHorizontal: screenTokens.margin, paddingTop: 8, paddingBottom: bottomInset + 10 }}>{footer}</View> : edges.includes('bottom') ? <View style={{ height: bottomInset }} /> : null}
