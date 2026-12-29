@@ -11,7 +11,8 @@ let ready: boolean | null = null;
 export function setupWebRTC(): boolean {
   if (ready !== null) return ready;
   try {
-    if (!NativeModules.WebRTCModule) throw new Error('WebRTC native module missing');
+    // LiveKit's WebRTC fork registers as LKRNWebRTCModule; the upstream package as WebRTCModule.
+    if (!NativeModules.LKRNWebRTCModule && !NativeModules.WebRTCModule) throw new Error('WebRTC native module missing');
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     lk = require('@livekit/react-native') as LKNative;
     lk.registerGlobals();
