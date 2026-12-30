@@ -450,7 +450,6 @@
     "stateMuted": "You're a speaker, muted",
     "stateMutedByMod": "Muted by a moderator",
     "stateSilent": "You're listening with the volume off",
-    "stateSimulated": "You're in. This build has no audio, so the room is silent.",
     "stateSpeaking": "You're speaking. Your mic is on.",
     "stay": "Stay in the room",
     "titleLabel": "Room title",
@@ -462,7 +461,6 @@
     "volumeNote": "This changes only what you hear.",
     "volumeOff": "Volume off",
     "volumePercent": "Volume {{percent}} percent",
-    "volumeSimulated": "This build has no audio, so the volume has nothing to change yet.",
     "you": "You",
     "youA11y": "You, {{name}}"
   },

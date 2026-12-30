@@ -1,22 +1,13 @@
 // LiveKit-backed session. livekit-client is loaded lazily so the app still starts when the native
 // WebRTC module is missing; `platform` hides the native-only audio session calls.
-import { API_URL } from '@/api/client';
 import i18n from '@/i18n';
 
 import { startCallService, stopCallService } from './callService';
+import { reachableMediaUrl } from './mediaUrl';
 import { nativeAudio } from './platform';
 import { Emitter, type VoiceQuality, type VoiceSession } from './types';
 
 type LK = typeof import('livekit-client');
-
-/**
- * A development API hands out ws://localhost:7880, which only means the right machine on that
- * machine. On a phone or an emulator the media server is where the API is, so its host is used.
- */
-export function reachableMediaUrl(url: string): string {
-  const apiHost = /^https?:\/\/([^/:]+)/.exec(API_URL)?.[1];
-  return apiHost ? url.replace(/^(wss?:\/\/)(localhost|127\.0\.0\.1)(?=[:/]|$)/, `$1${apiHost}`) : url;
-}
 
 export class LiveKitVoiceSession extends Emitter implements VoiceSession {
   readonly kind = 'livekit' as const;

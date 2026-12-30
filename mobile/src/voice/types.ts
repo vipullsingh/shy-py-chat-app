@@ -19,16 +19,22 @@ export type VoiceEventName = keyof VoiceEvents;
 
 /** One media session: a one-to-one call or a live room. */
 export interface VoiceSession {
-  /** 'livekit' = real audio. 'simulated' = no native module (Expo Go), UI works without sound. */
-  readonly kind: 'livekit' | 'simulated';
+  /**
+   * How the call is carried. 'livekit' = the platform's WebRTC (development build, browser).
+   * 'webview' = LiveKit's browser client in a hidden WebView (Expo Go): real voice, no video, and
+   * the system picks the audio route. 'unavailable' = this build cannot make calls: connect() rejects.
+   */
+  readonly kind: 'livekit' | 'webview' | 'unavailable';
   connect(url: string, token: string): Promise<void>;
   setMuted(muted: boolean): Promise<void>;
   setSpeaker(on: boolean): Promise<void>;
+  /** Playback volume of everyone else, 0 to 1. Only where the session has no LiveKit room to reach into. */
+  setVolume?(volume: number): Promise<void>;
   enableVideo(on: boolean): Promise<void>;
   disconnect(): Promise<void>;
   /** Returns an unsubscribe function. */
   on<E extends VoiceEventName>(event: E, handler: (payload: VoiceEvents[E]) => void): () => void;
-  /** The underlying LiveKit Room for video rendering, or null when simulated. */
+  /** The underlying LiveKit Room for video rendering, or null when the session has none here. */
   readonly room: unknown | null;
 }
 

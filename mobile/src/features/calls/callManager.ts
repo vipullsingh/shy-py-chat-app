@@ -97,9 +97,9 @@ export async function openSession(join: CallJoin, timeoutMs: number): Promise<Ca
 
   try {
     await new Promise<void>((resolve, reject) => {
-      // A simulated session has nobody on the other side, so "connected" is enough.
+      // Connected to the media server is not a call yet: the other person has to be in the room too.
       let connected = false;
-      let peerHere = s.kind === 'simulated';
+      let peerHere = false;
       const timer = setTimeout(() => reject(new CallSetupError('timeout')), timeoutMs);
       const check = () => {
         if (!connected || !peerHere) return;
@@ -154,11 +154,10 @@ export async function openSession(join: CallJoin, timeoutMs: number): Promise<Ca
 
 function activate(call: Call, s: VoiceSession) {
   unsubs.forEach((off) => off());
-  const peerId = call.peer?.id;
   const me = myId();
   unsubs = [
     s.on('activeSpeakers', ({ identities }) => {
-      const peerSpeaking = identities.some((i) => i === peerId || i === 'peer' || (i !== me && i !== 'self'));
+      const peerSpeaking = identities.some((i) => i !== me);
       if (peerSpeaking !== ui().peerSpeaking) set({ peerSpeaking });
     }),
     s.on('quality', ({ quality, local }) => {
@@ -187,7 +186,7 @@ function activate(call: Call, s: VoiceSession) {
       if (aloneTimer) clearTimeout(aloneTimer);
       aloneTimer = null;
       // The other person vanished from the room: the server normally says why. Ask if it does not.
-      if (identities.length === 0 && s.kind === 'livekit') aloneTimer = setTimeout(() => void syncCurrent(), 4000);
+      if (identities.length === 0) aloneTimer = setTimeout(() => void syncCurrent(), 4000);
     }),
     s.on('disconnected', () => {
       if (ending) return;
@@ -445,6 +444,12 @@ export function onVideoEvent(e: CallVideoEvent) {
   if (s.call?.id !== e.callId || e.fromUserId === myId()) return;
   const name = s.call.peer?.nickname ?? '';
   if (e.action === 'request') {
+    // A session without video (Expo Go) says so and stays on voice, instead of showing a blank picture.
+    if (session && session.kind !== 'livekit') {
+      toast(t('video.unavailableHere'));
+      void callsApi.video(e.callId, 'decline').catch(() => {});
+      return;
+    }
     set({ video: 'incoming' });
     haptic('light');
   } else if (e.action === 'accept') {

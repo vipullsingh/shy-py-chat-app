@@ -1,6 +1,6 @@
 // C5 Video call. Spec: docs/screens/C5.md. Design: design/screens/dark/C5-video-call.svg
 // Shown inside the call route while video is on: the other person full screen, own picture in a
-// movable tile. With a simulated session (Expo Go) the avatar placeholders from the mockup show.
+// movable tile. Until a picture arrives the avatar placeholders from the mockup show.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Animated, PanResponder, View } from 'react-native';

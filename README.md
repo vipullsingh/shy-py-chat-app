@@ -17,14 +17,15 @@ npm run api      # http://localhost:8080  (sign in with any +91 number, code 123
 npm run app      # Expo dev server; press w for web, a for Android
 ```
 
-Real voice and video need a LiveKit server and a development build (not Expo Go):
+Calls and live rooms need a LiveKit server. Every call carries real audio or fails to connect; nothing is simulated:
 
 ```bash
 npm run livekit                      # media server on :7880 with the API's dev key (first run downloads it into .tools/)
-cd mobile && npx expo run:android    # builds and installs the development build
+cd mobile && npx expo run:android    # builds and installs the development build (voice and video)
 ```
 
-Without them the app uses a simulated voice session so every flow still works end to end.
+Expo Go has no WebRTC, so there the app carries voice through LiveKit's browser client in a hidden WebView:
+real audio, no video, development only. Without a media server the call screen says it could not connect.
 
 ## Status
 

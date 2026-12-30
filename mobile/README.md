@@ -17,13 +17,16 @@ npm start                   # then press a (Android), i (iOS) or w (web)
 
 A real phone on the same Wi-Fi needs no setting: the app uses the address it loaded the bundle from. Set `EXPO_PUBLIC_API_URL` only when the API runs somewhere else.
 
-## Real calls need a development build
+## Calls are always real
 
-Voice and video use LiveKit (WebRTC), which is native code that Expo Go does not include.
+Voice and video use LiveKit (WebRTC). A call either carries real audio or fails to connect: there is no simulated session.
 
-- **Expo Go or a missing native module:** the app runs with a simulated voice session. Every call screen works, but there is no audio.
-- **Development build:** `npx expo run:android` or `npx expo run:ios` (or `npx eas-cli@latest build --profile development`). Calls then carry real audio.
+- **Development build:** `npx expo run:android` or `npx expo run:ios` (or `npx eas-cli@latest build --profile development`). Voice and video through LiveKit's native module, with background audio and the speaker switch.
+- **Expo Go:** it has no WebRTC module, so the call runs in LiveKit's browser client inside a hidden WebView (`src/voice/webview/`, mounted by `<VoiceHost />` in the root layout). Real voice in calls and live rooms. No video, the system picks the audio route (the loudspeaker), and audio stops when the app goes to the background. Development bundles only.
 - **Web:** calls work in the browser through `livekit-client`.
+- **Anything else:** `connect()` rejects and the call screen says it could not connect.
+
+`src/voice/webview/livekitUmd.ts` is a packed copy of `livekit-client` for that WebView. After upgrading `livekit-client`, run `npm run voice-bridge` from the repository root.
 
 The `android/` and `ios/` folders are generated. Never edit them by hand: change `app.json` and its config plugins.
 
@@ -46,7 +49,7 @@ npm run lint
 | `src/api/` | `client.ts` (fetch wrapper), `auth.ts`, then one module per area |
 | `src/state/` | zustand stores (session, overlays, call, requests, badges) and the react-query client |
 | `src/realtime/` | WebSocket client |
-| `src/voice/` | `createVoiceSession()` over LiveKit, with a simulated fallback |
+| `src/voice/` | `createVoiceSession()` over LiveKit: native, browser, or a hidden WebView in Expo Go. Never simulated |
 | `src/features/<area>/` | Components and hooks that belong to one area |
 | `src/lib/` | Storage, connectivity, auth gate, layout constants |
 

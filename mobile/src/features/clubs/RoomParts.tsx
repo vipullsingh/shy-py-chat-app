@@ -95,11 +95,15 @@ export function BarButton({ icon, label, state = 'idle', disabled, onPress, a11y
 }
 
 /**
- * Room volume, 0 to 1. The shared VoiceSession has no volume call, so this reaches into the
- * LiveKit room it exposes and sets the playback volume of every remote participant.
- * Returns false when the session cannot do it (simulated audio).
+ * Room volume, 0 to 1. A session with its own volume call is asked directly (WebView audio).
+ * Otherwise this reaches into the LiveKit room the session exposes and sets the playback volume
+ * of every remote participant. Returns false when the session cannot do it.
  */
 export function setRoomVolume(session: VoiceSession | null, volume: number): boolean {
+  if (session?.setVolume) {
+    void session.setVolume(volume).catch(() => {});
+    return true;
+  }
   const room = session?.room as { remoteParticipants?: Map<string, { setVolume?: (v: number) => void }> } | null | undefined;
   if (!room?.remoteParticipants) return false;
   try {

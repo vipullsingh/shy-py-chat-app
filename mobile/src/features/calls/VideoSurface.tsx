@@ -1,5 +1,5 @@
 // Renders one side's camera in a video call (web). The native version is VideoSurface.native.tsx.
-// Returns null when there is no live track (camera off, or a simulated session): the caller shows
+// Returns null when there is no live track (camera off, or a session without video): the caller shows
 // the avatar placeholder from the mockup underneath.
 import { createElement, useEffect, useRef } from 'react';
 import { View, type ViewStyle } from 'react-native';

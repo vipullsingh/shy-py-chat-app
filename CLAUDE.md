@@ -27,6 +27,7 @@ npm run test           # go test ./... + mobile typecheck
 npm run e2e            # smoke test against the running API (91 checks; 110 with clubs: start the API with LIMITS_JSON={"clubMinAccountDays":0}; 139 with E2E_STAFF=1, which also runs a moderation case and its appeal)
 npm run design         # regenerate all SVG screens + gallery
 npm run tokens         # copy design/tokens.json into mobile/src/theme/tokens.ts
+npm run voice-bridge   # repack livekit-client for the Expo Go WebView call path (after upgrading livekit-client)
 npm run specs          # regenerate docs/screens from the PRD
 ```
 
@@ -52,7 +53,9 @@ npm run specs          # regenerate docs/screens from the PRD
 
 ## Decisions already made (do not reopen without the owner)
 
-- Mobile: Expo (dev build for real calls; Expo Go/web fall back to a simulated voice session). Backend: Go standard
+- Mobile: Expo. Calls are always real or fail to connect: there is no simulated session. A dev build and the web
+  use LiveKit directly; Expo Go carries voice through LiveKit's browser client in a hidden WebView (dev only, no
+  video). Backend: Go standard
   library router, pgx, PostgreSQL. Realtime: one WebSocket per session, in-process hub. Voice/video: LiveKit.
 - Redis is not used yet: presence, timers and locks are in-process + PostgreSQL row locks (single node). Add Redis
   or NATS behind `realtime.Hub` when a second node is needed.

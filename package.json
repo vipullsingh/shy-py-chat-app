@@ -13,6 +13,7 @@
     "e2e": "node tools/e2e.mjs",
     "design": "node design/build.mjs",
     "tokens": "node tools/sync-tokens.mjs",
+    "voice-bridge": "node tools/voice-bridge.mjs",
     "specs": "node tools/split-prd.mjs"
   }
 }

@@ -23,7 +23,7 @@ function find(room: Room, who: 'local' | 'remote'): VideoRef | null {
 
 const EVENTS = ['trackSubscribed', 'trackUnsubscribed', 'trackMuted', 'trackUnmuted', 'localTrackPublished', 'localTrackUnpublished', 'participantConnected', 'participantDisconnected'] as const;
 
-/** The live camera track of this user or the other person, or null (camera off, or a simulated session). */
+/** The live camera track of this user or the other person, or null (camera off, or a session without video). */
 export function useVideoRef(session: VoiceSession | null, who: 'local' | 'remote'): VideoRef | null {
   const room = roomOf(session);
   const [, bump] = useState(0);

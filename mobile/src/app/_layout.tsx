@@ -24,6 +24,7 @@ import { useAuth } from '@/state/auth';
 import { queryClient } from '@/state/query';
 import { ThemeProvider, useTheme } from '@/theme';
 import { OfflineBanner, ToastHost } from '@/ui';
+import { VoiceHost } from '@/voice';
 
 installCrashReporter();
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -70,6 +71,7 @@ function App() {
           <BlockDialog />
         </>
       ) : null}
+      <VoiceHost />
       <OfflineBanner label={t('common:offline')} />
       <ToastHost />
     </>

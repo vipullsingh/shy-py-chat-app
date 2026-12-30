@@ -4,31 +4,40 @@
 //   session.on('activeSpeakers', ({ identities }) => ...);
 //   await session.connect(livekitUrl, token);     // url + token come from the API
 //
-// A real LiveKit session is returned when WebRTC is available (development build, or a browser).
-// Otherwise a SimulatedVoiceSession keeps the UI working without audio (Expo Go).
+// Every session carries real audio, or fails to connect. There is no stand-in:
+//   - development build, or a browser: LiveKit over the platform's own WebRTC ('livekit');
+//   - Expo Go, which has no WebRTC module: LiveKit's browser client in a hidden WebView that
+//     <VoiceHost /> keeps mounted ('webview', development only, voice without video);
+//   - anything else: a session whose connect() rejects ('unavailable').
+import { Platform } from 'react-native';
+
 import { LiveKitVoiceSession } from './livekit';
 import { setupWebRTC } from './platform';
-import { SimulatedVoiceSession } from './simulated';
 import type { VoiceSession } from './types';
+import { UnavailableVoiceSession } from './unavailable';
+import { WebViewVoiceSession } from './webview/session';
 
 export * from './types';
-export { SimulatedVoiceSession } from './simulated';
+export { VoiceHost } from './VoiceHost';
+
+/** The WebView route exists for Expo Go. Release builds always ship the native module. */
+const webViewCalls = __DEV__ && Platform.OS !== 'web';
 
 /** true when real calls can run on this device / build. */
 export function voiceAvailable(): boolean {
-  return setupWebRTC();
+  return setupWebRTC() || webViewCalls;
 }
 
-export function createVoiceSession(opts: { simulate?: boolean } = {}): VoiceSession {
-  if (!opts.simulate && setupWebRTC()) {
+export function createVoiceSession(): VoiceSession {
+  if (setupWebRTC()) {
     try {
       // Lazy: livekit-client touches WebRTC globals when it loads.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const lk = require('livekit-client') as typeof import('livekit-client');
       return new LiveKitVoiceSession(lk);
     } catch {
-      // Fall through to the simulated session.
+      // The client did not load: fall through.
     }
   }
-  return new SimulatedVoiceSession();
+  return webViewCalls ? new WebViewVoiceSession() : new UnavailableVoiceSession();
 }

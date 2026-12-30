@@ -37,6 +37,9 @@ export default function C4VoiceCall() {
   const online = useOnline();
   const features = useConfig().features;
   const current = useCall((s) => s.current);
+  // A call carried by a WebView (Expo Go) is voice only, and the system picks its audio route:
+  // controls that could not do anything are left out.
+  const fullMedia = useCall((s) => s.session?.kind !== 'webview');
   const liveCall = useCallUI((s) => (s.call?.id === id && s.phase === 'active' ? s.call : null));
   const ended = useCallUI((s) => (s.ended?.call.id === id ? s.ended : null));
   const peerSpeaking = useCallUI((s) => s.peerSpeaking);
@@ -278,8 +281,8 @@ export default function C4VoiceCall() {
     <View style={{ gap: 16 }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
         <GlassControl icon={muted ? 'micoff' : 'mic'} label={muted ? t('call.unmute') : t('call.mute')} on={muted} onPress={toggleMute} />
-        <GlassControl icon="speaker" label={t('call.speaker')} a11yLabel={speaker ? t('call.speakerOffA11y') : t('call.speakerOnA11y')} on={speaker} onPress={toggleSpeaker} />
-        {features?.video !== false ? <GlassControl icon="video" label={t('call.video')} onPress={openVideoPreview} disabled={reconnecting} /> : null}
+        {fullMedia ? <GlassControl icon="speaker" label={t('call.speaker')} a11yLabel={speaker ? t('call.speakerOffA11y') : t('call.speakerOnA11y')} on={speaker} onPress={toggleSpeaker} /> : null}
+        {fullMedia && features?.video !== false ? <GlassControl icon="video" label={t('call.video')} onPress={openVideoPreview} disabled={reconnecting} /> : null}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
         {features?.games !== false ? <GlassControl icon="game" label={t('call.games')} on={!!game} onPress={() => setGamesOpen(true)} /> : null}

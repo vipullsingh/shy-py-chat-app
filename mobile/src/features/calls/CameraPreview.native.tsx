@@ -1,5 +1,5 @@
 // Own-camera preview before video is offered to the other person (C5, iOS / Android).
-// Needs the WebRTC native module (development build). In Expo Go the placeholder stays.
+// Needs the WebRTC native module (development build). Expo Go has no video: the call screen hides it.
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { NativeModules, View, type ViewStyle } from 'react-native';
 
@@ -10,7 +10,8 @@ type WebRTC = { mediaDevices: { getUserMedia: (c: unknown) => Promise<Stream> };
 
 function webrtc(): WebRTC | null {
   try {
-    if (!NativeModules.WebRTCModule) return null;
+    // LiveKit's WebRTC fork registers as LKRNWebRTCModule; the upstream package as WebRTCModule.
+    if (!NativeModules.LKRNWebRTCModule && !NativeModules.WebRTCModule) return null;
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     return require('@livekit/react-native-webrtc') as WebRTC;
   } catch {

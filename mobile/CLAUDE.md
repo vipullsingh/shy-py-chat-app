@@ -25,7 +25,7 @@ Expo SDK 58, expo-router, TypeScript strict, npm. Read `AGENTS.md` too: Expo API
 - `@/ui`: `Screen`, `TopBar`, `Text`, `Icon`, `Button`, `IconButton`, `Avatar`, `Cover`, `Card`, `Chip`, `ChipFlow`, `Tag`, `Field`, `Toggle`, `Checkbox`, `Radio`, `Segments`, `Tabs`, `ListGroup`, `ListRow`, `SectionLabel`, `Sheet`, `Dialog`, `Stars`, `RatingText`, `Coin`, `CoinPill`, `Logo`, `Skeleton`, `SkeletonList`, `EmptyState`, `ErrorRetry`.
 - `@/state`: `useAuth` (session, `bootstrap`), `useMe`, `useConfig`, `useIsPlus`, `useLimit`, `useUI` (toasts and overlays), `toast()`, `useCall`, `useRequests`, `useBadges`, `queryClient`.
 - `@/realtime/socket`: `socket.on(type, handler)`, `socket.send(type, data)`, `useSocketEvent(type, handler)`.
-- `@/voice`: `createVoiceSession()`, `voiceAvailable()`.
+- `@/voice`: `createVoiceSession()`, `voiceAvailable()`, `<VoiceHost />` (root layout only). A session is real or its `connect()` rejects; never add a stand-in that reports "connected" without audio.
 - `@/lib/online`: `useOnline()`. `@/lib/layout`: `TAB_BAR_HEIGHT`. `@/lib/storage`: `prefs`, `secure`.
 
 ## Navigation

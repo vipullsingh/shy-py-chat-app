@@ -45,7 +45,7 @@ export default function K4LiveRoom() {
   const [room, setRoom] = useState<Room | null>(null);
   const [speaking, setSpeaking] = useState<string[]>([]);
   const [reconnecting, setReconnecting] = useState(false);
-  const [audio, setAudio] = useState<'real' | 'simulated' | 'failed'>('real');
+  const [audio, setAudio] = useState<'real' | 'failed'>('real');
   const [lines, setLines] = useState<Line[]>([]);
   const [bursts, setBursts] = useState<Burst[]>([]);
   const [draft, setDraft] = useState('');
@@ -103,7 +103,7 @@ export default function K4LiveRoom() {
     if (!alive.current) return;
     const s = createVoiceSession();
     session.current = s;
-    setAudio(s.kind === 'simulated' ? 'simulated' : 'real');
+    setAudio('real');
     sessionOffs.current = [
       s.on('activeSpeakers', ({ identities }) => setSpeaking(identities)),
       s.on('reconnecting', () => setReconnecting(true)),
@@ -395,7 +395,7 @@ export default function K4LiveRoom() {
   else if (audio === 'failed') status = { icon: 'warn', text: t('room.audioFailed'), tone: 'danger' };
   else if (isSpeaker) status = me.muted ? { icon: 'micoff', text: me.mutedByModerator ? t('room.stateMutedByMod') : t('room.stateMuted'), tone: 'ink2' } : { icon: 'mic', text: t('room.stateSpeaking'), tone: 'good' };
   else if (me.handRaised) status = { icon: 'hand', text: t('room.stateHandRaised'), tone: 'ink2' };
-  else status = { icon: 'speaker', text: audio === 'simulated' ? t('room.stateSimulated') : volume === 0 ? t('room.stateSilent') : t('room.stateListening'), tone: 'ink2' };
+  else status = { icon: 'speaker', text: volume === 0 ? t('room.stateSilent') : t('room.stateListening'), tone: 'ink2' };
   const statusColor = status.tone === 'good' ? c.goodInk : status.tone === 'danger' ? c.dangerInk : status.tone === 'accent' ? c.accentInk : c.ink2;
 
   const personActions: SheetAction[] = person
@@ -679,7 +679,7 @@ export default function K4LiveRoom() {
           })}
         </View>
         <Text variant="caption" color="ink2" style={{ paddingBottom: 8 }}>
-          {audio === 'simulated' ? t('room.volumeSimulated') : t('room.volumeNote')}
+          {t('room.volumeNote')}
         </Text>
       </Sheet>
       <Sheet visible={sheet === 'hands'} onClose={() => setSheet(null)} title={t('room.handsTitle')}>
