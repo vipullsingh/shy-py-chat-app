@@ -190,10 +190,17 @@ func TestClubCreationEligibilityAndLimit(t *testing.T) {
 		s, _ := d["reason"].(string)
 		return s
 	}
+	// The age rule is off by default (0 days), so it is switched on for this check.
+	app := coretest.App()
+	oldDays := app.Limits().ClubMinAccountDays
+	app.EditLimits(func(l *config.Limits) { l.ClubMinAccountDays = 7 })
 	young := coretest.NewUser(t, "Young", "created_at = now() - interval '2 days'")
-	if r := expect(t, do(t, "POST", "/v1/clubs", young.Token, body), 403, "not_eligible"); reason(r) != "account_age" {
+	r := expect(t, do(t, "POST", "/v1/clubs", young.Token, body), 403, "not_eligible")
+	app.EditLimits(func(l *config.Limits) { l.ClubMinAccountDays = oldDays })
+	if reason(r) != "account_age" {
 		t.Fatalf("reason: %s", r.Body)
 	}
+	must(t, do(t, "POST", "/v1/clubs", young.Token, body), 200)
 	low := coretest.NewUser(t, "Low", "rating_avg = 3.5", "rating_count = 12")
 	if r := expect(t, do(t, "POST", "/v1/clubs", low.Token, body), 403, "not_eligible"); reason(r) != "rating" {
 		t.Fatalf("reason: %s", r.Body)
@@ -226,7 +233,7 @@ func TestClubCreationEligibilityAndLimit(t *testing.T) {
 	if c["myRole"] != "leader" || c["memberCount"] != 1.0 || len(c["leaders"].([]any)) != 1 {
 		t.Fatalf("club = %v", c)
 	}
-	r := expect(t, do(t, "POST", "/v1/clubs", free.Token, body), 429, "limit_reached")
+	r = expect(t, do(t, "POST", "/v1/clubs", free.Token, body), 429, "limit_reached")
 	if d := r.Map(t)["error"].(obj)["details"].(obj); d["limit"] != 1.0 || d["plusRemoves"] != true {
 		t.Fatalf("details = %v", d)
 	}

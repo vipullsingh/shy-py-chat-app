@@ -226,7 +226,7 @@ func DefaultLimits() Limits {
 		SignalDays: 7, SignalShortCallSec: 20, SignalCallsMin: 15, SignalShortPct: 80, SignalRequestsMin: 20, SignalDeclinedPct: 85,
 		SignalPastedChats: 8, SignalPasteMinChars: 12,
 		ClubNameMin: 3, ClubNameMax: 40, ClubDescMax: 300, ClubCustomRulesMax: 5, ClubAdminsMax: 10,
-		ClubMembersMax: 5000, ClubMinAccountDays: 7, ClubMinRating: 4.0, FreeClubsLed: 1, PlusClubsLed: 5,
+		ClubMembersMax: 5000, ClubMinAccountDays: 0, ClubMinRating: 4.0, FreeClubsLed: 1, PlusClubsLed: 5,
 		ClubVoiceMaxSec: 120, RoomSpeakers: 10, RoomListeners: 200, RoomOrphanSec: 120,
 		MessageMax: 2000, VoiceMessageMaxSec: 300, PinnedChatsMax: 5, FreeMessageRequestsDay: 5,
 		MessageRequestTTLDays: 14, DeleteForAllSec: 3600, ActivityDays: 90,
