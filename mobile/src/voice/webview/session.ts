@@ -1,19 +1,30 @@
-// Real voice where LiveKit's native module is missing (Expo Go): the call runs in LiveKit's browser
-// client inside a hidden WebView that <VoiceHost /> keeps mounted at the root of the app.
+// Real calls where LiveKit's native module is missing (Expo Go): the call runs in LiveKit's browser
+// client inside a WebView that <VoiceHost /> keeps mounted at the root of the app.
 // Each session gets its own page; closing the session unmounts it, which releases the microphone.
-// Voice only: no video, and the WebView picks the audio route (the loudspeaker while the
+//
+// The WebView is a dot nobody sees while the call is voice. For video it becomes a transparent
+// layer over the whole window ("stage") and draws each picture in the rectangle the call screen
+// gives it with placeVideo(). The WebView picks the audio route (the loudspeaker while the
 // microphone is open).
 import { create } from 'zustand';
 
 import { reachableMediaUrl } from '../mediaUrl';
-import { Emitter, type VoiceEvents, type VoiceSession } from '../types';
+import { Emitter, type VideoRect, type VideoState, type VoiceEvents, type VoiceSession } from '../types';
 
 /** How long the page may take to load and report in. */
 const READY_MS = 15_000;
 /** How long a tidy goodbye may take before the page is closed anyway. */
 const CLOSE_MS = 1_500;
 
-export type VoicePage = { id: string; /** The page needs an https origin to reach a wss:// media server. */ secure: boolean };
+export type VoicePage = {
+  id: string;
+  /** The page needs an https origin to reach a wss:// media server. */
+  secure: boolean;
+  /** A picture has a place on screen: the WebView covers the window instead of hiding. */
+  stage: boolean;
+};
+/** Where the WebView itself sits in the window. */
+export type HostFrame = { x: number; y: number; width: number; height: number };
 type Inject = (js: string) => void;
 type Message = { type: string; data: Record<string, unknown> | null };
 
@@ -29,6 +40,7 @@ export const voiceBridge = {
   attach: (id: string, inject: Inject) => void injectors.set(id, inject),
   detach: (id: string) => void injectors.delete(id),
   message: (id: string, raw: string) => sessions.get(id)?.receive(raw),
+  frame: (id: string, frame: HostFrame) => sessions.get(id)?.framed(frame),
   fail: (id: string, why: string) => sessions.get(id)?.broken(why),
 };
 
@@ -45,6 +57,9 @@ export class WebViewVoiceSession extends Emitter implements VoiceSession {
   private nextCall = 1;
   private calls = new Map<number, { resolve: () => void; reject: (e: Error) => void }>();
   private ready: { resolve: () => void; reject: (e: Error) => void } | null = null;
+  private video: VideoState = { local: false, remote: false };
+  private rects: { local: VideoRect | null; remote: VideoRect | null } = { local: null, remote: null };
+  private host: HostFrame | null = null;
 
   async connect(url: string, token: string): Promise<void> {
     const media = reachableMediaUrl(url);
@@ -67,7 +82,20 @@ export class WebViewVoiceSession extends Emitter implements VoiceSession {
     await this.call('volume', { volume });
   }
   async enableVideo(on: boolean): Promise<void> {
-    if (on) throw new Error('video is not available in a WebView call');
+    await this.call('camera', { on });
+  }
+  async flipCamera(facing: 'user' | 'environment'): Promise<void> {
+    await this.call('flip', { facing });
+  }
+  videoState(): VideoState {
+    return this.video;
+  }
+  placeVideo(who: 'local' | 'remote', rect: VideoRect | null) {
+    if (!this.opened) return;
+    this.rects = { ...this.rects, [who]: rect };
+    const stage = !!(this.rects.local || this.rects.remote);
+    useVoicePages.setState((s) => (s.pages.some((p) => p.id === this.id && p.stage !== stage) ? { pages: s.pages.map((p) => (p.id === this.id ? { ...p, stage } : p)) } : s));
+    this.layout();
   }
 
   async disconnect(): Promise<void> {
@@ -121,6 +149,10 @@ export class WebViewVoiceSession extends Emitter implements VoiceSession {
       case 'quality':
         this.emit('quality', data as VoiceEvents['quality']);
         break;
+      case 'video':
+        this.video = { local: !!data.local, remote: !!data.remote };
+        this.emit('video', this.video);
+        break;
       case 'disconnected':
         if (!this.live) break; // our own goodbye, or a connect that failed: the caller already knows
         this.live = false;
@@ -128,6 +160,12 @@ export class WebViewVoiceSession extends Emitter implements VoiceSession {
         this.emit('disconnected', { reason: typeof data.reason === 'string' ? data.reason : undefined });
         break;
     }
+  }
+
+  /** <VoiceHost /> measured where the WebView is. */
+  framed(frame: HostFrame) {
+    this.host = frame;
+    this.layout();
   }
 
   /** The WebView failed to load, or its process died. */
@@ -141,6 +179,13 @@ export class WebViewVoiceSession extends Emitter implements VoiceSession {
   }
 
   // ---- Internals --------------------------------------------------------------------------------
+
+  /** Tell the page where the pictures go, measured from its own top left corner. */
+  private layout() {
+    if (!this.live) return;
+    const at = (r: VideoRect | null) => (r ? { ...r, x: r.x - (this.host?.x ?? 0), y: r.y - (this.host?.y ?? 0) } : null);
+    void this.call('layout', { rects: { local: at(this.rects.local), remote: at(this.rects.remote) }, host: this.host }).catch(() => {});
+  }
 
   private open(secure: boolean): Promise<void> {
     this.opened = true;
@@ -157,7 +202,7 @@ export class WebViewVoiceSession extends Emitter implements VoiceSession {
           reject(e);
         },
       };
-      useVoicePages.setState((s) => ({ pages: [...s.pages, { id: this.id, secure }] }));
+      useVoicePages.setState((s) => ({ pages: [...s.pages, { id: this.id, secure, stage: false }] }));
     });
   }
 
@@ -181,5 +226,10 @@ export class WebViewVoiceSession extends Emitter implements VoiceSession {
     this.ready = null;
     this.calls.forEach((c) => c.reject(gone));
     this.calls.clear();
+    this.rects = { local: null, remote: null };
+    if (this.video.local || this.video.remote) {
+      this.video = { local: false, remote: false };
+      this.emit('video', this.video);
+    }
   }
 }

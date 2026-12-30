@@ -58,6 +58,9 @@ function App() {
         <Stack.Screen name="restricted" options={{ animation: 'fade', gestureEnabled: false }} />
       </Stack>
 
+      {/* Expo Go's call WebView: above the screens to draw video, below every overlay. */}
+      <VoiceHost />
+
       {/* Global overlays, mounted once. Order = stacking order. */}
       {signedIn ? (
         <>
@@ -71,7 +74,6 @@ function App() {
           <BlockDialog />
         </>
       ) : null}
-      <VoiceHost />
       <OfflineBanner label={t('common:offline')} />
       <ToastHost />
     </>

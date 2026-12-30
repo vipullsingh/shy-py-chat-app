@@ -62,7 +62,7 @@ trap 'exit 130' INT TERM
 
 # ---- 0. media server -----------------------------------------------------------------------------
 # Calls and live rooms carry real audio through LiveKit (first run downloads it into .tools/).
-# A development build has voice and video; Expo Go has voice only, through a WebView.
+# A development build uses LiveKit's native module; Expo Go carries the call through a WebView.
 if port_busy 7880; then
   say "LiveKit already running on :7880, reusing it"
 else
@@ -141,10 +141,10 @@ say "Starting Expo on :$METRO_PORT and opening the app on Android (API: ${EXPO_P
 echo "    Sign in with any phone number and code 123456."
 cd "$ROOT/mobile"
 # With a development build installed (npx expo run:android) the app opens in it, with real calls.
-# Without one it opens in Expo Go, where calls are real too but voice only.
+# Without one it opens in Expo Go, where calls are real too, through a WebView.
 if "$ADB" shell pm list packages 2>/dev/null | tr -d '\r' | grep -qx "package:in.shypy.app"; then
   npx expo start --android --dev-client --port "$METRO_PORT"
 else
-  echo "    No development build on the emulator: using Expo Go (voice calls only, no video)."
+  echo "    No development build on the emulator: using Expo Go (calls run through a WebView)."
   npx expo start --android --go --port "$METRO_PORT"
 fi

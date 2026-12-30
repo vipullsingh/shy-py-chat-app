@@ -1,5 +1,6 @@
 // Own-camera preview before video is offered to the other person (C5, iOS / Android).
-// Needs the WebRTC native module (development build). Expo Go has no video: the call screen hides it.
+// Needs the WebRTC native module (development build). Expo Go has none: the sheet says there is no
+// preview, and the camera turns on in the call's WebView once the other person accepts.
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { NativeModules, View, type ViewStyle } from 'react-native';
 

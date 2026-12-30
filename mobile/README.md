@@ -22,7 +22,7 @@ A real phone on the same Wi-Fi needs no setting: the app uses the address it loa
 Voice and video use LiveKit (WebRTC). A call either carries real audio or fails to connect: there is no simulated session.
 
 - **Development build:** `npx expo run:android` or `npx expo run:ios` (or `npx eas-cli@latest build --profile development`). Voice and video through LiveKit's native module, with background audio and the speaker switch.
-- **Expo Go:** it has no WebRTC module, so the call runs in LiveKit's browser client inside a hidden WebView (`src/voice/webview/`, mounted by `<VoiceHost />` in the root layout). Real voice in calls and live rooms. No video, the system picks the audio route (the loudspeaker), and audio stops when the app goes to the background. Development bundles only.
+- **Expo Go:** it has no WebRTC module, so the call runs in LiveKit's browser client inside a WebView (`src/voice/webview/`, mounted by `<VoiceHost />` in the root layout). Real voice in calls and live rooms, and real video: the WebView becomes a transparent layer over the call screen and draws each picture in the window `VideoSurface` leaves for it, so on that screen the other person's picture sits between the top bar and the controls instead of filling it. The system picks the audio route (the loudspeaker), there is no camera preview before asking, and the call stops when the app goes to the background. Development bundles only.
 - **Web:** calls work in the browser through `livekit-client`.
 - **Anything else:** `connect()` rejects and the call screen says it could not connect.
 

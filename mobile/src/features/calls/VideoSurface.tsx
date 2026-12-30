@@ -10,7 +10,7 @@ import { useVideoRef } from './videoTracks';
 
 type Attachable = { attach: (el: HTMLMediaElement) => unknown; detach: (el: HTMLMediaElement) => unknown };
 
-export function VideoSurface({ session, who, mirror, style }: { session: VoiceSession | null; who: 'local' | 'remote'; mirror?: boolean; style?: ViewStyle }) {
+export function VideoSurface({ session, who, mirror, style }: { session: VoiceSession | null; who: 'local' | 'remote'; mirror?: boolean; /** Used where the session draws the picture itself (native). */ radius?: number; frame?: number; style?: ViewStyle }) {
   const ref = useVideoRef(session, who);
   const el = useRef<HTMLVideoElement | null>(null);
   const track = (ref?.publication.track ?? null) as Attachable | null;

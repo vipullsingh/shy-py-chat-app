@@ -21,11 +21,11 @@ Calls and live rooms need a LiveKit server. Every call carries real audio or fai
 
 ```bash
 npm run livekit                      # media server on :7880 with the API's dev key (first run downloads it into .tools/)
-cd mobile && npx expo run:android    # builds and installs the development build (voice and video)
+cd mobile && npx expo run:android    # builds and installs the development build
 ```
 
-Expo Go has no WebRTC, so there the app carries voice through LiveKit's browser client in a hidden WebView:
-real audio, no video, development only. Without a media server the call screen says it could not connect.
+Expo Go has no WebRTC, so there the app carries the call through LiveKit's browser client in a WebView:
+real voice and video, development only. Without a media server the call screen says it could not connect.
 
 ## Status
 

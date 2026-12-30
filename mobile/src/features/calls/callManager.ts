@@ -444,12 +444,6 @@ export function onVideoEvent(e: CallVideoEvent) {
   if (s.call?.id !== e.callId || e.fromUserId === myId()) return;
   const name = s.call.peer?.nickname ?? '';
   if (e.action === 'request') {
-    // A session without video (Expo Go) says so and stays on voice, instead of showing a blank picture.
-    if (session && session.kind !== 'livekit') {
-      toast(t('video.unavailableHere'));
-      void callsApi.video(e.callId, 'decline').catch(() => {});
-      return;
-    }
     set({ video: 'incoming' });
     haptic('light');
   } else if (e.action === 'accept') {

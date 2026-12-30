@@ -54,8 +54,8 @@ npm run specs          # regenerate docs/screens from the PRD
 ## Decisions already made (do not reopen without the owner)
 
 - Mobile: Expo. Calls are always real or fail to connect: there is no simulated session. A dev build and the web
-  use LiveKit directly; Expo Go carries voice through LiveKit's browser client in a hidden WebView (dev only, no
-  video). Backend: Go standard
+  use LiveKit directly; Expo Go carries voice and video through LiveKit's browser client in a WebView (dev
+  only). Backend: Go standard
   library router, pgx, PostgreSQL. Realtime: one WebSocket per session, in-process hub. Voice/video: LiveKit.
 - Redis is not used yet: presence, timers and locks are in-process + PostgreSQL row locks (single node). Add Redis
   or NATS behind `realtime.Hub` when a second node is needed.

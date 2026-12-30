@@ -6,8 +6,8 @@
 //
 // Every session carries real audio, or fails to connect. There is no stand-in:
 //   - development build, or a browser: LiveKit over the platform's own WebRTC ('livekit');
-//   - Expo Go, which has no WebRTC module: LiveKit's browser client in a hidden WebView that
-//     <VoiceHost /> keeps mounted ('webview', development only, voice without video);
+//   - Expo Go, which has no WebRTC module: LiveKit's browser client in a WebView that
+//     <VoiceHost /> keeps mounted ('webview', development only; the WebView draws the video);
 //   - anything else: a session whose connect() rejects ('unavailable').
 import { Platform } from 'react-native';
 

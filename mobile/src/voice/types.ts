@@ -13,7 +13,14 @@ export type VoiceEvents = {
   quality: { quality: VoiceQuality; local: boolean; identity?: string };
   /** Someone joined or left (live rooms). */
   participants: { identities: string[] };
+  /** Whose camera picture is live. Only from sessions that draw video themselves (`videoState`). */
+  video: VideoState;
 };
+
+export type VideoState = { local: boolean; remote: boolean };
+
+/** Where one picture goes, in window coordinates. */
+export type VideoRect = { x: number; y: number; width: number; height: number; radius: number; /** Width of the border around the window, left visible. */ frame: number; mirror: boolean };
 
 export type VoiceEventName = keyof VoiceEvents;
 
@@ -21,8 +28,8 @@ export type VoiceEventName = keyof VoiceEvents;
 export interface VoiceSession {
   /**
    * How the call is carried. 'livekit' = the platform's WebRTC (development build, browser).
-   * 'webview' = LiveKit's browser client in a hidden WebView (Expo Go): real voice, no video, and
-   * the system picks the audio route. 'unavailable' = this build cannot make calls: connect() rejects.
+   * 'webview' = LiveKit's browser client in a WebView (Expo Go): real voice and video, drawn by the
+   * WebView, and the system picks the audio route. 'unavailable' = this build cannot make calls: connect() rejects.
    */
   readonly kind: 'livekit' | 'webview' | 'unavailable';
   connect(url: string, token: string): Promise<void>;
@@ -31,6 +38,13 @@ export interface VoiceSession {
   /** Playback volume of everyone else, 0 to 1. Only where the session has no LiveKit room to reach into. */
   setVolume?(volume: number): Promise<void>;
   enableVideo(on: boolean): Promise<void>;
+  /**
+   * Sessions that draw video themselves (the WebView in Expo Go) instead of exposing a LiveKit room
+   * have these three: the screen says where each picture goes and asks whose camera is live.
+   */
+  placeVideo?(who: 'local' | 'remote', rect: VideoRect | null): void;
+  videoState?(): VideoState;
+  flipCamera?(facing: 'user' | 'environment'): Promise<void>;
   disconnect(): Promise<void>;
   /** Returns an unsubscribe function. */
   on<E extends VoiceEventName>(event: E, handler: (payload: VoiceEvents[E]) => void): () => void;

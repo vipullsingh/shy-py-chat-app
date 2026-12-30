@@ -1,6 +1,10 @@
 // C5 Video call. Spec: docs/screens/C5.md. Design: design/screens/dark/C5-video-call.svg
 // Shown inside the call route while video is on: the other person full screen, own picture in a
 // movable tile. Until a picture arrives the avatar placeholders from the mockup show.
+//
+// In Expo Go the call's WebView draws the pictures from a layer above this screen, so there the
+// other person's picture gets a window between the top bar and the controls instead of the whole
+// screen: everything that has to be seen and pressed stays outside it.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Animated, PanResponder, View } from 'react-native';
@@ -18,7 +22,7 @@ import { GlassControl, GlassPill } from './parts';
 import { useCallUI } from './store';
 import { avatarUri, myAvatar } from './util';
 import { VideoSurface } from './VideoSurface';
-import { flipCamera, useVideoRef } from './videoTracks';
+import { flipCamera, useHasVideo } from './videoTracks';
 
 export function VideoStage({ call, time, onMinimise, onReport }: { call: Call; time: string; onMinimise: () => void; onReport: () => void }) {
   const { t } = useTranslation('calls');
@@ -30,7 +34,8 @@ export function VideoStage({ call, time, onMinimise, onReport }: { call: Call; t
   const cameraOn = useCallUI((s) => s.cameraOn);
   const weak = useCallUI((s) => s.weak);
   const reconnecting = useCallUI((s) => s.reconnecting);
-  const remote = useVideoRef(session, 'remote');
+  const remote = useHasVideo(session, 'remote');
+  const windowed = !!session?.placeVideo;
   const [facing, setFacing] = useState<'user' | 'environment'>('user');
   const name = call.peer?.nickname ?? t('common:unavailableUser');
 
@@ -51,7 +56,7 @@ export function VideoStage({ call, time, onMinimise, onReport }: { call: Call; t
     else toast(t('video.flipUnavailable'));
   };
 
-  const note = reconnecting ? t('call.reconnecting') : weak ? t('video.pausedWeak') : session?.kind === 'livekit' && !remote ? t('video.peerCameraOff', { name }) : null;
+  const note = reconnecting ? t('call.reconnecting') : weak ? t('video.pausedWeak') : session && !remote ? t('video.peerCameraOff', { name }) : null;
 
   return (
     <View style={{ flex: 1 }}>
@@ -61,7 +66,7 @@ export function VideoStage({ call, time, onMinimise, onReport }: { call: Call; t
         <View style={{ position: 'absolute', width: 300, height: 300, borderRadius: 150, backgroundColor: night.glass, opacity: 0.05 }} />
         <Avatar name={name} uri={avatarUri(call.peer)} size={192} />
       </View>
-      <VideoSurface session={session} who="remote" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+      {windowed ? null : <VideoSurface session={session} who="remote" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />}
 
       <View style={{ paddingTop: insets.top + 8, paddingLeft: 4, paddingRight: 20, flexDirection: 'row', alignItems: 'center' }}>
         <IconButton icon="down" label={t('call.minimise')} onPress={onMinimise} color={night.ink} />
@@ -81,7 +86,7 @@ export function VideoStage({ call, time, onMinimise, onReport }: { call: Call; t
         <View style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
           <Avatar name={me?.nickname ?? '?'} uri={myAvatar(me)} size={52} />
         </View>
-        {cameraOn ? <VideoSurface session={session} who="local" mirror={facing === 'user'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
+        {cameraOn || windowed ? <VideoSurface session={session} who="local" mirror={facing === 'user'} radius={17} frame={3} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
         <View style={{ position: 'absolute', left: 6, bottom: 6, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' }}>
           <View style={{ position: 'absolute', inset: 0, backgroundColor: night.bottom, opacity: 0.7 }} />
           <Text variant="micro" weight="bold" style={{ color: night.ink }}>
@@ -90,7 +95,9 @@ export function VideoStage({ call, time, onMinimise, onReport }: { call: Call; t
         </View>
       </Animated.View>
 
-      <View style={{ flex: 1 }} pointerEvents="none" />
+      <View style={{ flex: 1, marginTop: windowed ? 12 : 0, marginBottom: windowed ? 14 : 0, marginHorizontal: windowed ? 12 : 0 }} pointerEvents="none">
+        {windowed ? <VideoSurface session={session} who="remote" radius={24} style={{ flex: 1 }} /> : null}
+      </View>
 
       <View style={{ paddingHorizontal: 12, paddingBottom: insets.bottom + 16, gap: 14 }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 8 }}>
