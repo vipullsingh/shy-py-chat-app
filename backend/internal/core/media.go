@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -112,9 +113,78 @@ func (a *App) controlLiveKit(ctx context.Context, room, userID string, canPublis
 		"permission": map[string]bool{"can_subscribe": true, "can_publish": canPublish, "can_publish_data": true}})
 }
 
+// MediaPerson is one person the media server has in a room right now.
+type MediaPerson struct {
+	UserID string
+	MicOn  bool // publishes audio that is not muted
+}
+
+// ErrNoMedia is what App.ListMedia returns when there is no media server to
+// ask (tests). Callers skip their check; it is not a failure.
+var ErrNoMedia = errors.New("no media server")
+
+// mediaListMax bounds a participant list: a full room with a few tracks each fits many times over.
+const mediaListMax = 4 << 20
+
+// listLiveKit is the default App.ListMedia: LiveKit's RoomService
+// ListParticipants. LiveKit answers with an empty list for a room it does not
+// have, which is a room with nobody in it. An error means the answer is
+// unknown, never "nobody is there": that includes "not found", which LiveKit
+// does not send here and a wrong address would.
+func (a *App) listLiveKit(ctx context.Context, room string) ([]MediaPerson, error) {
+	body, err := a.liveKitCall(ctx, "ListParticipants", videoGrant{Room: room, RoomAdmin: true}, map[string]any{"room": room})
+	if err != nil {
+		return nil, err
+	}
+	if body == nil {
+		return nil, errors.New("livekit ListParticipants: not found")
+	}
+	return parseParticipants(body)
+}
+
+// parseParticipants reads a ListParticipants answer. LiveKit writes enums by
+// name; a field left out has its zero value, which for a track type is audio
+// and for "muted" is false.
+func parseParticipants(body []byte) ([]MediaPerson, error) {
+	var res struct {
+		Participants []struct {
+			Identity string `json:"identity"`
+			State    string `json:"state"`
+			Tracks   []struct {
+				Type  string `json:"type"`
+				Muted bool   `json:"muted"`
+			} `json:"tracks"`
+		} `json:"participants"`
+	}
+	if err := json.Unmarshal(body, &res); err != nil {
+		return nil, fmt.Errorf("livekit ListParticipants: %w", err)
+	}
+	out := make([]MediaPerson, 0, len(res.Participants))
+	for _, p := range res.Participants {
+		if p.Identity == "" || p.State == "DISCONNECTED" {
+			continue
+		}
+		person := MediaPerson{UserID: p.Identity}
+		for _, t := range p.Tracks {
+			if (t.Type == "AUDIO" || t.Type == "") && !t.Muted {
+				person.MicOn = true
+			}
+		}
+		out = append(out, person)
+	}
+	return out, nil
+}
+
 // liveKit calls one RoomService method of the LiveKit server API. A room or
 // person that no longer exists counts as success.
 func (a *App) liveKit(ctx context.Context, method string, grant videoGrant, payload map[string]any) error {
+	_, err := a.liveKitCall(ctx, method, grant, payload)
+	return err
+}
+
+// liveKitCall is liveKit with the answer: the response body, or nil when
+// LiveKit says the room or person does not exist.
+func (a *App) liveKitCall(ctx context.Context, method string, grant videoGrant, payload map[string]any) ([]byte, error) {
 	now := a.Now()
 	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, mediaClaims{
 		Video: grant,
@@ -124,28 +194,35 @@ func (a *App) liveKit(ctx context.Context, method string, grant videoGrant, payl
 		},
 	}).SignedString([]byte(a.Cfg.LiveKitSec))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, liveKitHTTP(a.Cfg.LiveKitURL)+"/twirp/livekit.RoomService/"+method, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+tok)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer res.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<16))
-	if res.StatusCode == http.StatusOK || res.StatusCode == http.StatusNotFound {
-		return nil
+	answer, err := io.ReadAll(io.LimitReader(res.Body, mediaListMax+1))
+	switch {
+	case err != nil:
+		return nil, err
+	case res.StatusCode == http.StatusNotFound:
+		return nil, nil
+	case res.StatusCode != http.StatusOK:
+		return nil, fmt.Errorf("livekit %s: status %d", method, res.StatusCode)
+	case len(answer) > mediaListMax:
+		return nil, fmt.Errorf("livekit %s: answer too large", method)
 	}
-	return fmt.Errorf("livekit %s: status %d", method, res.StatusCode)
+	return answer, nil
 }
 
 // liveKitHTTP turns the client-facing ws(s):// URL into the http(s):// base of the server API.

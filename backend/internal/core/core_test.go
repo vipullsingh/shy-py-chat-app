@@ -286,3 +286,78 @@ func TestLiveKitWebhookRecordsMediaPresence(t *testing.T) {
 		t.Fatalf("left = %d, present %v", code, a.MediaPresent("call_hook", "user-1"))
 	}
 }
+
+// A room closes as inactive on what LiveKit says about microphones, so the
+// answer is read from the shape LiveKit 1.14 really sends (ListParticipants).
+// "Unknown" must stay an error: it is never read as "nobody is there".
+func TestListMediaReadsLiveKit(t *testing.T) {
+	track := func(kind string, muted bool) string {
+		m := "false"
+		if muted {
+			m = "true"
+		}
+		return `{"sid":"TR_x","type":"` + kind + `","name":"","muted":` + m + `,"width":0,"height":0,"simulcast":false,"source":"MICROPHONE","mime_type":"audio/red"}`
+	}
+	person := func(identity, state, tracks string) string {
+		return `{"sid":"PA_x","identity":"` + identity + `","state":"` + state + `","tracks":[` + tracks + `],"metadata":"","joined_at":"1798686720","name":"",` +
+			`"permission":{"can_subscribe":true,"can_publish":true,"can_publish_data":true},"is_publisher":true,"kind":"STANDARD"}`
+	}
+	status, answer := http.StatusOK, ""
+	var asked, auth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked, auth = r.URL.Path, r.Header.Get("Authorization")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(answer))
+	}))
+	defer srv.Close()
+	base := coretest.App()
+	cfg := base.Cfg
+	cfg.LiveKitURL = "ws" + strings.TrimPrefix(srv.URL, "http")
+	a := core.New(cfg, base.DB) // a fresh App has the real ListMedia (coretest replaces it)
+	ctx := context.Background()
+
+	answer = `{"participants":[` + strings.Join([]string{
+		person("talking", "ACTIVE", track("AUDIO", false)),
+		person("muted", "ACTIVE", track("AUDIO", true)),
+		person("listener", "ACTIVE", ""),
+		person("camera-only", "ACTIVE", track("VIDEO", false)),
+		person("joining", "JOINED", ""),
+		person("gone", "DISCONNECTED", track("AUDIO", false)),
+	}, ",") + `]}`
+	got, err := a.ListMedia(ctx, "room-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked != "/twirp/livekit.RoomService/ListParticipants" || !strings.HasPrefix(auth, "Bearer ") {
+		t.Fatalf("asked %q with %q", asked, auth)
+	}
+	want := map[string]bool{"talking": true, "muted": false, "listener": false, "camera-only": false, "joining": false}
+	if len(got) != len(want) {
+		t.Fatalf("people = %+v", got)
+	}
+	for _, p := range got {
+		if mic, ok := want[p.UserID]; !ok || mic != p.MicOn {
+			t.Fatalf("%s: listed %v, microphone on %v", p.UserID, ok, p.MicOn)
+		}
+	}
+
+	// A room LiveKit does not have is a room with nobody in it.
+	answer = `{"participants":[]}`
+	if got, err := a.ListMedia(ctx, "room-1"); err != nil || len(got) != 0 {
+		t.Fatalf("empty room = %+v, %v", got, err)
+	}
+	// Anything else is "unknown", not "nobody".
+	for _, bad := range []struct {
+		status int
+		answer string
+	}{{http.StatusInternalServerError, `{}`}, {http.StatusUnauthorized, `{}`}, {http.StatusNotFound, `{}`}, {http.StatusOK, `<html>proxy error</html>`}} {
+		status, answer = bad.status, bad.answer
+		if got, err := a.ListMedia(ctx, "room-1"); err == nil {
+			t.Fatalf("status %d %q was read as %+v", bad.status, bad.answer, got)
+		}
+	}
+	srv.Close()
+	if _, err := a.ListMedia(ctx, "room-1"); err == nil {
+		t.Fatal("an unreachable media server was read as an answer")
+	}
+}

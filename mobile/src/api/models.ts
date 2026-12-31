@@ -77,6 +77,7 @@ export type ClubMessage = { id: string; clubId: string; author: UserBrief | null
 export type Member = { user: UserBrief; role: "leader" | "admin" | "member"; joinedAt: string; mutedUntil: string | null };
 
 export type Room = { id: string; clubId: string; clubName: string; title: string; status: "live" | "ending" | "ended"; endsAt: string | null;
+  closesAt?: string | null; closeReason?: "no_moderator" | "inactive" | "max_duration" | null;   // the earliest close the server has scheduled
   speakers: RoomPerson[]; listeners: RoomPerson[]; listenerCount: number; me: RoomPerson | null };
 export type RoomPerson = { user: UserBrief; role: "speaker" | "listener"; moderator: boolean; muted: boolean; mutedByModerator?: boolean; handRaised: boolean; invited: boolean };
 

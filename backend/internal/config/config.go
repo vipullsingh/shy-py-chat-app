@@ -152,6 +152,10 @@ type Limits struct {
 	RoomSpeakers           int     `json:"roomSpeakers"`
 	RoomListeners          int     `json:"roomListeners"`
 	RoomOrphanSec          int     `json:"roomOrphanSec"`
+	RoomIdleSec            int     `json:"roomIdleSec"`      // no open microphone for this long ends the room (K4); zero turns each of these four off
+	RoomMaxSec             int     `json:"roomMaxSec"`       // a room ends this long after it started, active or not
+	RoomCloseWarnSec       int     `json:"roomCloseWarnSec"` // the app shows its countdown this long before a close
+	RoomGhostSec           int     `json:"roomGhostSec"`     // a person with no audio connection for this long is taken out
 	MessageMax             int     `json:"messageMax"`
 	VoiceMessageMaxSec     int     `json:"voiceMessageMaxSec"`
 	PinnedChatsMax         int     `json:"pinnedChatsMax"`
@@ -228,6 +232,7 @@ func DefaultLimits() Limits {
 		ClubNameMin: 3, ClubNameMax: 40, ClubDescMax: 300, ClubCustomRulesMax: 5, ClubAdminsMax: 10,
 		ClubMembersMax: 5000, ClubMinAccountDays: 0, ClubMinRating: 4.0, FreeClubsLed: 1, PlusClubsLed: 5,
 		ClubVoiceMaxSec: 120, RoomSpeakers: 10, RoomListeners: 200, RoomOrphanSec: 120,
+		RoomIdleSec: 3600, RoomMaxSec: 43200, RoomCloseWarnSec: 300, RoomGhostSec: 120,
 		MessageMax: 2000, VoiceMessageMaxSec: 300, PinnedChatsMax: 5, FreeMessageRequestsDay: 5,
 		MessageRequestTTLDays: 14, DeleteForAllSec: 3600, ActivityDays: 90,
 		GiftNoteMax: 80, ConfirmSpendOver: 500, PlusMonthlyCoins: 100,

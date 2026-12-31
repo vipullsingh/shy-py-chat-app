@@ -3,10 +3,11 @@
 // screen releases it and joins again with a fresh token.
 import { create } from 'zustand';
 
+import type { Room } from '@/api/models';
 import { roomsApi } from '@/api/rooms';
 import type { VoiceSession } from '@/voice';
 
-export type HeldRoom = { roomId: string; clubId: string; title: string; clubName: string; muted: boolean; canSpeak: boolean };
+export type HeldRoom = { roomId: string; clubId: string; title: string; clubName: string; muted: boolean; canSpeak: boolean; closesAt: string | null; closeReason: Room['closeReason'] };
 
 let session: VoiceSession | null = null;
 
@@ -33,6 +34,13 @@ export function holdRoom(room: HeldRoom, voice: VoiceSession) {
 export async function releaseHeldRoom() {
   useHeldRoom.setState({ held: null });
   await closeAudio();
+}
+
+/** The server sent the held room again: keep when it will close by itself. */
+export function noteHeldRoom(room: Room) {
+  const held = useHeldRoom.getState().held;
+  if (!held || held.roomId !== room.id) return;
+  useHeldRoom.setState({ held: { ...held, closesAt: room.closesAt ?? null, closeReason: room.closeReason ?? null } });
 }
 
 /** Leave the held room for real. */

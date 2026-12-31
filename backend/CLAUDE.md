@@ -14,7 +14,7 @@ HTTP + WebSocket API over PostgreSQL. The contract is `../docs/api.md`; product 
 - `cmd/api` — wiring only.
 - `internal/core` — shared: `App` (deps, `Route`/`Public`/`Admin`, `Tx`, `Go`, `Every`), tokens, `Briefs`, `Blocked`,
   `Privacy`, `Require` (restrictions), `Use`/`Remaining` (daily limits), `CheckText` (moderation), `Notify`/`PushIfAllowed`,
-  `MoveCoins` (ledger), `MediaToken` (LiveKit).
+  `MoveCoins` (ledger), `MediaToken`, `EndMedia`, `ListMedia` (LiveKit).
 - `internal/httpx` — errors (`httpx.Err`, `Validation`, `Conflict`, `LimitReached`, `ContentRejected`), `Decode`, `OK`,
   `NoContent`, `NewList`, `Page`/`NextOffset`.
 - `internal/realtime` — WebSocket hub (`Send`, `SendMany`, `Publish(channel…)`, `Online`, `Handle`).

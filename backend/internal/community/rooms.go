@@ -45,6 +45,8 @@ type room struct {
 	Title         string       `json:"title"`
 	Status        string       `json:"status"`
 	EndsAt        *time.Time   `json:"endsAt"`
+	ClosesAt      *time.Time   `json:"closesAt"`
+	CloseReason   *string      `json:"closeReason"`
 	Speakers      []roomPerson `json:"speakers"`
 	Listeners     []roomPerson `json:"listeners"`
 	ListenerCount int          `json:"listenerCount"`
@@ -77,14 +79,17 @@ func (s *svc) roomRoutes() {
 // loadRoom returns the room with everyone present; viewer "" leaves `me` null.
 func (s *svc) loadRoom(ctx context.Context, id, viewer string) (room, error) {
 	var rm room
-	err := s.app.DB.QueryRow(ctx, `select r.id, r.club_id, c.name, r.title, r.status, r.ends_at from rooms r join clubs c on c.id = r.club_id where r.id = $1`, id).
-		Scan(&rm.ID, &rm.ClubID, &rm.ClubName, &rm.Title, &rm.Status, &rm.EndsAt)
+	var startedAt time.Time
+	var idleSince *time.Time
+	err := s.app.DB.QueryRow(ctx, `select r.id, r.club_id, c.name, r.title, r.status, r.ends_at, r.started_at, r.idle_since from rooms r join clubs c on c.id = r.club_id where r.id = $1`, id).
+		Scan(&rm.ID, &rm.ClubID, &rm.ClubName, &rm.Title, &rm.Status, &rm.EndsAt, &startedAt, &idleSince)
 	if core.IsNoRows(err) {
 		return rm, httpx.ErrNotFound
 	}
 	if err != nil {
 		return rm, err
 	}
+	rm.ClosesAt, rm.CloseReason = s.nextClose(rm.Status, rm.EndsAt, idleSince, startedAt)
 	rm.Speakers, rm.Listeners = []roomPerson{}, []roomPerson{}
 	rows, err := s.app.DB.Query(ctx, `select user_id, role, moderator, muted, muted_by_mod, hand_raised, invited from room_people
 		where room_id = $1 and present and not removed order by joined_at, user_id`, id)
@@ -282,7 +287,7 @@ func (s *svc) after(ctx context.Context, roomID string, out roomOutcome) {
 // in endRoom makes a stale timer harmless (a moderator came back, or the
 // countdown was restarted), and sweepRooms covers a restart.
 func (s *svc) armOrphanTimer(roomID string) {
-	d := time.Duration(s.app.Limits().RoomOrphanSec)*time.Second + 250*time.Millisecond
+	d := time.Duration(s.app.Limits().RoomOrphanSec)*time.Second + roomTimerSlack
 	time.AfterFunc(d, func() {
 		s.app.Go(func(ctx context.Context) {
 			if err := s.endRoom(ctx, roomID, "no_moderator", true); err != nil {
@@ -311,17 +316,27 @@ func (s *svc) settleRoom(ctx context.Context, roomID string) {
 	s.broadcastRoom(ctx, roomID)
 }
 
-// endRoom ends a room for everyone. dueOnly ends it only when its countdown
-// has run out (timer and sweep). It is safe to call twice.
+// endRoom ends a room for everyone, in the database and on the media server.
+// dueOnly ends it only when the rule behind reason still holds (timer and
+// sweeps): the countdown has run out, the room is still inactive, or it is
+// still too old. It is safe to call twice.
 func (s *svc) endRoom(ctx context.Context, roomID, reason string, dueOnly bool) error {
 	var clubID string
 	var people []string
+	lim := s.app.Limits()
 	err := s.app.Tx(ctx, func(tx pgx.Tx) error {
-		cond := `status <> 'ended'`
+		cond, args := `status <> 'ended'`, []any{roomID}
 		if dueOnly {
-			cond = `status = 'ending' and ends_at <= now()`
+			switch reason {
+			case "inactive":
+				cond, args = cond+` and idle_since <= now() - make_interval(secs => $2)`, append(args, float64(lim.RoomIdleSec))
+			case "max_duration":
+				cond, args = cond+` and started_at <= now() - make_interval(secs => $2)`, append(args, float64(lim.RoomMaxSec))
+			default:
+				cond = `status = 'ending' and ends_at <= now()`
+			}
 		}
-		err := tx.QueryRow(ctx, `update rooms set status = 'ended', ended_at = now() where id = $1 and `+cond+` returning club_id`, roomID).Scan(&clubID)
+		err := tx.QueryRow(ctx, `update rooms set status = 'ended', ended_at = now() where id = $1 and `+cond+` returning club_id`, args...).Scan(&clubID)
 		if core.IsNoRows(err) {
 			return nil
 		}
@@ -335,6 +350,9 @@ func (s *svc) endRoom(ctx context.Context, roomID, reason string, dueOnly bool) 
 		return err
 	}
 	s.app.Hub.SendMany(people, "room.ended", map[string]string{"roomId": roomID, "reason": reason})
+	// The audio ends with the room, also for an app that missed the event.
+	s.app.EndMedia("room-" + roomID)
+	slog.Info("room ended", "room", roomID, "reason", reason)
 	s.clubBadges(clubID)
 	return nil
 }
@@ -543,8 +561,9 @@ func (s *svc) joinRoom(w http.ResponseWriter, r *http.Request) error {
 		case p.Removed:
 			return errRemoved // a person removed from a room cannot rejoin that room
 		case p.in():
-			speaker = p.Role == "speaker" // already here: just a fresh token
-			return nil
+			speaker = p.Role == "speaker" // already here: just a fresh token, and time to connect with it
+			_, err := tx.Exec(ctx, `update room_people set seen_at = now() where room_id = $1 and user_id = $2`, id, uid)
+			return err
 		}
 		// Listeners join muted. A returning moderator takes a speaker seat again when one is free.
 		role := "listener"
@@ -567,7 +586,7 @@ func (s *svc) joinRoom(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		if _, err := tx.Exec(ctx, `insert into room_people(room_id, user_id, role, muted) values($1,$2,$3,true)
-			on conflict (room_id, user_id) do update set present = true, role = excluded.role, muted = true, hand_raised = false, invited = false, left_at = null`, id, uid, role); err != nil {
+			on conflict (room_id, user_id) do update set present = true, role = excluded.role, muted = true, hand_raised = false, invited = false, left_at = null, seen_at = now()`, id, uid, role); err != nil {
 			return err
 		}
 		speaker, changed = role == "speaker", true
@@ -838,6 +857,12 @@ func (s *svc) roomAction(w http.ResponseWriter, r *http.Request) error {
 	}
 	if removed != "" {
 		s.app.Hub.Send(removed, "room.removed", map[string]string{"roomId": id, "reason": "removed"})
+	}
+	// A microphone may be about to come on or go off: look again soon, so the
+	// "inactive" countdown stops or starts without waiting for the next round.
+	switch in.Action {
+	case "unmute", "accept_invite", "accept_hand", "mute", "mute_user", "to_listener", "move_to_listeners":
+		s.recheckRoomSoon(id)
 	}
 	rm, err := s.loadRoom(ctx, id, uid)
 	if err != nil {

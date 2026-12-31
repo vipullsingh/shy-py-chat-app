@@ -386,6 +386,7 @@ A live group voice conversation inside a club.
 - **Speaker actions:** all of the above plus mute and “Move to listeners”.
 - **Moderator actions:** accept or reject raised hands, invite a listener to speak, mute a speaker, move a speaker to listeners, remove someone from the room, give or remove moderator rights, end the room for everyone.
 - **Ownership:** whoever starts the room is its first moderator. Rights never pass to a regular member by themselves. If the last moderator leaves without handing over, everyone sees a 2-minute countdown and the room then ends.
+- **Closing by itself:** a room is active while at least one speaker is connected with the microphone on. After 1 hour with no microphone on, the room ends; every room ends 12 hours after it started, active or not, and the club can start a new one straight away. Everyone in the room sees a countdown for the last 5 minutes, and the ended screen says why. A person whose app has had no connection to the room's audio for 2 minutes is taken out of the room (not “removed”: they can join again).
 - **States:** joining, listening, hand raised, invited to speak, speaking, muted by moderator, removed, room ending, room ended.
 - **Rules:** listeners join muted. A person removed from a room cannot rejoin that room. ShyPy can keep a short rolling audio buffer for reported rooms only if legal approves it and users are told.
 

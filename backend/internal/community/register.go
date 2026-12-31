@@ -23,6 +23,14 @@ const (
 	emojiMaxBytes = 32
 	mediaTokenTTL = time.Hour
 	fanoutTimeout = 5 * time.Minute
+	// How often the media server is asked who is in each live room, and how
+	// soon after someone may have turned a microphone on.
+	mediaCheckEvery   = 30 * time.Second
+	mediaRecheckAfter = 3 * time.Second
+	// How often rooms that are due to end are looked for, and how long after a
+	// deadline its timer fires (so the deadline has passed in the database too).
+	roomSweepEvery = 15 * time.Second
+	roomTimerSlack = 250 * time.Millisecond
 )
 
 type svc struct {

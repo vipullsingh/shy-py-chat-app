@@ -6,7 +6,9 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 
+import type { Room } from '@/api/models';
 import type { RoomClosedEvent } from '@/api/rooms';
+import { mmss } from '@/features/chats/format';
 import { showError } from '@/features/chats/errors';
 import { BAR_STEP, useOverlayPlace } from '@/features/calls/util';
 import { useSocketEvent } from '@/realtime/socket';
@@ -15,7 +17,8 @@ import { useTheme } from '@/theme';
 import { Icon, IconButton, Text } from '@/ui';
 
 import { clubKeys } from './data';
-import { leaveHeldRoom, releaseHeldRoom, toggleHeldMute, useHeldRoom } from './heldRoom';
+import { leaveHeldRoom, noteHeldRoom, releaseHeldRoom, toggleHeldMute, useHeldRoom } from './heldRoom';
+import { useClosing } from './RoomClosing';
 
 export function MiniRoomBar() {
   const { t } = useTranslation('clubs');
@@ -37,8 +40,12 @@ export function MiniRoomBar() {
     void queryClient.invalidateQueries({ queryKey: clubKeys.all });
     toast(text);
   };
-  useSocketEvent<RoomClosedEvent>('room.ended', (e) => closed(e, t('room.miniEnded')));
-  useSocketEvent<RoomClosedEvent>('room.removed', (e) => closed(e, t('room.miniRemoved')));
+  useSocketEvent<RoomClosedEvent>('room.ended', (e) => closed(e, e?.reason === 'inactive' ? t('room.miniEndedInactive') : e?.reason === 'max_duration' ? t('room.miniEndedMax') : t('room.miniEnded')));
+  // "disconnected": the server took us out because this phone had lost the room's audio.
+  useSocketEvent<RoomClosedEvent>('room.removed', (e) => closed(e, e?.reason === 'disconnected' ? t('room.miniDropped') : t('room.miniRemoved')));
+  // The room is about to close by itself: say so in the bar.
+  useSocketEvent<Room>('room.updated', (r) => r && noteHeldRoom(r));
+  const closing = useClosing(held?.closesAt, held?.closeReason);
 
   if (!held || !place.visible) return null;
   return (
@@ -54,8 +61,8 @@ export function MiniRoomBar() {
             <Text variant="label" size={14} weight="bold" numberOfLines={1}>
               {held.title}
             </Text>
-            <Text variant="caption" weight="semibold" color="ink2" numberOfLines={1}>
-              {t('room.miniSub', { club: held.clubName })}
+            <Text variant="caption" weight="semibold" color={closing ? 'dangerInk' : 'ink2'} numberOfLines={1}>
+              {closing ? t('room.miniClosing', { time: mmss(closing.seconds) }) : t('room.miniSub', { club: held.clubName })}
             </Text>
           </View>
         </Pressable>

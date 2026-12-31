@@ -10,11 +10,12 @@ import type { Room, RoomPerson, UserBrief } from '@/api/models';
 import { roomsApi, type RoomAction, type RoomChatEvent, type RoomClosedEvent, type RoomGiftEvent, type RoomReactionEvent } from '@/api/rooms';
 import { ActionSheet, type SheetAction } from '@/features/chats/ActionSheet';
 import { showError } from '@/features/chats/errors';
-import { avatarUri, compact, mmss, useMyId, useNow } from '@/features/chats/format';
+import { avatarUri, compact, useMyId } from '@/features/chats/format';
 import { REACTIONS } from '@/features/chats/stickers';
 import { clubKeys, useClub } from '@/features/clubs/data';
-import { holdRoom, leaveHeldRoom, releaseHeldRoom, useHeldRoom } from '@/features/clubs/heldRoom';
+import { holdRoom, leaveHeldRoom, releaseHeldRoom, useHeldRoom, type HeldRoom } from '@/features/clubs/heldRoom';
 import { can } from '@/features/clubs/permissions';
+import { durationText, RoomClosingBanner } from '@/features/clubs/RoomClosing';
 import { BarButton, ListenerDot, OpenSeat, setRoomVolume, SpeakerTile } from '@/features/clubs/RoomParts';
 import { useOnline } from '@/lib/online';
 import { socket, useSocketEvent } from '@/realtime/socket';
@@ -23,7 +24,8 @@ import { useTheme } from '@/theme';
 import { Avatar, Button, Dialog, EmptyState, ErrorRetry, Icon, IconButton, Screen, SectionLabel, Sheet, Skeleton, Tag, Text } from '@/ui';
 import { createVoiceSession, type VoiceSession } from '@/voice';
 
-type Phase = 'joining' | 'live' | 'removed' | 'ended' | 'error' | 'busy';
+// 'dropped': the server took us out because this phone lost the room's audio; joining again is allowed.
+type Phase = 'joining' | 'live' | 'removed' | 'dropped' | 'ended' | 'error' | 'busy';
 type Line = { key: string; kind: 'chat' | 'gift'; from: UserBrief; text: string };
 type Burst = { key: string; emoji: string; name: string };
 const VOLUMES = [0, 0.25, 0.5, 0.75, 1] as const;
@@ -40,6 +42,8 @@ export default function K4LiveRoom() {
   const features = useConfig().features;
   const maxSpeakers = useLimit('roomSpeakers', 10);
   const maxChat = useLimit('roomChatChars', 200);
+  const idleSec = useLimit('roomIdleSec', 3600);
+  const maxSec = useLimit('roomMaxSec', 43200);
 
   const [phase, setPhase] = useState<Phase>(() => (useCall.getState().current ? 'busy' : 'joining'));
   const [room, setRoom] = useState<Room | null>(null);
@@ -55,6 +59,8 @@ export default function K4LiveRoom() {
   const [confirm, setConfirm] = useState<'leave' | 'end' | null>(null);
   const [inviteHidden, setInviteHidden] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Why the room ended, when the server said (room.ended).
+  const [endReason, setEndReason] = useState<string | null>(null);
 
   const session = useRef<VoiceSession | null>(null);
   const sessionOffs = useRef<(() => void)[]>([]);
@@ -62,7 +68,6 @@ export default function K4LiveRoom() {
   const left = useRef(false);
   const selfMute = useRef(false);
   const volumeRef = useRef(1);
-  const now = useNow(1000, room?.status === 'ending');
 
   const me: RoomPerson | null = useMemo(() => (room ? (room.me ?? [...room.speakers, ...room.listeners].find((p) => p.user.id === myId) ?? null) : null), [room, myId]);
   const club = useClub(room?.clubId ?? '').data;
@@ -136,14 +141,24 @@ export default function K4LiveRoom() {
     );
   }, [join]);
   const retry = () => {
+    left.current = false;
     setPhase('joining');
     connect();
   };
+  /** The server no longer has us in the room, without a moderator having removed us. */
+  const dropped = useCallback(() => {
+    left.current = true;
+    void dropSession();
+    setPhase((p) => (p === 'live' || p === 'joining' ? 'dropped' : p));
+  }, [dropSession]);
 
   // What the mini room bar needs if this screen closes while the room is live.
-  const live = useRef<{ clubId: string; title: string; clubName: string; muted: boolean; canSpeak: boolean } | null>(null);
+  const live = useRef<Omit<HeldRoom, 'roomId'> | null>(null);
   useEffect(() => {
-    live.current = phase === 'live' && room && me ? { clubId: room.clubId, title: room.title, clubName: room.clubName, muted: me.muted, canSpeak: me.role === 'speaker' && !me.mutedByModerator } : null;
+    live.current =
+      phase === 'live' && room && me
+        ? { clubId: room.clubId, title: room.title, clubName: room.clubName, muted: me.muted, canSpeak: me.role === 'speaker' && !me.mutedByModerator, closesAt: room.closesAt ?? null, closeReason: room.closeReason ?? null }
+        : null;
   }, [phase, room, me]);
 
   useEffect(() => {
@@ -181,7 +196,13 @@ export default function K4LiveRoom() {
       if (s !== 'open') return;
       sub();
       roomsApi.get(id).then(
-        (r) => alive.current && (r.status === 'ended' ? setPhase('ended') : applyRoom(r)),
+        (r) => {
+          if (!alive.current) return;
+          if (r.status === 'ended') setPhase('ended');
+          // Taken out while this phone was offline (GET fills in `me` for whoever is in the room).
+          else if (!r.me && !left.current) dropped();
+          else applyRoom(r);
+        },
         () => {},
       );
     });
@@ -189,7 +210,7 @@ export default function K4LiveRoom() {
       off();
       socket.send('room.unsubscribe', { roomId: id });
     };
-  }, [id, applyRoom]);
+  }, [id, applyRoom, dropped]);
   useSocketEvent<Room>('room.updated', (r) => {
     if (r?.id !== id) return;
     if (r.status === 'ended') setPhase((p) => (p === 'removed' ? p : 'ended'));
@@ -199,11 +220,13 @@ export default function K4LiveRoom() {
     if (e?.roomId !== id) return;
     left.current = true;
     void dropSession();
+    setEndReason(e.reason);
     setPhase((p) => (p === 'removed' ? p : 'ended'));
     void queryClient.invalidateQueries({ queryKey: clubKeys.all });
   });
   useSocketEvent<RoomClosedEvent>('room.removed', (e) => {
     if (e?.roomId !== id) return;
+    if (e.reason === 'disconnected') return dropped();
     left.current = true;
     void dropSession();
     setPhase('removed');
@@ -262,18 +285,14 @@ export default function K4LiveRoom() {
     }
   }, [me, phase, join, t]);
 
-  // The 2-minute countdown after the last moderator left.
-  const endsIn = room?.status === 'ending' && room.endsAt ? Math.max(0, Math.ceil((Date.parse(room.endsAt) - now) / 1000)) : null;
-  useEffect(() => {
-    if (endsIn !== 0) return;
-    const timer = setTimeout(() => {
-      roomsApi.get(id).then(
-        (r) => alive.current && r.status === 'ended' && setPhase('ended'),
-        () => alive.current && setPhase('ended'),
-      );
-    }, 1500);
-    return () => clearTimeout(timer);
-  }, [endsIn, id]);
+  // A countdown reached zero (no moderator, no microphone, or the time limit): ask what happened, in
+  // case the room.ended event was missed. A room that is still open comes back with its new closing time.
+  const closingDue = () => {
+    roomsApi.get(id).then(
+      (r) => alive.current && (r.status === 'ended' ? setPhase('ended') : applyRoom(r)),
+      () => alive.current && setPhase('ended'),
+    );
+  };
 
   // ── Actions ──
   const act = useCallback(
@@ -358,8 +377,16 @@ export default function K4LiveRoom() {
       <Screen header={plainHeader}>
         {phase === 'removed' ? (
           <EmptyState icon="block" title={t('room.removedTitle')} message={t('room.removed')} actionLabel={t('room.backToClub')} onAction={backToClub} />
+        ) : phase === 'dropped' ? (
+          <EmptyState icon="warn" title={t('room.droppedTitle')} message={t('room.dropped')} actionLabel={t('room.joinAgain')} onAction={retry} />
         ) : phase === 'ended' ? (
-          <EmptyState icon="speaker" title={t('room.endedTitle')} message={t('room.ended')} actionLabel={t('room.backToClub')} onAction={backToClub} />
+          <EmptyState
+            icon="speaker"
+            title={t('room.endedTitle')}
+            message={endReason === 'inactive' ? t('room.endedInactive', { duration: durationText(t, idleSec) }) : endReason === 'max_duration' ? t('room.endedMax', { duration: durationText(t, maxSec) }) : t('room.ended')}
+            actionLabel={t('room.backToClub')}
+            onAction={backToClub}
+          />
         ) : phase === 'busy' ? (
           <EmptyState icon="phone" title={t('room.inCallTitle')} message={t('room.inCall')} actionLabel={t('common:back')} onAction={backToClub} />
         ) : phase === 'error' ? (
@@ -437,14 +464,7 @@ export default function K4LiveRoom() {
         <Tag label={t('live.badge')} tone="danger" style={{ alignSelf: 'center', transform: [{ rotate: '-2deg' }] }} />
         <IconButton icon="more" label={t('common:more')} onPress={() => setSheet('menu')} />
       </View>
-      {endsIn !== null ? (
-        <View accessibilityRole="alert" style={{ marginHorizontal: 16, marginBottom: 6, borderRadius: 16, backgroundColor: c.dangerSoft, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Icon name="clock" size={20} color={c.dangerInk} />
-          <Text variant="label" style={{ flex: 1, color: c.dangerInk }}>
-            {t('room.ending', { time: mmss(endsIn) })}
-          </Text>
-        </View>
-      ) : null}
+      <RoomClosingBanner closesAt={room.closesAt ?? (room.status === 'ending' ? room.endsAt : null)} reason={room.closeReason ?? (room.status === 'ending' ? 'no_moderator' : null)} onDue={closingDue} />
       {invited ? (
         <View accessibilityRole="alert" style={{ marginHorizontal: 16, marginBottom: 6, borderRadius: 16, backgroundColor: c.primarySoft, padding: 12, gap: 10 }}>
           <Text variant="label" style={{ color: c.primaryText }}>

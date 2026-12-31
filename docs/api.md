@@ -97,6 +97,7 @@ type ClubMessage = { id: string; clubId: string; author: UserBrief | null; kind:
 type Member = { user: UserBrief; role: "leader" | "admin" | "member"; joinedAt: string; mutedUntil: string | null };
 
 type Room = { id: string; clubId: string; clubName: string; title: string; status: "live" | "ending" | "ended"; endsAt: string | null;
+  closesAt: string | null; closeReason: "no_moderator" | "inactive" | "max_duration" | null;   // the earliest close the server has scheduled; both null once ended
   speakers: RoomPerson[]; listeners: RoomPerson[]; listenerCount: number; me: RoomPerson | null };
 type RoomPerson = { user: UserBrief; role: "speaker" | "listener"; moderator: boolean; muted: boolean; mutedByModerator: boolean; handRaised: boolean; invited: boolean };
 
@@ -242,7 +243,7 @@ type Restriction = { id: string; level: "warning" | "limit" | "suspension" | "ba
 | POST | `/clubs/{id}/reports/{rid}` | `{action:"dismiss"\|"delete"\|"mute_1h"\|"mute_1d"\|"mute_7d"\|"ban", reason?}`. `reason` is what a banned member is told; without it the reason names what the report was about |
 | POST | `/clubs/{id}/rooms` | `{title}` → `{room: Room, media}` |
 | GET | `/rooms/{id}` | → `Room` · POST `/rooms/{id}/join` → `{room, media}` (listeners join muted; removed people get `removed`) |
-| POST | `/rooms/{id}/leave` | → 204 (last moderator leaving starts the 2-minute countdown) |
+| POST | `/rooms/{id}/leave` | → 204 (last moderator leaving starts the 2-minute countdown). The server also takes out a person who has had no connection to the room's audio for `limits.roomGhostSec`: the same as leaving, and they get `room.removed` with reason `disconnected` and may join again |
 | POST | `/rooms/{id}/action` | `{action, userId?}` → `Room`. Self: `raise_hand`, `lower_hand`, `mute`, `unmute`, `to_listener`, `accept_invite`. Moderator: `accept_hand`, `reject_hand`, `invite`, `mute_user`, `unmute_user`, `move_to_listeners`, `remove`, `make_moderator`, `remove_moderator`, `end` (the club's leader and admins may also `end` and `remove_moderator` without being room moderators; a room moderator cannot `remove` the club's leader or an admin: 403 `forbidden`). After `mute_user` the speaker's own `unmute` is 409 `muted_by_moderator` until a moderator sends `unmute_user` (which lifts the mute but does not turn the microphone on). `mute_user`, `move_to_listeners`, `to_listener` and `remove` also revoke publishing or disconnect the person on the media server |
 | POST | `/rooms/{id}/chat` `{text}` · `/rooms/{id}/react` `{emoji}` | → 204 |
 
@@ -328,7 +329,7 @@ Server → client:
 | `club.message` / `club.message.removed` | `ClubMessage` / `{id, clubId}` (subscribed clubs). The event is the same for everyone, so `reactions[].mine` and `hidden` are always false in it: keep your own `mine` when it replaces a message |
 | `room.updated` | `Room` |
 | `room.chat` / `room.reaction` | `{roomId, from: UserBrief, text\|emoji, at}` |
-| `room.ended` / `room.removed` | `{roomId, reason}` |
+| `room.ended` / `room.removed` | `{roomId, reason}`. `room.ended` reasons: `ended` (a moderator), `empty`, `no_moderator`, `inactive`, `max_duration`, `club_removed`. `room.removed` reasons: `removed` (by a moderator; cannot rejoin), `disconnected` (no audio connection; may rejoin) |
 | `activity.new` | `Activity` |
 | `badges` | `{home, clubs, chats, profile}` |
 | `coins.updated` | `{balance}` |
@@ -362,6 +363,7 @@ Wake me up: `POST /talk-requests` with `source:"wake"` and the due topic creates
 A block ends the call for the other person as `peer_hangup` (they are never told), in the event, in `GET /calls/{id}` and in the call history. A user row or card never carries a photo avatar that is in review or rejected: others get the illustration instead.
 
 **Clubs, rooms, chats.** `ClubBrief.myStatus` may be `invited`. Voice message bodies must carry `durationSec` (whole seconds, 1 to the limit); stickers carry the sticker id in `text`.
+**When a room closes by itself.** A room is active while at least one speaker is connected to its audio with the microphone on; the server asks the media server, it does not trust the app. With no open microphone for `limits.roomIdleSec` the room ends (`inactive`). Every room ends `limits.roomMaxSec` after it started, active or not (`max_duration`); the club may start a new one at once. `Room.closesAt` / `closeReason` give the earliest of these and of the no-moderator countdown; the app shows its countdown once `closesAt` is within `limits.roomCloseWarnSec`. `closesAt` changes only with `room.updated`. Ending a room also closes it on the media server.
 `POST /rooms/{id}/action` returns `Room & {media?}` (media only when the caller's own role changed). `room.updated` goes to everyone present with `me: null`,
 and to the affected person with `me` filled in (re-join for a new token). A club reaction re-sends `club.message`. `message.new` goes to the receiver only.
 Codes: `not_eligible` 403 (`details.reason`: `account_age`, `rating`, `restricted`) · `banned`, `invite_only`, `muted` (`details.until`), `removed`, `messages_off`, `unavailable` 403 ·

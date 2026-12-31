@@ -30,7 +30,29 @@ var (
 	roomsMu sync.Mutex
 	rooms   = map[string]bool{}
 	control = map[string]string{} // "room/user" → last media control: publish | listen | ejected
+	listed  = map[string]mediaAnswer{}
 )
+
+type mediaAnswer struct {
+	people []core.MediaPerson
+	err    error
+}
+
+// SetMedia sets what the media server says about a room: who is connected and
+// whose microphone is on. Until it is called for a room, App.ListMedia answers
+// core.ErrNoMedia and the room's media check does nothing.
+func SetMedia(room string, people ...core.MediaPerson) {
+	roomsMu.Lock()
+	defer roomsMu.Unlock()
+	listed[room] = mediaAnswer{people: people}
+}
+
+// SetMediaError makes the media server fail for a room.
+func SetMediaError(room string, err error) {
+	roomsMu.Lock()
+	defer roomsMu.Unlock()
+	listed[room] = mediaAnswer{err: err}
+}
 
 // RoomClosed reports whether the server has closed this media room. Tests have
 // no LiveKit server, so App.CloseRoom only records the room name.
@@ -95,6 +117,14 @@ func Main(m *testing.M, register func(ctx context.Context, a *core.App)) int {
 		}
 		control[room+"/"+userID] = state
 		return nil
+	}
+	app.ListMedia = func(_ context.Context, room string) ([]core.MediaPerson, error) {
+		roomsMu.Lock()
+		defer roomsMu.Unlock()
+		if a, ok := listed[room]; ok {
+			return a.people, a.err
+		}
+		return nil, core.ErrNoMedia
 	}
 	register(ctx, app)
 	code := m.Run()

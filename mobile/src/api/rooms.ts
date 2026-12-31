@@ -12,6 +12,7 @@ export type RoomAction = RoomSelfAction | RoomModAction;
 export type RoomChatEvent = { roomId: string; from: UserBrief; text: string; at: string };
 export type RoomReactionEvent = { roomId: string; from: UserBrief; emoji: string; at: string };
 export type RoomGiftEvent = { roomId?: string; giftId: string; from: UserBrief; toUserId: string; note: string | null };
+/** `room.ended`: ended | empty | no_moderator | inactive | max_duration | club_removed. `room.removed`: removed | disconnected. */
 export type RoomClosedEvent = { roomId: string; reason: string | null };
 
 export const roomsApi = {

@@ -14,7 +14,8 @@ import (
 // has a sweep here, so a restart loses nothing.
 func (s *svc) startJobs(ctx context.Context) {
 	a := s.app
-	a.Every(ctx, "rooms.sweep", 15*time.Second, s.sweepRooms)
+	a.Every(ctx, "rooms.sweep", roomSweepEvery, s.sweepRooms)
+	a.Every(ctx, "rooms.media", mediaCheckEvery, s.checkRooms)
 	a.Every(ctx, "requests.expire", time.Hour, s.expireMessageRequests)
 	a.Every(ctx, "activity.trim", 6*time.Hour, s.trimActivity)
 	a.Every(ctx, "clubs.purge", time.Hour, s.purgeDeletedClubs)
@@ -27,7 +28,9 @@ func (s *svc) startJobs(ctx context.Context) {
 	})
 }
 
-// sweepRooms ends rooms whose "no moderator" countdown has run out.
+// sweepRooms ends rooms whose "no moderator" countdown has run out, and rooms
+// that have been open for RoomMaxSec, active or not. (A room that is inactive
+// for too long is ended by checkRoomMedia, which first asks the media server.)
 func (s *svc) sweepRooms(ctx context.Context) error {
 	ids, err := stringIDs(ctx, s.app.DB, `select id from rooms where status = 'ending' and ends_at <= now()`)
 	if err != nil {
@@ -35,6 +38,46 @@ func (s *svc) sweepRooms(ctx context.Context) error {
 	}
 	for _, id := range ids {
 		if err := s.endRoom(ctx, id, "no_moderator", true); err != nil {
+			return err
+		}
+	}
+	maxSec := s.app.Limits().RoomMaxSec
+	if maxSec <= 0 {
+		return nil
+	}
+	// Rooms past the limit end now. Rooms that reach it before the next sweep
+	// get a timer, so they end when their countdown reaches zero.
+	rows, err := s.app.DB.Query(ctx, `select id::text, extract(epoch from started_at + make_interval(secs => $1) - now())::float8 from rooms
+		where status <> 'ended' and started_at <= now() - make_interval(secs => $1) + make_interval(secs => $2)`, float64(maxSec), roomSweepEvery.Seconds())
+	if err != nil {
+		return err
+	}
+	due := map[string]float64{}
+	for rows.Next() {
+		var id string
+		var in float64
+		if err := rows.Scan(&id, &in); err != nil {
+			rows.Close()
+			return err
+		}
+		due[id] = in
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for id, in := range due {
+		if in > 0 {
+			time.AfterFunc(time.Duration(in*float64(time.Second))+roomTimerSlack, func() {
+				s.app.Go(func(ctx context.Context) {
+					if err := s.endRoom(ctx, id, "max_duration", true); err != nil {
+						slog.Error("end old room", "err", err)
+					}
+				})
+			})
+			continue
+		}
+		if err := s.endRoom(ctx, id, "max_duration", true); err != nil {
 			return err
 		}
 	}

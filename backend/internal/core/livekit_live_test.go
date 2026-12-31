@@ -157,6 +157,12 @@ func TestAgainstLiveKitServer(t *testing.T) {
 		return a.MediaPresent(room, speaker) && a.MediaPresent(room, listener)
 	})
 
+	// The API can ask who is connected (rooms that close by themselves depend on it).
+	listed, err := a.ListMedia(ctx, room)
+	if err != nil || len(listed) != 2 {
+		t.Fatalf("ListMedia = %+v, %v", listed, err)
+	}
+
 	// 4. Revoking publish stops the speaker's tracks on the server.
 	if err := a.ControlMedia(ctx, room, speaker, false, false); err != nil {
 		t.Fatal(err)
